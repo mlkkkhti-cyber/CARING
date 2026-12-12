@@ -141,7 +141,7 @@ dependencies {
 
 tasks.register<Copy>("archiveApkVersion") {
   group = "build"
-  description = "Copies built debug/release APKs into builds/v<versionName>-code<versionCode>/."
+  description = "Copies built debug/release APKs into root builds/ named by version."
   val vName = android.defaultConfig.versionName ?: "1.0"
   val vCode = android.defaultConfig.versionCode ?: 1
   from(layout.buildDirectory.dir("outputs/apk")) {
@@ -152,5 +152,5 @@ tasks.register<Copy>("archiveApkVersion") {
     }
     includeEmptyDirs = false
   }
-  into(rootProject.layout.projectDirectory.dir("builds/v${vName}-code${vCode}"))
+  into(rootProject.layout.projectDirectory.dir("builds"))
 }
