@@ -423,8 +423,9 @@ class CaringRepository(
                 else -> null
             }
 
-            // Compute fair XP & Coins (no rewards for duplicate/rate-limited submissions)
-            val isNewMakeOrModel = currentGarage.none {
+            // Compute fair XP & Coins (no rewards for duplicate/rate-limited submissions; imported gallery uploads never count)
+            val verifiedGarage = currentGarage.filter { !it.imported }
+            val isNewMakeOrModel = verifiedGarage.none {
                 it.manufacturer.equals(req.manufacturer, ignoreCase = true) &&
                     it.model.equals(req.model, ignoreCase = true)
             }
@@ -442,7 +443,7 @@ class CaringRepository(
             val newFlagCount = user.flagCount + if (flagged) 1L else 0L
 
             // Check achievements unlocked
-            val updatedGaragePreview = currentGarage + VehicleSighting(
+            val updatedGaragePreview = verifiedGarage + VehicleSighting(
                 manufacturer = req.manufacturer,
                 model = req.model,
                 rarity = req.rarity.label
@@ -486,6 +487,7 @@ class CaringRepository(
                     "locationCity" to req.locationCity.take(60),
                     "locationCountry" to req.locationCountry.take(60),
                     "favorite" to false,
+                    "imported" to false,
                     "xpAwarded" to xpAwarded,
                     "coinsAwarded" to coinsAwarded,
                     "createdAt" to FieldValue.serverTimestamp(),
@@ -595,6 +597,94 @@ class CaringRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun importUploadedPhotoToGarage(
+        photoBase64: String,
+        perceptualHash: String,
+        photoQualityScore: Int
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val sightingId = "imp_${UUID.randomUUID().toString().replace("-", "").take(18)}"
+        val path = "users/$uid/garage/$sightingId"
+        return try {
+            db.document(path).set(
+                mapOf(
+                    "userId" to uid,
+                    "manufacturer" to "Imported",
+                    "model" to "Gallery Vehicle",
+                    "generation" to "Imported",
+                    "yearEstimate" to "N/A",
+                    "trim" to "Uploaded Photo",
+                    "rarity" to "Common",
+                    "photoBase64" to photoBase64.take(440_000),
+                    "perceptualHash" to perceptualHash.take(64),
+                    "photoQualityScore" to photoQualityScore.toLong().coerceIn(0, 100),
+                    "aiConfidenceModel" to 0L,
+                    "aiConfidenceGeneration" to 0L,
+                    "aiConfidenceVariant" to 0L,
+                    "visualEvidence" to "Imported from device gallery (no XP, achievements, or makes awarded).",
+                    "researchSources" to "",
+                    "userCorrected" to false,
+                    "locationCity" to "",
+                    "locationCountry" to "",
+                    "favorite" to false,
+                    "imported" to true,
+                    "xpAwarded" to 0L,
+                    "coinsAwarded" to 0L,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateImportedSightingDetails(
+        sightingId: String,
+        manufacturer: String,
+        model: String,
+        generation: String,
+        yearEstimate: String,
+        trim: String,
+        rarity: RarityTier,
+        aiConfidenceModel: Int,
+        aiConfidenceGeneration: Int,
+        aiConfidenceVariant: Int,
+        visualEvidence: String,
+        researchSources: String
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val path = "users/$uid/garage/$sightingId"
+        return try {
+            db.document(path).update(
+                mapOf(
+                    "manufacturer" to manufacturer.trim().take(60).ifBlank { "Imported" },
+                    "model" to model.trim().take(80).ifBlank { "Gallery Vehicle" },
+                    "generation" to generation.trim().take(60).ifBlank { "Imported" },
+                    "yearEstimate" to yearEstimate.trim().take(30).ifBlank { "N/A" },
+                    "trim" to trim.trim().take(80).ifBlank { "Uploaded Photo" },
+                    "rarity" to rarity.label,
+                    "aiConfidenceModel" to aiConfidenceModel.toLong().coerceIn(0, 100),
+                    "aiConfidenceGeneration" to aiConfidenceGeneration.toLong().coerceIn(0, 100),
+                    "aiConfidenceVariant" to aiConfidenceVariant.toLong().coerceIn(0, 100),
+                    "visualEvidence" to visualEvidence.take(800),
+                    "researchSources" to researchSources.take(800),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }

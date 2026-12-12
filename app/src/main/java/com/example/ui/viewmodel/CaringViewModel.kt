@@ -122,6 +122,12 @@ class CaringViewModel(
     private val _likedPostIds = MutableStateFlow<Set<String>>(emptySet())
     val likedPostIds: StateFlow<Set<String>> = _likedPostIds.asStateFlow()
 
+    private val _identifyingImportedId = MutableStateFlow<String?>(null)
+    val identifyingImportedId: StateFlow<String?> = _identifyingImportedId.asStateFlow()
+
+    private val _isImportingUpload = MutableStateFlow(false)
+    val isImportingUpload: StateFlow<Boolean> = _isImportingUpload.asStateFlow()
+
     init {
         viewModelScope.launch {
             repository.ensureUserInitialized(initialDisplayName).onFailure { err ->
@@ -137,7 +143,7 @@ class CaringViewModel(
     fun setCapturedBitmap(bitmap: Bitmap) {
         val report = ImageProcessor.assessPhotoQuality(bitmap)
         val hash = ImageProcessor.computePerceptualHash(bitmap)
-        val existingGarage = (garageState.value as? DataUiState.Success)?.data.orEmpty()
+        val existingGarage = (garageState.value as? DataUiState.Success)?.data.orEmpty().filter { !it.imported }
         val duplicate = existingGarage.firstOrNull {
             it.perceptualHash.isNotBlank() &&
                 ImageProcessor.hammingDistance(hash, it.perceptualHash) <= 6
@@ -162,6 +168,78 @@ class CaringViewModel(
 
     fun clearCaptureSession() {
         _captureState.value = CapturePipelineState()
+    }
+
+    fun importUploadedPhotoToGarage(bitmap: Bitmap, onImported: () -> Unit) {
+        viewModelScope.launch {
+            _isImportingUpload.value = true
+            try {
+                val report = ImageProcessor.assessPhotoQuality(bitmap)
+                val hash = ImageProcessor.computePerceptualHash(bitmap)
+                val compressedBase64 = ImageProcessor.compressForFirestoreBase64(bitmap)
+                repository.importUploadedPhotoToGarage(
+                    photoBase64 = compressedBase64,
+                    perceptualHash = hash,
+                    photoQualityScore = report.score
+                ).onSuccess {
+                    _captureState.value = CapturePipelineState()
+                    _statusBanner.value = "Photo imported to Garage (0 XP • No achievements or makes awarded)."
+                    onImported()
+                }.onFailure { err ->
+                    _statusBanner.value = err.localizedMessage ?: "Failed to import image to Garage."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _statusBanner.value = e.localizedMessage ?: "Failed to import image."
+            } finally {
+                _isImportingUpload.value = false
+            }
+        }
+    }
+
+    fun identifyImportedSighting(sighting: VehicleSighting) {
+        if (!sighting.imported) return
+        val bmp = ImageProcessor.decodeBase64Bitmap(sighting.photoBase64) ?: run {
+            _statusBanner.value = "Could not decode imported photo."
+            return
+        }
+        viewModelScope.launch {
+            _identifyingImportedId.value = sighting.id
+            try {
+                val result = aiEngine.analyzePhotograph(bmp) { }
+                val first = result.vehicles.firstOrNull()
+                if (!result.isVehiclePresent || first == null) {
+                    _statusBanner.value = "No vehicle clearly detected in imported image."
+                } else {
+                    repository.updateImportedSightingDetails(
+                        sightingId = sighting.id,
+                        manufacturer = first.manufacturer,
+                        model = first.model,
+                        generation = first.generation,
+                        yearEstimate = first.yearRange,
+                        trim = first.trim,
+                        rarity = first.rarity,
+                        aiConfidenceModel = first.modelConfidence,
+                        aiConfidenceGeneration = first.generationConfidence,
+                        aiConfidenceVariant = first.variantConfidence,
+                        visualEvidence = first.visualEvidence.joinToString(" • "),
+                        researchSources = first.webSources.joinToString(", ") { "${it.title} (${it.url})" }
+                    ).onSuccess {
+                        _statusBanner.value = "Identified ${first.manufacturer} ${first.model} (Imported • 0 XP)."
+                    }.onFailure { err ->
+                        _statusBanner.value = err.localizedMessage ?: "Failed to update imported car."
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Imported car identification failed", e)
+                _statusBanner.value = e.localizedMessage ?: "AI identification failed."
+            } finally {
+                _identifyingImportedId.value = null
+            }
+        }
     }
 
     fun analyzeCurrentPhoto() {

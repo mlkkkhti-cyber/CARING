@@ -1,0 +1,131 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.ui.theme.CarbonCard
+import com.example.ui.theme.CrimsonRed
+import com.example.ui.theme.EmeraldSuccess
+import com.example.ui.theme.GraphiteBorder
+import com.example.ui.theme.PureWhite
+import com.example.ui.theme.TitaniumMuted
+import com.example.ui.theme.TitaniumSilver
+
+data class AppReleaseEntry(
+    val versionName: String,
+    val versionCode: Int,
+    val title: String,
+    val changes: List<String>
+)
+
+private val appReleaseEntries = listOf(
+    AppReleaseEntry(
+        versionName = "1.1",
+        versionCode = 2,
+        title = "AI Detector Fix & Camera-vs-Imported Split",
+        changes = listOf(
+            "Fixed physical-device Firebase App Check token errors by clearing stale debug tokens and using Play/reCAPTCHA App Check when launched outside debug harnesses.",
+            "Hardened multi-vehicle AI bounding-box cropping and JSON parsing reliability.",
+            "Separated real Camera spotting (awards XP, Coins, Achievements, Missions, Makes & Dex progress) from Gallery Uploads (saved to Garage as IMPORTED with 0 XP and 0 Coins).",
+            "Updated Firestore security rules to enforce zero XP/Coin rewards on imported garage entries.",
+            "Added versioned release tracking in builds/versions.json and in-app Release Notes."
+        )
+    ),
+    AppReleaseEntry(
+        versionName = "1.0",
+        versionCode = 1,
+        title = "Initial CARING Release",
+        changes = listOf(
+            "Full CameraX Photography Studio, multi-vehicle AI identification with Google Search grounding, and Confidence/Verification sheet.",
+            "Google Sign-In authentication with Firestore-synced Garage, Make-Completion Dex, Achievements, Daily & Weekly Missions, Leaderboards, and Discover feed.",
+            "Perceptual dHash duplicate detection, rate-limit shield, and Fair-Play Appeal workflow."
+        )
+    )
+)
+
+@Composable
+fun ReleaseNotesSection(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        SectionHeader(
+            title = "App Version & Release Notes",
+            subtitle = "Installed: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
+        )
+
+        appReleaseEntries.forEach { entry ->
+            val isCurrent = entry.versionCode == BuildConfig.VERSION_CODE
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = CarbonCard,
+                border = BorderStroke(1.dp, if (isCurrent) CrimsonRed else GraphiteBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("release_card_v${entry.versionName}")
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.NewReleases,
+                                contentDescription = "Release version icon",
+                                tint = if (isCurrent) CrimsonRed else TitaniumSilver,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "v${entry.versionName} (Build ${entry.versionCode}) — ${entry.title}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = PureWhite,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (isCurrent) {
+                            Text(
+                                text = "CURRENT",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EmeraldSuccess
+                            )
+                        }
+                    }
+
+                    entry.changes.forEach { change ->
+                        Text(
+                            text = "• $change",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TitaniumMuted
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

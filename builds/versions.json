@@ -1,12 +1,45 @@
 {
   "app": "CARING",
   "applicationId": "com.aistudio.caring.vxkmqp",
+  "latestVersion": "1.1",
+  "latestVersionCode": 2,
   "versions": [
+    {
+      "versionName": "1.1",
+      "versionCode": 2,
+      "date": "2026-12-13",
+      "title": "AI Detector Fix & Camera-vs-Imported Split",
+      "variant": "debug",
+      "apk": "CARING-v1.1-code2-debug.apk",
+      "modifications": [
+        "Separated live Camera spotting (awards XP, Coins, Achievements, Missions, Makes/Dex progress, and Discover/Leaderboard credit) from Gallery Uploads.",
+        "Gallery uploads now save straight into Garage tagged as IMPORTED with 0 XP, 0 Coins, and exclusion from Makes, Dex completion, Achievements, Missions, and Home Recent Captures.",
+        "Added optional in-Garage 'Identify Car Label with AI (0 XP)' helper for labeling imported vehicles without granting rewards.",
+        "Updated Firestore security rules (firestore.rules) and tests (firestore.test.js) to enforce zero XP/Coin awards on imported entries.",
+        "Added in-app Version & Release Notes section on the Profile screen and per-version release history in builds/RELEASE_NOTES.md."
+      ],
+      "fixes": [
+        "Fixed 'Firebase App Check token is invalid.' on physical phones by clearing stale debug App Check tokens and using Play/reCAPTCHA App Check when launched outside debug test harnesses.",
+        "Hardened ImageProcessor.cropNormalizedBox bounds validation to prevent invalid crop crashes during multi-vehicle detection.",
+        "Hardened multi-vehicle AI JSON parsing and whitespace trimming in VehicleRecognitionEngine."
+      ]
+    },
     {
       "versionName": "1.0",
       "versionCode": 1,
+      "date": "2026-12-12",
+      "title": "Initial CARING Release",
       "variant": "debug",
-      "apk": "CARING-v1.0-code1-debug.apk"
+      "apk": "CARING-v1.0-code1-debug.apk",
+      "modifications": [
+        "Launched CameraX Photography Studio with quality/dHash analysis and CARING AI multi-stage vehicle identification (Make, Model, Generation, Year, Trim, Rarity, Specs, Grounded Sources).",
+        "Added multi-vehicle detection, bounding-box selection, and Human Verification sheet.",
+        "Implemented Google Sign-In + Firestore-synced Garage, Make-Completion Dex, Achievements, Daily & Weekly Missions, Global/Country/Rarity Leaderboards, and Discover community feed.",
+        "Built Fair-Play Shield (perceptual dHash duplicate detection, rate limiting, and Fair-Play Appeal workflow) and Cosmetic Paddock Shop."
+      ],
+      "fixes": [
+        "Initial baseline release."
+      ]
     }
   ]
 }

@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -312,7 +313,8 @@ fun HomeScreen(
                 onAction = onOpenGarage
             )
             Spacer(Modifier.height(10.dp))
-            if (garage.isEmpty()) {
+            val verifiedCaptures = remember(garage) { garage.filter { !it.imported } }
+            if (verifiedCaptures.isEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = CarbonCard,
@@ -341,7 +343,7 @@ fun HomeScreen(
                                 color = PureWhite
                             )
                             Text(
-                                text = "Tap to photograph or upload your first car for AI verification.",
+                                text = "Tap to photograph your first car with Camera for AI verification and XP.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TitaniumMuted
                             )
@@ -350,7 +352,7 @@ fun HomeScreen(
                 }
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(garage.take(8), key = { it.id }) { spot ->
+                    items(verifiedCaptures.take(8), key = { it.id }) { spot ->
                         val rarity = RarityTier.fromLabel(spot.rarity)
                         Surface(
                             shape = RoundedCornerShape(16.dp),

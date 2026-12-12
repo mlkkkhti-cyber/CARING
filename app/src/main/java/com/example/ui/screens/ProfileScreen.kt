@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.GameCatalog
 import com.example.data.model.PrivateUser
 import com.example.ui.components.ProfileAvatarBadge
+import com.example.ui.components.ReleaseNotesSection
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.backgroundBrushForId
 import com.example.ui.theme.AmberWarning
@@ -289,6 +290,11 @@ fun ProfileScreen(
                         }
                     }
                 }
+            }
+
+            // Version & Release Notes
+            item {
+                ReleaseNotesSection()
             }
 
             // Sign Out

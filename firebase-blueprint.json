@@ -81,12 +81,13 @@
         "locationCity": { "type": "string" },
         "locationCountry": { "type": "string" },
         "favorite": { "type": "boolean" },
+        "imported": { "type": "boolean" },
         "xpAwarded": { "type": "integer" },
         "coinsAwarded": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "manufacturer", "model", "generation", "yearEstimate", "trim", "rarity", "photoBase64", "perceptualHash", "photoQualityScore", "aiConfidenceModel", "aiConfidenceGeneration", "aiConfidenceVariant", "visualEvidence", "researchSources", "userCorrected", "locationCity", "locationCountry", "favorite", "xpAwarded", "coinsAwarded", "createdAt", "updatedAt"]
+      "required": ["userId", "manufacturer", "model", "generation", "yearEstimate", "trim", "rarity", "photoBase64", "perceptualHash", "photoQualityScore", "aiConfidenceModel", "aiConfidenceGeneration", "aiConfidenceVariant", "visualEvidence", "researchSources", "userCorrected", "locationCity", "locationCountry", "favorite", "imported", "xpAwarded", "coinsAwarded", "createdAt", "updatedAt"]
     },
     "DiscoverPost": {
       "title": "DiscoverPost",

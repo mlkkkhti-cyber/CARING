@@ -88,6 +88,7 @@ function validSightingPayload(uid, ts) {
     locationCity: "Stuttgart",
     locationCountry: "Germany",
     favorite: false,
+    imported: false,
     xpAwarded: 450,
     coinsAwarded: 120,
     createdAt: ts,
@@ -237,6 +238,29 @@ test("Personal garage sightings: create, list, partial update, cross-user isolat
   // Bob cannot read Alice's garage
   await assertFails(
     bobDb.collection("users").doc(ALICE_UID).collection("garage").get()
+  );
+
+  // Imported upload with 0 XP/coins succeeds, while imported upload claiming XP is denied
+  const importedValid = {
+    ...validSightingPayload(ALICE_UID, ts),
+    manufacturer: "Imported",
+    model: "Gallery Vehicle",
+    generation: "Imported",
+    yearEstimate: "N/A",
+    trim: "Uploaded Photo",
+    rarity: "Common",
+    imported: true,
+    xpAwarded: 0,
+    coinsAwarded: 0,
+  };
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("garage").doc("import_1").set(importedValid)
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("garage").doc("import_bad").set({
+      ...importedValid,
+      xpAwarded: 100,
+    })
   );
 });
 

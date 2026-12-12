@@ -187,6 +187,8 @@ fun CaringMainScaffold(
     val captureState by viewModel.captureState.collectAsStateWithLifecycle()
     val encyclopediaResearch by viewModel.encyclopediaResearch.collectAsStateWithLifecycle()
     val likedPostIds by viewModel.likedPostIds.collectAsStateWithLifecycle()
+    val identifyingImportedId by viewModel.identifyingImportedId.collectAsStateWithLifecycle()
+    val isImportingUpload by viewModel.isImportingUpload.collectAsStateWithLifecycle()
     val banner by viewModel.statusBanner.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -318,8 +320,14 @@ fun CaringMainScaffold(
                             val defaultLoc = (userState as? DataUiState.Success)?.data?.shareLocationDefault ?: false
                             CameraSpotScreen(
                                 captureState = captureState,
+                                isImportingUpload = isImportingUpload,
                                 defaultShareLocation = defaultLoc,
                                 onBitmapCaptured = viewModel::setCapturedBitmap,
+                                onPhotoImported = { bmp ->
+                                    viewModel.importUploadedPhotoToGarage(bmp) {
+                                        navigateToTab(ROUTE_COLLECTION)
+                                    }
+                                },
                                 onRotatePhoto = viewModel::rotateCapturedPhoto,
                                 onCropPhoto = viewModel::cropCapturedPhoto,
                                 onAnalyzePhoto = viewModel::analyzeCurrentPhoto,
@@ -335,9 +343,11 @@ fun CaringMainScaffold(
                         composable(ROUTE_COLLECTION) {
                             CollectionScreen(
                                 garageState = garageState,
+                                identifyingImportedId = identifyingImportedId,
                                 onOpenCamera = { navigateToTab(ROUTE_CAMERA) },
                                 onToggleFavorite = viewModel::toggleFavorite,
-                                onDeleteSighting = viewModel::deleteSighting
+                                onDeleteSighting = viewModel::deleteSighting,
+                                onIdentifyImported = viewModel::identifyImportedSighting
                             )
                         }
                         composable(ROUTE_LEADERBOARDS) {

@@ -95,8 +95,10 @@ import java.io.File
 @Composable
 fun CameraSpotScreen(
     captureState: CapturePipelineState,
+    isImportingUpload: Boolean,
     defaultShareLocation: Boolean,
     onBitmapCaptured: (android.graphics.Bitmap) -> Unit,
+    onPhotoImported: (android.graphics.Bitmap) -> Unit,
     onRotatePhoto: () -> Unit,
     onCropPhoto: (Float) -> Unit,
     onAnalyzePhoto: () -> Unit,
@@ -135,12 +137,13 @@ fun CameraSpotScreen(
         hasCameraPermission = granted
     }
 
-    // Zero-permission Android Photo Picker (Google Play policy compliant)
+    // Zero-permission Android Photo Picker (Google Play policy compliant):
+    // Uploaded gallery photos land directly in Garage labeled "Imported" with 0 XP / no achievements.
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         uri?.let {
-            ImageProcessor.decodeAndOrientFromUri(context, it)?.let(onBitmapCaptured)
+            ImageProcessor.decodeAndOrientFromUri(context, it)?.let(onPhotoImported)
         }
     }
 
@@ -439,7 +442,7 @@ fun CameraSpotScreen(
                 Text("Spot Vehicles Live or Upload", style = MaterialTheme.typography.headlineMedium, color = PureWhite)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Grant camera access to photograph cars in the wild, or pick an existing photo from your gallery.",
+                    text = "Grant camera access to photograph cars in the wild for AI detection and XP, or upload an image directly to your Garage as Imported.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TitaniumSilver
                 )
@@ -579,6 +582,30 @@ fun CameraSpotScreen(
                     color = CrimsonRed,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                 )
+            }
+        }
+
+        if (isImportingUpload) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ObsidianBlack.copy(alpha = 0.72f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = CarbonElevated,
+                    border = BorderStroke(1.dp, GraphiteBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(color = CrimsonRed, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                        Text("Importing photo to Garage...", color = PureWhite, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
             }
         }
     }

@@ -115,6 +115,7 @@ data class VehicleSighting(
     val locationCity: String = "",
     val locationCountry: String = "",
     val favorite: Boolean = false,
+    val imported: Boolean = false,
     val xpAwarded: Long = 0L,
     val coinsAwarded: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,

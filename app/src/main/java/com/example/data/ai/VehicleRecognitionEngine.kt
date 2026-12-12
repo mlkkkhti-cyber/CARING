@@ -340,7 +340,7 @@ class VehicleRecognitionEngine {
     }
 
     internal fun parseMultiVehicleJson(rawJson: String): MultiVehicleAnalysis {
-        val root = JSONObject(rawJson)
+        val root = JSONObject(rawJson.trim())
         val condition = root.optString("photoCondition", "Standard daylight capture")
         val present = root.optBoolean("isVehiclePresent", false)
         val arr = root.optJSONArray("vehicles")

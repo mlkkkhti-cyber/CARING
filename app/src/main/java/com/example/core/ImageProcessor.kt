@@ -104,12 +104,17 @@ object ImageProcessor {
     }
 
     fun cropNormalizedBox(source: Bitmap, ymin: Int, xmin: Int, ymax: Int, xmax: Int): Bitmap {
+        if (source.width < 4 || source.height < 4) return source
         val x1 = ((xmin.coerceIn(0, 990) / 1000f) * source.width).roundToInt()
+            .coerceIn(0, source.width - 2)
         val y1 = ((ymin.coerceIn(0, 990) / 1000f) * source.height).roundToInt()
+            .coerceIn(0, source.height - 2)
         val x2 = ((xmax.coerceIn(xmin + 10, 1000) / 1000f) * source.width).roundToInt()
+            .coerceIn(x1 + 1, source.width)
         val y2 = ((ymax.coerceIn(ymin + 10, 1000) / 1000f) * source.height).roundToInt()
-        val w = (x2 - x1).coerceAtLeast(32).coerceAtMost(source.width - x1)
-        val h = (y2 - y1).coerceAtLeast(32).coerceAtMost(source.height - y1)
+            .coerceIn(y1 + 1, source.height)
+        val w = (x2 - x1).coerceIn(1, source.width - x1)
+        val h = (y2 - y1).coerceIn(1, source.height - y1)
         return Bitmap.createBitmap(source, x1, y1, w, h)
     }
 
