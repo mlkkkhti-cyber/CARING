@@ -1,0 +1,904 @@
+package com.example.data.repository
+
+import android.content.Context
+import com.example.R
+import com.example.core.OperationType
+import com.example.core.handleFirestoreError
+import com.example.data.model.AiFeedback
+import com.example.data.model.AntiCheatAppeal
+import com.example.data.model.DiscoverPost
+import com.example.data.model.GameCatalog
+import com.example.data.model.MissionState
+import com.example.data.model.PostComment
+import com.example.data.model.PrivateUser
+import com.example.data.model.PublicProfile
+import com.example.data.model.RarityTier
+import com.example.data.model.VehicleSighting
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
+data class SightingSubmissionRequest(
+    val manufacturer: String,
+    val model: String,
+    val generation: String,
+    val yearEstimate: String,
+    val trim: String,
+    val rarity: RarityTier,
+    val photoBase64: String,
+    val perceptualHash: String,
+    val photoQualityScore: Int,
+    val aiConfidenceModel: Int,
+    val aiConfidenceGeneration: Int,
+    val aiConfidenceVariant: Int,
+    val visualEvidence: String,
+    val researchSources: String,
+    val userCorrected: Boolean,
+    val locationCity: String,
+    val locationCountry: String,
+    val shareToDiscover: Boolean,
+    val isNightCapture: Boolean
+)
+
+data class SightingSubmissionOutcome(
+    val xpAwarded: Long,
+    val coinsAwarded: Long,
+    val newAchievements: List<String>,
+    val flaggedSuspicious: Boolean,
+    val flagReason: String?
+)
+
+class CaringRepository(
+    private val db: FirebaseFirestore,
+    private val auth: FirebaseAuth = Firebase.auth
+) {
+    constructor(context: Context) : this(
+        FirebaseFirestore.getInstance(
+            context.applicationContext.getString(R.string.firestore_database_id)
+        )
+    )
+
+    private fun requireUserId(): String {
+        return auth.currentUser?.uid
+            ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
+    }
+
+    private fun todayKey(): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    suspend fun ensureUserInitialized(displayName: String?): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val userPath = "users/$uid"
+        val profilePath = "player_profiles/$uid"
+        return try {
+            val userRef = db.collection("users").document(uid)
+            val snap = userRef.get().await()
+            val safeName = displayName.orEmpty().trim().take(28).ifBlank { "Spotter_${uid.take(5)}" }
+                .let { if (it.length < 2) "Spotter" else it }
+
+            if (!snap.exists()) {
+                val userPayload = mapOf(
+                    "userId" to uid,
+                    "username" to safeName,
+                    "country" to "Global",
+                    "city" to "",
+                    "xp" to 0L,
+                    "coins" to 100L,
+                    "level" to 1L,
+                    "totalSpots" to 0L,
+                    "rareSpots" to 0L,
+                    "legendarySpots" to 0L,
+                    "favoriteVehicle" to "",
+                    "activeTitle" to "Street Spotter",
+                    "activeFrame" to "carbon_std",
+                    "activeBackground" to "obsidian",
+                    "unlockedCosmetics" to listOf("carbon_std", "obsidian", "title_street"),
+                    "unlockedAchievements" to emptyList<String>(),
+                    "followingUids" to emptyList<String>(),
+                    "dailyStreak" to 0L,
+                    "lastDailyClaimDay" to "",
+                    "lastSpotEpochMs" to 0L,
+                    "shareLocationDefault" to false,
+                    "publicGarage" to true,
+                    "flagCount" to 0L,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                userRef.set(userPayload).await()
+            }
+
+            val profileRef = db.collection("player_profiles").document(uid)
+            val profileSnap = profileRef.get().await()
+            if (!profileSnap.exists()) {
+                val profilePayload = mapOf(
+                    "userId" to uid,
+                    "username" to safeName,
+                    "country" to "Global",
+                    "city" to "",
+                    "xp" to 0L,
+                    "level" to 1L,
+                    "totalSpots" to 0L,
+                    "rareSpots" to 0L,
+                    "legendarySpots" to 0L,
+                    "activeTitle" to "Street Spotter",
+                    "activeFrame" to "carbon_std",
+                    "favoriteVehicle" to "",
+                    "publicGarage" to true,
+                    "followersCount" to 0L,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                profileRef.set(profilePayload).await()
+            }
+
+            // Seed missions if missing
+            val missionsCol = userRef.collection("missions")
+            val existingMissions = missionsCol.get().await()
+            if (existingMissions.isEmpty) {
+                val batch = db.batch()
+                GameCatalog.missions.forEach { def ->
+                    val doc = missionsCol.document(def.key)
+                    batch.set(
+                        doc,
+                        mapOf(
+                            "userId" to uid,
+                            "missionKey" to def.key,
+                            "cadence" to def.cadence,
+                            "progress" to 0L,
+                            "target" to def.target,
+                            "completed" to false,
+                            "claimed" to false,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                batch.commit().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "$userPath / $profilePath")
+            Result.failure(e)
+        }
+    }
+
+    fun observePrivateUser(userId: String): Flow<PrivateUser?> = flow {
+        val uid = requireUserId()
+        check(uid == userId)
+        val path = "users/$uid"
+        emitAll(
+            db.collection("users").document(uid)
+                .snapshots()
+                .map { it.toObject(PrivateUser::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    if (auth.currentUser?.uid == uid) {
+                        handleFirestoreError(fsErr ?: error, OperationType.GET, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observeGarage(userId: String): Flow<List<VehicleSighting>> = flow {
+        val uid = requireUserId()
+        check(uid == userId)
+        val path = "users/$uid/garage"
+        emitAll(
+            db.collection("users").document(uid).collection("garage")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(VehicleSighting::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    if (auth.currentUser?.uid == uid) {
+                        handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observeMissions(userId: String): Flow<List<MissionState>> = flow {
+        val uid = requireUserId()
+        check(uid == userId)
+        val path = "users/$uid/missions"
+        emitAll(
+            db.collection("users").document(uid).collection("missions")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(MissionState::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    if (auth.currentUser?.uid == uid) {
+                        handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observePublicLeaderboard(): Flow<List<PublicProfile>> = flow {
+        requireUserId()
+        val path = "player_profiles"
+        emitAll(
+            db.collection(path)
+                .whereEqualTo("publicGarage", true)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(PublicProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.xp }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
+                    throw error
+                }
+        )
+    }
+
+    fun observeDiscoverFeed(): Flow<List<DiscoverPost>> = flow {
+        requireUserId()
+        val path = "discover_feed"
+        emitAll(
+            db.collection(path)
+                .whereEqualTo("publicPost", true)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(DiscoverPost::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
+                    throw error
+                }
+        )
+    }
+
+    fun observeComments(postId: String): Flow<List<PostComment>> = flow {
+        requireUserId()
+        val path = "discover_feed/$postId/comments"
+        emitAll(
+            db.collection("discover_feed").document(postId).collection("comments")
+                .whereEqualTo("publicPost", true)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(PostComment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedBy { it.createdAt?.seconds ?: 0L }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun isPostLikedByMe(postId: String): Boolean {
+        val uid = auth.currentUser?.uid ?: return false
+        return try {
+            db.collection("discover_feed").document(postId)
+                .collection("likes").document(uid).get().await().exists()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun toggleLikePost(postId: String): Result<Boolean> {
+        val path = "discover_feed/$postId"
+        return try {
+            val uid = requireUserId()
+            val postRef = db.collection("discover_feed").document(postId)
+            val likeRef = postRef.collection("likes").document(uid)
+            val liked = likeRef.get().await().exists()
+            val batch = db.batch()
+            if (liked) {
+                batch.delete(likeRef)
+                batch.update(
+                    postRef,
+                    mapOf(
+                        "likesCount" to FieldValue.increment(-1L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            } else {
+                batch.set(
+                    likeRef,
+                    mapOf(
+                        "userId" to uid,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                batch.update(
+                    postRef,
+                    mapOf(
+                        "likesCount" to FieldValue.increment(1L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+            Result.success(!liked)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addComment(postId: String, username: String, text: String): Result<Unit> {
+        val cleanText = text.trim().take(300)
+        if (cleanText.isBlank()) return Result.failure(IllegalArgumentException("Comment cannot be empty"))
+        val commentId = "c_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val path = "discover_feed/$postId/comments/$commentId"
+        return try {
+            val uid = requireUserId()
+            val postRef = db.collection("discover_feed").document(postId)
+            val commentRef = postRef.collection("comments").document(commentId)
+            val batch = db.batch()
+            batch.set(
+                commentRef,
+                mapOf(
+                    "authorId" to uid,
+                    "authorUsername" to username.take(30).ifBlank { "Spotter" },
+                    "text" to cleanText,
+                    "publicPost" to true,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                postRef,
+                mapOf(
+                    "commentsCount" to FieldValue.increment(1L),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitSighting(
+        user: PrivateUser,
+        currentGarage: List<VehicleSighting>,
+        currentMissions: List<MissionState>,
+        req: SightingSubmissionRequest,
+        isDuplicateImage: Boolean
+    ): Result<SightingSubmissionOutcome> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val sightingId = "spot_${UUID.randomUUID().toString().replace("-", "").take(18)}"
+        val path = "users/$uid/garage/$sightingId"
+        return try {
+            val nowMs = System.currentTimeMillis()
+            val tooFast = (nowMs - user.lastSpotEpochMs) in 1L..15_000L
+            val flagged = isDuplicateImage || tooFast
+            val flagReason = when {
+                isDuplicateImage -> "Near-duplicate photograph detected via perceptual dHash — rewards withheld to protect fair play."
+                tooFast -> "Submission rate limit triggered (<15s since last sighting) — rewards withheld pending cool-down."
+                else -> null
+            }
+
+            // Compute fair XP & Coins (no rewards for duplicate/rate-limited submissions)
+            val isNewMakeOrModel = currentGarage.none {
+                it.manufacturer.equals(req.manufacturer, ignoreCase = true) &&
+                    it.model.equals(req.model, ignoreCase = true)
+            }
+            val qualityBonus = if (req.photoQualityScore >= 85) 35L else 0L
+            val uniquenessBonus = if (isNewMakeOrModel) 60L else 0L
+
+            val xpAwarded = if (flagged) 0L else (req.rarity.baseXp + qualityBonus + uniquenessBonus).coerceAtMost(2500L)
+            val coinsAwarded = if (flagged) 0L else (req.rarity.baseCoins + (qualityBonus / 3L) + (uniquenessBonus / 3L)).coerceAtMost(1000L)
+
+            val newXp = user.xp + xpAwarded
+            val newLevel = GameCatalog.calculateLevel(newXp)
+            val newTotal = user.totalSpots + 1L
+            val newRare = user.rareSpots + if (req.rarity.isRareOrAbove) 1L else 0L
+            val newLegendary = user.legendarySpots + if (req.rarity.isLegendaryOrAbove) 1L else 0L
+            val newFlagCount = user.flagCount + if (flagged) 1L else 0L
+
+            // Check achievements unlocked
+            val updatedGaragePreview = currentGarage + VehicleSighting(
+                manufacturer = req.manufacturer,
+                model = req.model,
+                rarity = req.rarity.label
+            )
+            val unlockedSet = user.unlockedAchievements.toMutableSet()
+            val newlyUnlocked = mutableListOf<String>()
+            fun unlockIf(key: String, condition: Boolean) {
+                if (condition && unlockedSet.add(key)) newlyUnlocked.add(key)
+            }
+            unlockIf("first_spot", newTotal >= 1L)
+            unlockIf("first_supercar", req.rarity.sortWeight >= RarityTier.EPIC.sortWeight)
+            unlockIf("amg_hunter", req.manufacturer.contains("Mercedes", true) && req.model.contains("AMG", true))
+            unlockIf("bmw_collector", updatedGaragePreview.count { it.manufacturer.equals("BMW", true) } >= 3)
+            unlockIf("ferrari_hunter", req.manufacturer.equals("Ferrari", true))
+            unlockIf("lamborghini_hunter", req.manufacturer.equals("Lamborghini", true))
+            unlockIf("rare_car_hunter", newRare >= 5L)
+            unlockIf("legendary_collector", newLegendary >= 3L)
+            unlockIf("century_spotter", newTotal >= 100L)
+
+            val batch = db.batch()
+            val garageRef = db.collection("users").document(uid).collection("garage").document(sightingId)
+            batch.set(
+                garageRef,
+                mapOf(
+                    "userId" to uid,
+                    "manufacturer" to req.manufacturer.trim().take(60).ifBlank { "Unknown" },
+                    "model" to req.model.trim().take(80).ifBlank { "Unknown" },
+                    "generation" to req.generation.trim().take(60).ifBlank { "Unverified" },
+                    "yearEstimate" to req.yearEstimate.trim().take(30).ifBlank { "Unknown" },
+                    "trim" to req.trim.trim().take(80).ifBlank { "Standard" },
+                    "rarity" to req.rarity.label,
+                    "photoBase64" to req.photoBase64.take(440_000),
+                    "perceptualHash" to req.perceptualHash.take(64),
+                    "photoQualityScore" to req.photoQualityScore.toLong().coerceIn(0, 100),
+                    "aiConfidenceModel" to req.aiConfidenceModel.toLong().coerceIn(0, 100),
+                    "aiConfidenceGeneration" to req.aiConfidenceGeneration.toLong().coerceIn(0, 100),
+                    "aiConfidenceVariant" to req.aiConfidenceVariant.toLong().coerceIn(0, 100),
+                    "visualEvidence" to req.visualEvidence.take(800),
+                    "researchSources" to req.researchSources.take(800),
+                    "userCorrected" to req.userCorrected,
+                    "locationCity" to req.locationCity.take(60),
+                    "locationCountry" to req.locationCountry.take(60),
+                    "favorite" to false,
+                    "xpAwarded" to xpAwarded,
+                    "coinsAwarded" to coinsAwarded,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+
+            val userRef = db.collection("users").document(uid)
+            val favVehicle = user.favoriteVehicle.ifBlank { "${req.manufacturer} ${req.model}".take(100) }
+            batch.update(
+                userRef,
+                mapOf(
+                    "xp" to newXp,
+                    "coins" to (user.coins + coinsAwarded),
+                    "level" to newLevel,
+                    "totalSpots" to newTotal,
+                    "rareSpots" to newRare,
+                    "legendarySpots" to newLegendary,
+                    "favoriteVehicle" to favVehicle,
+                    "unlockedAchievements" to unlockedSet.toList().take(50),
+                    "lastSpotEpochMs" to nowMs,
+                    "flagCount" to newFlagCount,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+
+            val profileRef = db.collection("player_profiles").document(uid)
+            batch.update(
+                profileRef,
+                mapOf(
+                    "xp" to newXp,
+                    "level" to newLevel,
+                    "totalSpots" to newTotal,
+                    "rareSpots" to newRare,
+                    "legendarySpots" to newLegendary,
+                    "favoriteVehicle" to favVehicle,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+
+            if (req.shareToDiscover && !flagged) {
+                val postRef = db.collection("discover_feed").document(sightingId)
+                batch.set(
+                    postRef,
+                    mapOf(
+                        "authorId" to uid,
+                        "authorUsername" to user.username.take(30).ifBlank { "Spotter" },
+                        "authorTitle" to user.activeTitle.take(40).ifBlank { "Street Spotter" },
+                        "manufacturer" to req.manufacturer.trim().take(60).ifBlank { "Unknown" },
+                        "model" to req.model.trim().take(80).ifBlank { "Unknown" },
+                        "generation" to req.generation.trim().take(60).ifBlank { "Unverified" },
+                        "yearEstimate" to req.yearEstimate.trim().take(30).ifBlank { "Unknown" },
+                        "trim" to req.trim.trim().take(80).ifBlank { "Standard" },
+                        "rarity" to req.rarity.label,
+                        "photoBase64" to req.photoBase64.take(440_000),
+                        "perceptualHash" to req.perceptualHash.take(64),
+                        "locationCity" to req.locationCity.take(60),
+                        "locationCountry" to req.locationCountry.take(60),
+                        "likesCount" to 0L,
+                        "commentsCount" to 0L,
+                        "publicPost" to true,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+
+            if (!flagged) {
+                val isGermanPerf = req.manufacturer.lowercase() in listOf("mercedes-benz", "bmw", "audi", "porsche")
+                val uniqueMakesCount = updatedGaragePreview.map { it.manufacturer.lowercase() }.distinct().size.toLong()
+                currentMissions.forEach { m ->
+                    if (!m.completed) {
+                        val nextProgress = when (m.missionKey) {
+                            "daily_spot_1" -> m.progress + 1L
+                            "daily_high_res" -> if (req.photoQualityScore >= 80) m.progress + 1L else m.progress
+                            "weekly_german_trio" -> if (isGermanPerf) m.progress + 1L else m.progress
+                            "weekly_rare_hunter" -> if (req.rarity.isRareOrAbove) m.progress + 1L else m.progress
+                            "seasonal_2026_apex" -> uniqueMakesCount
+                            "event_night_meet" -> if (req.isNightCapture) m.progress + 1L else m.progress
+                            else -> m.progress
+                        }.coerceAtMost(m.target)
+                        if (nextProgress != m.progress) {
+                            batch.update(
+                                userRef.collection("missions").document(m.missionKey),
+                                mapOf(
+                                    "progress" to nextProgress,
+                                    "completed" to (nextProgress >= m.target),
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            batch.commit().await()
+            Result.success(
+                SightingSubmissionOutcome(
+                    xpAwarded = xpAwarded,
+                    coinsAwarded = coinsAwarded,
+                    newAchievements = newlyUnlocked,
+                    flaggedSuspicious = flagged,
+                    flagReason = flagReason
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleFavoriteSighting(sighting: VehicleSighting): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val path = "users/$uid/garage/${sighting.id}"
+        return try {
+            db.document(path).update(
+                mapOf(
+                    "favorite" to !sighting.favorite,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteSighting(sightingId: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val path = "users/$uid/garage/$sightingId"
+        return try {
+            db.document(path).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun claimDailyReward(user: PrivateUser): Result<Long> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val today = todayKey()
+        if (user.lastDailyClaimDay == today) {
+            return Result.failure(IllegalStateException("Daily reward already claimed today."))
+        }
+        val path = "users/$uid"
+        return try {
+            val nextStreak = user.dailyStreak + 1L
+            val bonusCoins = (75L + (nextStreak.coerceAtMost(7L) * 15L))
+            val bonusXp = 100L
+            val nextXp = user.xp + bonusXp
+            val batch = db.batch()
+            batch.update(
+                db.collection("users").document(uid),
+                mapOf(
+                    "xp" to nextXp,
+                    "coins" to (user.coins + bonusCoins),
+                    "level" to GameCatalog.calculateLevel(nextXp),
+                    "dailyStreak" to nextStreak,
+                    "lastDailyClaimDay" to today,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                db.collection("player_profiles").document(uid),
+                mapOf(
+                    "xp" to nextXp,
+                    "level" to GameCatalog.calculateLevel(nextXp),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(bonusCoins)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun claimMissionReward(user: PrivateUser, mission: MissionState): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val def = GameCatalog.missions.firstOrNull { it.key == mission.missionKey }
+            ?: return Result.failure(IllegalArgumentException("Unknown mission"))
+        if (!mission.completed || mission.claimed) {
+            return Result.failure(IllegalStateException("Mission not claimable"))
+        }
+        val path = "users/$uid/missions/${mission.missionKey}"
+        return try {
+            val nextXp = user.xp + def.rewardXp
+            val batch = db.batch()
+            batch.update(
+                db.document(path),
+                mapOf(
+                    "claimed" to true,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                db.collection("users").document(uid),
+                mapOf(
+                    "xp" to nextXp,
+                    "coins" to (user.coins + def.rewardCoins),
+                    "level" to GameCatalog.calculateLevel(nextXp),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                db.collection("player_profiles").document(uid),
+                mapOf(
+                    "xp" to nextXp,
+                    "level" to GameCatalog.calculateLevel(nextXp),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun purchaseOrEquipCosmetic(user: PrivateUser, itemId: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val item = GameCatalog.cosmetics.firstOrNull { it.id == itemId }
+            ?: return Result.failure(IllegalArgumentException("Unknown cosmetic item"))
+        val alreadyOwned = itemId in user.unlockedCosmetics
+        if (!alreadyOwned && user.coins < item.costCoins) {
+            return Result.failure(IllegalStateException("Insufficient coins (${item.costCoins} required)"))
+        }
+        val path = "users/$uid"
+        return try {
+            val newCoins = if (alreadyOwned) user.coins else user.coins - item.costCoins
+            val newUnlocked = (user.unlockedCosmetics + itemId).distinct().take(40)
+            val updates = mutableMapOf<String, Any>(
+                "coins" to newCoins,
+                "unlockedCosmetics" to newUnlocked,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            val profileUpdates = mutableMapOf<String, Any>(
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            when (item.category) {
+                "Frame" -> {
+                    updates["activeFrame"] = item.id
+                    profileUpdates["activeFrame"] = item.id
+                }
+                "Background" -> updates["activeBackground"] = item.id
+                "Title" -> {
+                    updates["activeTitle"] = item.name
+                    profileUpdates["activeTitle"] = item.name
+                }
+            }
+            val batch = db.batch()
+            batch.update(db.collection("users").document(uid), updates)
+            batch.update(db.collection("player_profiles").document(uid), profileUpdates)
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateProfileSettings(
+        username: String,
+        country: String,
+        city: String,
+        favoriteVehicle: String,
+        shareLocationDefault: Boolean,
+        publicGarage: Boolean
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val cleanName = username.trim().take(30)
+        if (cleanName.length < 2) {
+            return Result.failure(IllegalArgumentException("Username must be at least 2 characters"))
+        }
+        val path = "users/$uid"
+        return try {
+            val batch = db.batch()
+            batch.update(
+                db.collection("users").document(uid),
+                mapOf(
+                    "username" to cleanName,
+                    "country" to country.trim().take(60),
+                    "city" to city.trim().take(60),
+                    "favoriteVehicle" to favoriteVehicle.trim().take(100),
+                    "shareLocationDefault" to shareLocationDefault,
+                    "publicGarage" to publicGarage,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                db.collection("player_profiles").document(uid),
+                mapOf(
+                    "username" to cleanName,
+                    "country" to country.trim().take(60),
+                    "city" to city.trim().take(60),
+                    "favoriteVehicle" to favoriteVehicle.trim().take(100),
+                    "publicGarage" to publicGarage,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleFollowPlayer(user: PrivateUser, targetUid: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        if (uid == targetUid) return Result.success(Unit)
+        val isFollowing = targetUid in user.followingUids
+        val nextFollowing = if (isFollowing) {
+            user.followingUids - targetUid
+        } else {
+            (user.followingUids + targetUid).distinct().take(200)
+        }
+        val path = "users/$uid"
+        return try {
+            val batch = db.batch()
+            batch.update(
+                db.collection("users").document(uid),
+                mapOf(
+                    "followingUids" to nextFollowing,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                db.collection("player_profiles").document(targetUid),
+                mapOf(
+                    "followersCount" to FieldValue.increment(if (isFollowing) -1L else 1L),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitAiFeedback(
+        aiSuggested: String,
+        userCorrected: String,
+        reason: String
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val fid = "fb_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val path = "users/$uid/ai_feedback/$fid"
+        return try {
+            db.document(path).set(
+                mapOf(
+                    "userId" to uid,
+                    "aiSuggestedVehicle" to aiSuggested.trim().take(140).ifBlank { "Unknown" },
+                    "userCorrectedVehicle" to userCorrected.trim().take(140).ifBlank { "Unknown" },
+                    "reason" to reason.trim().take(400).ifBlank { "User correction" },
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitAppeal(sightingSummary: String, explanation: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val cleanExplanation = explanation.trim().take(500)
+        if (cleanExplanation.length < 5) {
+            return Result.failure(IllegalArgumentException("Please provide at least 5 characters explaining your appeal."))
+        }
+        val aid = "ap_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val path = "users/$uid/appeals/$aid"
+        return try {
+            db.document(path).set(
+                mapOf(
+                    "userId" to uid,
+                    "sightingSummary" to sightingSummary.trim().take(140).ifBlank { "Flagged sighting" },
+                    "explanation" to cleanExplanation,
+                    "status" to "pending",
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+}

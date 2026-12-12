@@ -1,0 +1,6 @@
+{
+  "name": "CARING",
+  "description": "AI-powered automotive spotting, vehicle recognition, and collector platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

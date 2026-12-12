@@ -1,0 +1,333 @@
+package com.example.data.model
+
+import androidx.annotation.Keep
+import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.RarityCommon
+import com.example.ui.theme.RarityEpic
+import com.example.ui.theme.RarityLegendary
+import com.example.ui.theme.RarityMythic
+import com.example.ui.theme.RarityRare
+import com.example.ui.theme.RarityUltraRare
+import com.example.ui.theme.RarityUncommon
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ServerTimestamp
+
+enum class RarityTier(
+    val label: String,
+    val baseXp: Long,
+    val baseCoins: Long,
+    val color: Color,
+    val sortWeight: Int
+) {
+    COMMON("Common", 50L, 15L, RarityCommon, 1),
+    UNCOMMON("Uncommon", 100L, 30L, RarityUncommon, 2),
+    RARE("Rare", 220L, 65L, RarityRare, 3),
+    EPIC("Epic", 450L, 125L, RarityEpic, 4),
+    LEGENDARY("Legendary", 850L, 250L, RarityLegendary, 5),
+    MYTHIC("Mythic", 1400L, 420L, RarityMythic, 6),
+    ULTRA_RARE("Ultra Rare", 2000L, 650L, RarityUltraRare, 7);
+
+    val isRareOrAbove: Boolean get() = sortWeight >= 3
+    val isLegendaryOrAbove: Boolean get() = sortWeight >= 5
+
+    companion object {
+        fun fromLabel(raw: String?): RarityTier {
+            return entries.firstOrNull { it.label.equals(raw?.trim(), ignoreCase = true) } ?: COMMON
+        }
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class PrivateUser(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val username: String = "Spotter",
+    val country: String = "",
+    val city: String = "",
+    val xp: Long = 0L,
+    val coins: Long = 100L,
+    val level: Long = 1L,
+    val totalSpots: Long = 0L,
+    val rareSpots: Long = 0L,
+    val legendarySpots: Long = 0L,
+    val favoriteVehicle: String = "",
+    val activeTitle: String = "Street Spotter",
+    val activeFrame: String = "carbon_std",
+    val activeBackground: String = "obsidian",
+    val unlockedCosmetics: List<String> = listOf("carbon_std", "obsidian"),
+    val unlockedAchievements: List<String> = emptyList(),
+    val followingUids: List<String> = emptyList(),
+    val dailyStreak: Long = 0L,
+    val lastDailyClaimDay: String = "",
+    val lastSpotEpochMs: Long = 0L,
+    val shareLocationDefault: Boolean = false,
+    val publicGarage: Boolean = true,
+    val flagCount: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class PublicProfile(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val username: String = "Spotter",
+    val country: String = "",
+    val city: String = "",
+    val xp: Long = 0L,
+    val level: Long = 1L,
+    val totalSpots: Long = 0L,
+    val rareSpots: Long = 0L,
+    val legendarySpots: Long = 0L,
+    val activeTitle: String = "Street Spotter",
+    val activeFrame: String = "carbon_std",
+    val favoriteVehicle: String = "",
+    val publicGarage: Boolean = true,
+    val followersCount: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class VehicleSighting(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val manufacturer: String = "",
+    val model: String = "",
+    val generation: String = "",
+    val yearEstimate: String = "",
+    val trim: String = "",
+    val rarity: String = "Common",
+    val photoBase64: String = "",
+    val perceptualHash: String = "",
+    val photoQualityScore: Long = 0L,
+    val aiConfidenceModel: Long = 0L,
+    val aiConfidenceGeneration: Long = 0L,
+    val aiConfidenceVariant: Long = 0L,
+    val visualEvidence: String = "",
+    val researchSources: String = "",
+    val userCorrected: Boolean = false,
+    val locationCity: String = "",
+    val locationCountry: String = "",
+    val favorite: Boolean = false,
+    val xpAwarded: Long = 0L,
+    val coinsAwarded: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class DiscoverPost(
+    @DocumentId val id: String = "",
+    val authorId: String = "",
+    val authorUsername: String = "",
+    val authorTitle: String = "",
+    val manufacturer: String = "",
+    val model: String = "",
+    val generation: String = "",
+    val yearEstimate: String = "",
+    val trim: String = "",
+    val rarity: String = "Common",
+    val photoBase64: String = "",
+    val perceptualHash: String = "",
+    val locationCity: String = "",
+    val locationCountry: String = "",
+    val likesCount: Long = 0L,
+    val commentsCount: Long = 0L,
+    val publicPost: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class PostComment(
+    @DocumentId val id: String = "",
+    val authorId: String = "",
+    val authorUsername: String = "",
+    val text: String = "",
+    val publicPost: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class MissionState(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val missionKey: String = "",
+    val cadence: String = "Daily",
+    val progress: Long = 0L,
+    val target: Long = 1L,
+    val completed: Boolean = false,
+    val claimed: Boolean = false,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AiFeedback(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val aiSuggestedVehicle: String = "",
+    val userCorrectedVehicle: String = "",
+    val reason: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AntiCheatAppeal(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val sightingSummary: String = "",
+    val explanation: String = "",
+    val status: String = "pending",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+// --- AI Recognition Pipeline Domain Models ---
+
+enum class RecognitionStage(val stepNumber: Int, val label: String) {
+    PREPROCESSING(1, "Image Preprocessing & Quality Audit"),
+    DETECTION(2, "Multi-Vehicle Detection & Cue Extraction"),
+    IDENTIFICATION(3, "Generation, Trim & Confidence Analysis"),
+    WEB_RESEARCH(4, "Internet-Connected Spec & Reference Check"),
+    COMPLETE(5, "Final Verification Ready")
+}
+
+data class BoundingBoxNorm(
+    val ymin: Int,
+    val xmin: Int,
+    val ymax: Int,
+    val xmax: Int
+)
+
+data class AlternativeIdentification(
+    val manufacturer: String,
+    val model: String,
+    val generation: String,
+    val trim: String,
+    val yearRange: String,
+    val confidence: Int,
+    val reason: String
+)
+
+data class GroundingSource(
+    val title: String,
+    val url: String
+)
+
+data class DetectedVehicleCandidate(
+    val index: Int,
+    val box: BoundingBoxNorm,
+    val manufacturer: String,
+    val model: String,
+    val generation: String,
+    val faceliftStatus: String,
+    val yearRange: String,
+    val trim: String,
+    val specialEdition: String,
+    val bodyConfig: String,
+    val visibleModifications: String,
+    val rarity: RarityTier,
+    val manufacturerConfidence: Int,
+    val modelConfidence: Int,
+    val generationConfidence: Int,
+    val variantConfidence: Int,
+    val visualEvidence: List<String>,
+    val uncertaintyNotes: String,
+    val badgeMismatchWarning: String,
+    val alternatives: List<AlternativeIdentification>,
+    val webVerificationSummary: String = "",
+    val webSearchQueries: List<String> = emptyList(),
+    val webSources: List<GroundingSource> = emptyList()
+)
+
+data class MultiVehicleAnalysis(
+    val photoCondition: String,
+    val isVehiclePresent: Boolean,
+    val vehicles: List<DetectedVehicleCandidate>
+)
+
+// --- Game Catalog Definitions (Missions, Achievements, Cosmetics) ---
+
+data class MissionDefinition(
+    val key: String,
+    val title: String,
+    val description: String,
+    val cadence: String,
+    val target: Long,
+    val rewardXp: Long,
+    val rewardCoins: Long
+)
+
+data class AchievementDefinition(
+    val key: String,
+    val title: String,
+    val description: String,
+    val rewardXp: Long,
+    val rewardCoins: Long
+)
+
+data class CosmeticItem(
+    val id: String,
+    val name: String,
+    val category: String, // "Frame", "Background", "Title"
+    val costCoins: Long,
+    val description: String,
+    val limitedEdition: Boolean = false
+)
+
+object GameCatalog {
+    val missions = listOf(
+        MissionDefinition("daily_spot_1", "Daily Reconnaissance", "Spot and verify 1 vehicle today", "Daily", 1, 120, 50),
+        MissionDefinition("daily_high_res", "Sharp Lens", "Capture a sighting with 80%+ photo quality", "Daily", 1, 150, 65),
+        MissionDefinition("weekly_german_trio", "Autobahn Patrol", "Spot 3 German performance vehicles this week", "Weekly", 3, 450, 180),
+        MissionDefinition("weekly_rare_hunter", "Exotic Stalker", "Discover 2 Rare or higher vehicles this week", "Weekly", 2, 600, 250),
+        MissionDefinition("seasonal_2026_apex", "Apex Circuit 2026", "Log 10 unique manufacturers this season", "Seasonal", 10, 1500, 600),
+        MissionDefinition("event_night_meet", "Midnight Paddock Event", "Spot a vehicle in low-light/night conditions", "Event", 1, 350, 150)
+    )
+
+    val achievements = listOf(
+        AchievementDefinition("first_spot", "First Spot", "Log your very first verified sighting", 100, 50),
+        AchievementDefinition("first_supercar", "First Supercar", "Spot an Epic, Legendary, Mythic, or Ultra Rare car", 300, 120),
+        AchievementDefinition("amg_hunter", "AMG Hunter", "Spot a Mercedes-AMG vehicle", 250, 100),
+        AchievementDefinition("bmw_collector", "BMW Collector", "Collect 3 BMW models in your garage", 300, 120),
+        AchievementDefinition("ferrari_hunter", "Ferrari Hunter", "Discover a Ferrari in the wild", 450, 200),
+        AchievementDefinition("lamborghini_hunter", "Lamborghini Hunter", "Discover a Lamborghini in the wild", 450, 200),
+        AchievementDefinition("rare_car_hunter", "Rare Car Hunter", "Collect 5 Rare or higher sightings", 500, 220),
+        AchievementDefinition("legendary_collector", "Legendary Collector", "Collect 3 Legendary or higher sightings", 900, 400),
+        AchievementDefinition("century_spotter", "100 Cars Spotted", "Reach 100 approved sightings", 2000, 1000)
+    )
+
+    val cosmetics = listOf(
+        CosmeticItem("carbon_std", "Carbon Standard", "Frame", 0, "Matte carbon avatar trim"),
+        CosmeticItem("crimson_gt", "Crimson GT Rim", "Frame", 150, "Racing red anodized ring"),
+        CosmeticItem("titanium_apex", "Titanium Apex", "Frame", 350, "Brushed forged titanium bevel"),
+        CosmeticItem("gold_lemans", "Le Mans Gold", "Frame", 750, "Limited endurance podium crest", limitedEdition = true),
+        CosmeticItem("obsidian", "Obsidian Pit", "Background", 0, "Deep matte obsidian backdrop"),
+        CosmeticItem("carbon_weave", "Carbon Weave", "Background", 200, "Woven twill motorsport banner"),
+        CosmeticItem("track_red", "Redline Telemetry", "Background", 400, "Crimson apex light trail", limitedEdition = true),
+        CosmeticItem("title_street", "Street Spotter", "Title", 0, "Starter spotter rank"),
+        CosmeticItem("title_apex", "Apex Hunter", "Title", 250, "Precision track & exotic hunter"),
+        CosmeticItem("title_archivist", "Chassis Archivist", "Title", 500, "Master of generations & codes"),
+        CosmeticItem("title_mythic", "Mythic Collector", "Title", 1000, "Reserved for ultra-rare hunters", limitedEdition = true)
+    )
+
+    fun calculateLevel(xp: Long): Long {
+        if (xp <= 0L) return 1L
+        return (1L + kotlin.math.sqrt(xp.toDouble() / 120.0).toLong()).coerceIn(1L, 200L)
+    }
+
+    fun xpForLevel(level: Long): Long {
+        val l = (level - 1L).coerceAtLeast(0L)
+        return l * l * 120L
+    }
+}

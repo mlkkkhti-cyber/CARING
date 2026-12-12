@@ -1,0 +1,221 @@
+{
+  "entities": {
+    "PrivateUser": {
+      "title": "PrivateUser",
+      "description": "Private player account, progression economy, cosmetics, social follows, and anti-cheat telemetry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "username": { "type": "string", "description": "Display handle (2-30 chars)" },
+        "country": { "type": "string", "description": "Player country" },
+        "city": { "type": "string", "description": "Optional player city" },
+        "xp": { "type": "integer", "description": "Total earned XP" },
+        "coins": { "type": "integer", "description": "Currency balance" },
+        "level": { "type": "integer", "description": "Computed player level" },
+        "totalSpots": { "type": "integer", "description": "Total approved sightings" },
+        "rareSpots": { "type": "integer", "description": "Rare+ sightings count" },
+        "legendarySpots": { "type": "integer", "description": "Legendary+ sightings count" },
+        "favoriteVehicle": { "type": "string", "description": "Showcase vehicle title" },
+        "activeTitle": { "type": "string", "description": "Equipped profile title" },
+        "activeFrame": { "type": "string", "description": "Equipped profile frame id" },
+        "activeBackground": { "type": "string", "description": "Equipped profile background id" },
+        "unlockedCosmetics": { "type": "array", "description": "Unlocked cosmetic ids" },
+        "unlockedAchievements": { "type": "array", "description": "Unlocked achievement ids" },
+        "followingUids": { "type": "array", "description": "Followed player UIDs" },
+        "dailyStreak": { "type": "integer", "description": "Daily reward streak" },
+        "lastDailyClaimDay": { "type": "string", "description": "YYYY-MM-DD last claimed" },
+        "lastSpotEpochMs": { "type": "integer", "description": "Epoch millis of last submission for rate limiting" },
+        "shareLocationDefault": { "type": "boolean", "description": "Default location sharing preference" },
+        "publicGarage": { "type": "boolean", "description": "Whether profile appears on public leaderboards" },
+        "flagCount": { "type": "integer", "description": "Suspicious activity counter" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "username", "xp", "coins", "level", "totalSpots", "rareSpots", "legendarySpots", "activeTitle", "activeFrame", "activeBackground", "unlockedCosmetics", "unlockedAchievements", "followingUids", "dailyStreak", "lastSpotEpochMs", "shareLocationDefault", "publicGarage", "flagCount", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public non-PII collector card used for global/country/city/friends leaderboards.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "country": { "type": "string" },
+        "city": { "type": "string" },
+        "xp": { "type": "integer" },
+        "level": { "type": "integer" },
+        "totalSpots": { "type": "integer" },
+        "rareSpots": { "type": "integer" },
+        "legendarySpots": { "type": "integer" },
+        "activeTitle": { "type": "string" },
+        "activeFrame": { "type": "string" },
+        "favoriteVehicle": { "type": "string" },
+        "publicGarage": { "type": "boolean" },
+        "followersCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "country", "city", "xp", "level", "totalSpots", "rareSpots", "legendarySpots", "activeTitle", "activeFrame", "favoriteVehicle", "publicGarage", "followersCount", "createdAt", "updatedAt"]
+    },
+    "VehicleSighting": {
+      "title": "VehicleSighting",
+      "description": "A verified automotive sighting stored in the user's personal garage.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "manufacturer": { "type": "string" },
+        "model": { "type": "string" },
+        "generation": { "type": "string" },
+        "yearEstimate": { "type": "string" },
+        "trim": { "type": "string" },
+        "rarity": { "type": "string", "enum": ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Ultra Rare"] },
+        "photoBase64": { "type": "string" },
+        "perceptualHash": { "type": "string" },
+        "photoQualityScore": { "type": "integer" },
+        "aiConfidenceModel": { "type": "integer" },
+        "aiConfidenceGeneration": { "type": "integer" },
+        "aiConfidenceVariant": { "type": "integer" },
+        "visualEvidence": { "type": "string" },
+        "researchSources": { "type": "string" },
+        "userCorrected": { "type": "boolean" },
+        "locationCity": { "type": "string" },
+        "locationCountry": { "type": "string" },
+        "favorite": { "type": "boolean" },
+        "xpAwarded": { "type": "integer" },
+        "coinsAwarded": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "manufacturer", "model", "generation", "yearEstimate", "trim", "rarity", "photoBase64", "perceptualHash", "photoQualityScore", "aiConfidenceModel", "aiConfidenceGeneration", "aiConfidenceVariant", "visualEvidence", "researchSources", "userCorrected", "locationCity", "locationCountry", "favorite", "xpAwarded", "coinsAwarded", "createdAt", "updatedAt"]
+    },
+    "DiscoverPost": {
+      "title": "DiscoverPost",
+      "description": "Public community car spotting feed entry.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorUsername": { "type": "string" },
+        "authorTitle": { "type": "string" },
+        "manufacturer": { "type": "string" },
+        "model": { "type": "string" },
+        "generation": { "type": "string" },
+        "yearEstimate": { "type": "string" },
+        "trim": { "type": "string" },
+        "rarity": { "type": "string", "enum": ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Ultra Rare"] },
+        "photoBase64": { "type": "string" },
+        "perceptualHash": { "type": "string" },
+        "locationCity": { "type": "string" },
+        "locationCountry": { "type": "string" },
+        "likesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "publicPost": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorUsername", "authorTitle", "manufacturer", "model", "generation", "yearEstimate", "trim", "rarity", "photoBase64", "perceptualHash", "locationCity", "locationCountry", "likesCount", "commentsCount", "publicPost", "createdAt", "updatedAt"]
+    },
+    "PostLike": {
+      "title": "PostLike",
+      "description": "Per-user like marker on a DiscoverPost.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "PostComment": {
+      "title": "PostComment",
+      "description": "Community comment on a DiscoverPost.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorUsername": { "type": "string" },
+        "text": { "type": "string" },
+        "publicPost": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorUsername", "text", "publicPost", "createdAt"]
+    },
+    "MissionState": {
+      "title": "MissionState",
+      "description": "User mission progress and reward claim tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "missionKey": { "type": "string" },
+        "cadence": { "type": "string", "enum": ["Daily", "Weekly", "Seasonal", "Event"] },
+        "progress": { "type": "integer" },
+        "target": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "claimed": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "missionKey", "cadence", "progress", "target", "completed", "claimed", "updatedAt"]
+    },
+    "AiFeedback": {
+      "title": "AiFeedback",
+      "description": "Human verification correction or AI accuracy report stored for controlled evaluation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "aiSuggestedVehicle": { "type": "string" },
+        "userCorrectedVehicle": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "aiSuggestedVehicle", "userCorrectedVehicle", "reason", "createdAt"]
+    },
+    "AntiCheatAppeal": {
+      "title": "AntiCheatAppeal",
+      "description": "User-submitted appeal for flagged or duplicate sightings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sightingSummary": { "type": "string" },
+        "explanation": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "reviewed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "sightingSummary", "explanation", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PrivateUser" },
+      "description": "Private player account and economy state"
+    },
+    "/player_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public collector profile for leaderboards"
+    },
+    "/users/{userId}/garage/{sightingId}": {
+      "schema": { "$ref": "#/entities/VehicleSighting" },
+      "description": "Personal car spotting collection"
+    },
+    "/discover_feed/{postId}": {
+      "schema": { "$ref": "#/entities/DiscoverPost" },
+      "description": "Community automotive discovery feed"
+    },
+    "/discover_feed/{postId}/likes/{likerUid}": {
+      "schema": { "$ref": "#/entities/PostLike" },
+      "description": "Likes on a community post"
+    },
+    "/discover_feed/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/PostComment" },
+      "description": "Comments on a community post"
+    },
+    "/users/{userId}/missions/{missionId}": {
+      "schema": { "$ref": "#/entities/MissionState" },
+      "description": "Daily, weekly, and seasonal missions"
+    },
+    "/users/{userId}/ai_feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/AiFeedback" },
+      "description": "Verified user corrections and AI reports"
+    },
+    "/users/{userId}/appeals/{appealId}": {
+      "schema": { "$ref": "#/entities/AntiCheatAppeal" },
+      "description": "Anti-cheat review appeals"
+    }
+  }
+}

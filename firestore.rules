@@ -1,0 +1,336 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidRarity(r) {
+      return r in ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Ultra Rare'];
+    }
+
+    function isValidPrivateUser(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.username is string && data.username.size() >= 2 && data.username.size() <= 30 &&
+             data.country is string && data.country.size() <= 60 &&
+             data.city is string && data.city.size() <= 60 &&
+             data.xp is int && data.xp >= 0 && data.xp <= 100000000 &&
+             data.coins is int && data.coins >= 0 && data.coins <= 100000000 &&
+             data.level is int && data.level >= 1 && data.level <= 200 &&
+             data.totalSpots is int && data.totalSpots >= 0 &&
+             data.rareSpots is int && data.rareSpots >= 0 &&
+             data.legendarySpots is int && data.legendarySpots >= 0 &&
+             data.favoriteVehicle is string && data.favoriteVehicle.size() <= 100 &&
+             data.activeTitle is string && data.activeTitle.size() >= 1 && data.activeTitle.size() <= 40 &&
+             data.activeFrame is string && data.activeFrame.size() >= 1 && data.activeFrame.size() <= 40 &&
+             data.activeBackground is string && data.activeBackground.size() >= 1 && data.activeBackground.size() <= 40 &&
+             data.unlockedCosmetics is list && data.unlockedCosmetics.size() <= 40 && (data.unlockedCosmetics.size() == 0 || data.unlockedCosmetics[0] is string) &&
+             data.unlockedAchievements is list && data.unlockedAchievements.size() <= 50 && (data.unlockedAchievements.size() == 0 || data.unlockedAchievements[0] is string) &&
+             data.followingUids is list && data.followingUids.size() <= 200 && (data.followingUids.size() == 0 || data.followingUids[0] is string) &&
+             data.dailyStreak is int && data.dailyStreak >= 0 && data.dailyStreak <= 3650 &&
+             data.lastDailyClaimDay is string && data.lastDailyClaimDay.size() <= 20 &&
+             data.lastSpotEpochMs is int && data.lastSpotEpochMs >= 0 &&
+             data.shareLocationDefault is bool &&
+             data.publicGarage is bool &&
+             data.flagCount is int && data.flagCount >= 0 && data.flagCount <= 1000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPublicProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.username is string && data.username.size() >= 2 && data.username.size() <= 30 &&
+             data.country is string && data.country.size() <= 60 &&
+             data.city is string && data.city.size() <= 60 &&
+             data.xp is int && data.xp >= 0 && data.xp <= 100000000 &&
+             data.level is int && data.level >= 1 && data.level <= 200 &&
+             data.totalSpots is int && data.totalSpots >= 0 &&
+             data.rareSpots is int && data.rareSpots >= 0 &&
+             data.legendarySpots is int && data.legendarySpots >= 0 &&
+             data.activeTitle is string && data.activeTitle.size() >= 1 && data.activeTitle.size() <= 40 &&
+             data.activeFrame is string && data.activeFrame.size() >= 1 && data.activeFrame.size() <= 40 &&
+             data.favoriteVehicle is string && data.favoriteVehicle.size() <= 100 &&
+             data.publicGarage is bool &&
+             data.followersCount is int && data.followersCount >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSighting(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.manufacturer is string && data.manufacturer.size() >= 1 && data.manufacturer.size() <= 60 &&
+             data.model is string && data.model.size() >= 1 && data.model.size() <= 80 &&
+             data.generation is string && data.generation.size() >= 1 && data.generation.size() <= 60 &&
+             data.yearEstimate is string && data.yearEstimate.size() >= 1 && data.yearEstimate.size() <= 30 &&
+             data.trim is string && data.trim.size() >= 1 && data.trim.size() <= 80 &&
+             isValidRarity(data.rarity) &&
+             data.photoBase64 is string && data.photoBase64.size() <= 450000 &&
+             data.perceptualHash is string && data.perceptualHash.size() >= 8 && data.perceptualHash.size() <= 64 &&
+             data.photoQualityScore is int && data.photoQualityScore >= 0 && data.photoQualityScore <= 100 &&
+             data.aiConfidenceModel is int && data.aiConfidenceModel >= 0 && data.aiConfidenceModel <= 100 &&
+             data.aiConfidenceGeneration is int && data.aiConfidenceGeneration >= 0 && data.aiConfidenceGeneration <= 100 &&
+             data.aiConfidenceVariant is int && data.aiConfidenceVariant >= 0 && data.aiConfidenceVariant <= 100 &&
+             data.visualEvidence is string && data.visualEvidence.size() <= 800 &&
+             data.researchSources is string && data.researchSources.size() <= 800 &&
+             data.userCorrected is bool &&
+             data.locationCity is string && data.locationCity.size() <= 60 &&
+             data.locationCountry is string && data.locationCountry.size() <= 60 &&
+             data.favorite is bool &&
+             data.xpAwarded is int && data.xpAwarded >= 0 && data.xpAwarded <= 2500 &&
+             data.coinsAwarded is int && data.coinsAwarded >= 0 && data.coinsAwarded <= 1000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDiscoverPost(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorUsername is string && data.authorUsername.size() >= 2 && data.authorUsername.size() <= 30 &&
+             data.authorTitle is string && data.authorTitle.size() >= 1 && data.authorTitle.size() <= 40 &&
+             data.manufacturer is string && data.manufacturer.size() >= 1 && data.manufacturer.size() <= 60 &&
+             data.model is string && data.model.size() >= 1 && data.model.size() <= 80 &&
+             data.generation is string && data.generation.size() >= 1 && data.generation.size() <= 60 &&
+             data.yearEstimate is string && data.yearEstimate.size() >= 1 && data.yearEstimate.size() <= 30 &&
+             data.trim is string && data.trim.size() >= 1 && data.trim.size() <= 80 &&
+             isValidRarity(data.rarity) &&
+             data.photoBase64 is string && data.photoBase64.size() <= 450000 &&
+             data.perceptualHash is string && data.perceptualHash.size() >= 8 && data.perceptualHash.size() <= 64 &&
+             data.locationCity is string && data.locationCity.size() <= 60 &&
+             data.locationCountry is string && data.locationCountry.size() <= 60 &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             data.commentsCount is int && data.commentsCount >= 0 &&
+             data.publicPost is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMissionState(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.missionKey is string && data.missionKey.size() >= 1 && data.missionKey.size() <= 60 &&
+             data.cadence in ['Daily', 'Weekly', 'Seasonal', 'Event'] &&
+             data.progress is int && data.progress >= 0 && data.progress <= 10000 &&
+             data.target is int && data.target >= 1 && data.target <= 10000 &&
+             data.completed is bool &&
+             data.claimed is bool &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAiFeedback(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.aiSuggestedVehicle is string && data.aiSuggestedVehicle.size() >= 1 && data.aiSuggestedVehicle.size() <= 140 &&
+             data.userCorrectedVehicle is string && data.userCorrectedVehicle.size() >= 1 && data.userCorrectedVehicle.size() <= 140 &&
+             data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 400 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAppeal(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.sightingSummary is string && data.sightingSummary.size() >= 1 && data.sightingSummary.size() <= 140 &&
+             data.explanation is string && data.explanation.size() >= 5 && data.explanation.size() <= 500 &&
+             data.status in ['pending', 'reviewed'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    match /users/{userId} {
+      allow get, list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'username', 'country', 'city', 'xp', 'coins', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'favoriteVehicle', 'activeTitle', 'activeFrame', 'activeBackground', 'unlockedCosmetics', 'unlockedAchievements', 'followingUids', 'dailyStreak', 'lastDailyClaimDay', 'lastSpotEpochMs', 'shareLocationDefault', 'publicGarage', 'flagCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'country', 'city', 'xp', 'coins', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'favoriteVehicle', 'activeTitle', 'activeFrame', 'activeBackground', 'unlockedCosmetics', 'unlockedAchievements', 'followingUids', 'dailyStreak', 'lastDailyClaimDay', 'lastSpotEpochMs', 'shareLocationDefault', 'publicGarage', 'flagCount', 'createdAt', 'updatedAt']) &&
+                       incoming().xp == 0 &&
+                       incoming().coins <= 250 &&
+                       incoming().level == 1 &&
+                       incoming().totalSpots == 0 &&
+                       incoming().flagCount == 0 &&
+                       isValidPrivateUser(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidPrivateUser(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().xp >= existing().xp &&
+                       (incoming().xp - existing().xp) <= 3000 &&
+                       (incoming().coins - existing().coins) <= 1500 &&
+                       incoming().totalSpots >= existing().totalSpots &&
+                       (incoming().totalSpots - existing().totalSpots) <= 1 &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['username', 'country', 'city', 'xp', 'coins', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'favoriteVehicle', 'activeTitle', 'activeFrame', 'activeBackground', 'unlockedCosmetics', 'unlockedAchievements', 'followingUids', 'dailyStreak', 'lastDailyClaimDay', 'lastSpotEpochMs', 'shareLocationDefault', 'publicGarage', 'flagCount', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /garage/{sightingId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(sightingId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'photoBase64', 'perceptualHash', 'photoQualityScore', 'aiConfidenceModel', 'aiConfidenceGeneration', 'aiConfidenceVariant', 'visualEvidence', 'researchSources', 'userCorrected', 'locationCity', 'locationCountry', 'favorite', 'xpAwarded', 'coinsAwarded', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'photoBase64', 'perceptualHash', 'photoQualityScore', 'aiConfidenceModel', 'aiConfidenceGeneration', 'aiConfidenceVariant', 'visualEvidence', 'researchSources', 'userCorrected', 'locationCity', 'locationCountry', 'favorite', 'xpAwarded', 'coinsAwarded', 'createdAt', 'updatedAt']) &&
+                         isValidSighting(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(sightingId) &&
+                         isValidSighting(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'userCorrected', 'favorite', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(sightingId);
+      }
+
+      match /missions/{missionId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(missionId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'missionKey', 'cadence', 'progress', 'target', 'completed', 'claimed', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'missionKey', 'cadence', 'progress', 'target', 'completed', 'claimed', 'updatedAt']) &&
+                         isValidMissionState(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(missionId) &&
+                         isValidMissionState(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().missionKey == existing().missionKey &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['progress', 'completed', 'claimed', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(missionId);
+      }
+
+      match /ai_feedback/{feedbackId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(feedbackId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'aiSuggestedVehicle', 'userCorrectedVehicle', 'reason', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'aiSuggestedVehicle', 'userCorrectedVehicle', 'reason', 'createdAt']) &&
+                         isValidAiFeedback(incoming());
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(feedbackId);
+      }
+
+      match /appeals/{appealId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(appealId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().status == 'pending' &&
+                         incoming().keys().hasAll(['userId', 'sightingSummary', 'explanation', 'status', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'sightingSummary', 'explanation', 'status', 'createdAt']) &&
+                         isValidAppeal(incoming());
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(appealId);
+      }
+    }
+
+    match /player_profiles/{userId} {
+      allow get: if isSignedIn() && (isOwner(userId) || existing().publicGarage == true);
+      allow list: if isSignedIn() && existing().publicGarage == true;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'username', 'country', 'city', 'xp', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'activeTitle', 'activeFrame', 'favoriteVehicle', 'publicGarage', 'followersCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'country', 'city', 'xp', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'activeTitle', 'activeFrame', 'favoriteVehicle', 'publicGarage', 'followersCount', 'createdAt', 'updatedAt']) &&
+                       isValidPublicProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidPublicProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'country', 'city', 'xp', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'activeTitle', 'activeFrame', 'favoriteVehicle', 'publicGarage', 'updatedAt'])) ||
+                         (existing().publicGarage == true && incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'updatedAt']) && (incoming().followersCount - existing().followersCount) >= -1 && (incoming().followersCount - existing().followersCount) <= 1)
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    match /discover_feed/{postId} {
+      allow get: if isSignedIn() && (existing().publicPost == true || existing().authorId == request.auth.uid);
+      allow list: if isSignedIn() && existing().publicPost == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().likesCount == 0 &&
+                       incoming().commentsCount == 0 &&
+                       incoming().keys().hasAll(['authorId', 'authorUsername', 'authorTitle', 'manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'photoBase64', 'perceptualHash', 'locationCity', 'locationCountry', 'likesCount', 'commentsCount', 'publicPost', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorUsername', 'authorTitle', 'manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'photoBase64', 'perceptualHash', 'locationCity', 'locationCountry', 'likesCount', 'commentsCount', 'publicPost', 'createdAt', 'updatedAt']) &&
+                       isValidDiscoverPost(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidDiscoverPost(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (existing().authorId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'publicPost', 'updatedAt'])) ||
+                         (existing().publicPost == true && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) && (incoming().likesCount - existing().likesCount) >= -1 && (incoming().likesCount - existing().likesCount) <= 1) ||
+                         (existing().publicPost == true && incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) && (incoming().commentsCount - existing().commentsCount) == 1)
+                       );
+
+      allow delete: if isSignedIn() && isValidId(postId) && existing().authorId == request.auth.uid;
+
+      match /likes/{likerUid} {
+        allow get, list: if isOwner(likerUid);
+        allow create: if isOwner(likerUid) &&
+                         isValidId(postId) &&
+                         isValidId(likerUid) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt);
+        allow delete: if isOwner(likerUid) && isValidId(postId) && isValidId(likerUid);
+      }
+
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && (existing().publicPost == true || existing().authorId == request.auth.uid);
+        allow list: if isSignedIn() && existing().publicPost == true;
+        allow create: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(commentId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().publicPost == true &&
+                         incoming().keys().hasAll(['authorId', 'authorUsername', 'text', 'publicPost', 'createdAt']) &&
+                         incoming().keys().hasOnly(['authorId', 'authorUsername', 'text', 'publicPost', 'createdAt']) &&
+                         incoming().authorUsername is string && incoming().authorUsername.size() >= 2 && incoming().authorUsername.size() <= 30 &&
+                         incoming().text is string && incoming().text.size() >= 1 && incoming().text.size() <= 300 &&
+                         isValidTimestamp(incoming().createdAt);
+        allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) && existing().authorId == request.auth.uid;
+      }
+    }
+  }
+}

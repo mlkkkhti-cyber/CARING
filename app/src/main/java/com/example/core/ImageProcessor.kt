@@ -1,0 +1,268 @@
+package com.example.core
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
+import android.util.Base64
+import android.util.LruCache
+import java.io.ByteArrayOutputStream
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+data class PhotoQualityReport(
+    val score: Int,
+    val lightingCondition: String,
+    val sharpnessLabel: String,
+    val resolutionLabel: String,
+    val summaryTip: String,
+    val suspiciousFlatOrSynthetic: Boolean
+)
+
+object ImageProcessor {
+    private val bitmapCache = object : LruCache<String, Bitmap>(24 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
+    }
+
+    fun decodeAndOrientFromUri(context: Context, uri: Uri): Bitmap? {
+        return try {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: return null
+            decodeAndOrientBytes(bytes)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun decodeAndOrientFromFile(file: File): Bitmap? {
+        return try {
+            if (!file.exists()) return null
+            val bytes = file.readBytes()
+            decodeAndOrientBytes(bytes)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun decodeAndOrientBytes(bytes: ByteArray): Bitmap? {
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+        val maxDim = max(boundsOpts.outWidth, boundsOpts.outHeight)
+        val sampleSize = if (maxDim > 2048) {
+            var s = 1
+            while (maxDim / s > 2048) s *= 2
+            s
+        } else 1
+
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return null
+
+        val orientation = try {
+            bytes.inputStream().use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            }
+        } catch (_: Exception) {
+            ExifInterface.ORIENTATION_NORMAL
+        }
+
+        val degrees = when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+        return if (degrees == 0f) raw else rotateBitmap(raw, degrees)
+    }
+
+    fun rotateBitmap(source: Bitmap, degrees: Float): Bitmap {
+        val matrix = Matrix().apply { postRotate(degrees) }
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+    }
+
+    fun cropCenterAspect(source: Bitmap, targetAspect: Float): Bitmap {
+        val srcW = source.width
+        val srcH = source.height
+        val currentAspect = srcW.toFloat() / srcH.toFloat()
+        if (abs(currentAspect - targetAspect) < 0.02f) return source
+
+        val (cropW, cropH) = if (currentAspect > targetAspect) {
+            (srcH * targetAspect).roundToInt().coerceAtLeast(1) to srcH
+        } else {
+            srcW to (srcW / targetAspect).roundToInt().coerceAtLeast(1)
+        }
+        val x = ((srcW - cropW) / 2).coerceAtLeast(0)
+        val y = ((srcH - cropH) / 2).coerceAtLeast(0)
+        return Bitmap.createBitmap(source, x, y, cropW.coerceAtMost(srcW - x), cropH.coerceAtMost(srcH - y))
+    }
+
+    fun cropNormalizedBox(source: Bitmap, ymin: Int, xmin: Int, ymax: Int, xmax: Int): Bitmap {
+        val x1 = ((xmin.coerceIn(0, 990) / 1000f) * source.width).roundToInt()
+        val y1 = ((ymin.coerceIn(0, 990) / 1000f) * source.height).roundToInt()
+        val x2 = ((xmax.coerceIn(xmin + 10, 1000) / 1000f) * source.width).roundToInt()
+        val y2 = ((ymax.coerceIn(ymin + 10, 1000) / 1000f) * source.height).roundToInt()
+        val w = (x2 - x1).coerceAtLeast(32).coerceAtMost(source.width - x1)
+        val h = (y2 - y1).coerceAtLeast(32).coerceAtMost(source.height - y1)
+        return Bitmap.createBitmap(source, x1, y1, w, h)
+    }
+
+    fun scaleForGemini(source: Bitmap, maxEdge: Int = 1280): Bitmap {
+        val w = source.width
+        val h = source.height
+        val longest = max(w, h)
+        if (longest <= maxEdge) return source
+        val ratio = maxEdge.toFloat() / longest.toFloat()
+        return Bitmap.createScaledBitmap(
+            source,
+            (w * ratio).roundToInt().coerceAtLeast(1),
+            (h * ratio).roundToInt().coerceAtLeast(1),
+            true
+        )
+    }
+
+    fun compressForFirestoreBase64(source: Bitmap, maxEdge: Int = 720, maxBytes: Int = 140_000): String {
+        val scaled = scaleForGemini(source, maxEdge)
+        var quality = 82
+        val baos = ByteArrayOutputStream()
+        do {
+            baos.reset()
+            scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+            quality -= 10
+        } while (baos.size() > maxBytes && quality >= 32)
+        return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+    }
+
+    fun decodeBase64Bitmap(base64: String): Bitmap? {
+        if (base64.isBlank()) return null
+        val key = base64.take(32) + "_" + base64.length
+        bitmapCache.get(key)?.let { return it }
+        return try {
+            val bytes = Base64.decode(base64, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also {
+                bitmapCache.put(key, it)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Computes a 64-bit Difference Hash (dHash) over a 9x8 grayscale downsample.
+     */
+    fun computePerceptualHash(source: Bitmap): String {
+        val small = Bitmap.createScaledBitmap(source, 9, 8, true)
+        var hash = 0UL
+        var bit = 0
+        for (y in 0 until 8) {
+            for (x in 0 until 8) {
+                val left = luminance(small.getPixel(x, y))
+                val right = luminance(small.getPixel(x + 1, y))
+                if (left > right) {
+                    hash = hash or (1UL shl bit)
+                }
+                bit++
+            }
+        }
+        return hash.toString(16).padStart(16, '0')
+    }
+
+    fun hammingDistance(hexA: String, hexB: String): Int {
+        if (hexA.length != 16 || hexB.length != 16) return 64
+        return try {
+            val a = hexA.toULong(16)
+            val b = hexB.toULong(16)
+            (a xor b).countOneBits()
+        } catch (_: Exception) {
+            64
+        }
+    }
+
+    fun assessPhotoQuality(source: Bitmap): PhotoQualityReport {
+        val sample = Bitmap.createScaledBitmap(source, 96, 96, true)
+        var sumLum = 0.0
+        var edgeEnergy = 0.0
+        var flatCount = 0
+        val total = 96 * 96
+        var prevLum = 0
+        for (y in 0 until 96) {
+            for (x in 0 until 96) {
+                val lum = luminance(sample.getPixel(x, y))
+                sumLum += lum
+                if (x > 0) {
+                    val diff = abs(lum - prevLum)
+                    edgeEnergy += diff
+                    if (diff < 2) flatCount++
+                }
+                prevLum = lum
+            }
+        }
+        val avgLum = sumLum / total
+        val avgEdge = edgeEnergy / total
+        val flatRatio = flatCount.toDouble() / total
+
+        val lightingLabel = when {
+            avgLum < 45 -> "Low Light / Night"
+            avgLum > 215 -> "Overexposed"
+            else -> "Balanced Exposure"
+        }
+        val sharpnessLabel = when {
+            avgEdge >= 11.0 -> "Crisp Detail"
+            avgEdge >= 5.5 -> "Clear"
+            else -> "Soft / Motion Blur"
+        }
+        val minDim = min(source.width, source.height)
+        val resLabel = when {
+            minDim >= 1000 -> "HD Ready"
+            minDim >= 480 -> "Standard"
+            else -> "Low Resolution"
+        }
+
+        var score = 55
+        score += when (lightingLabel) {
+            "Balanced Exposure" -> 20
+            "Low Light / Night" -> 8
+            else -> 5
+        }
+        score += when (sharpnessLabel) {
+            "Crisp Detail" -> 20
+            "Clear" -> 12
+            else -> 0
+        }
+        score += when (resLabel) {
+            "HD Ready" -> 5
+            "Standard" -> 2
+            else -> -12
+        }
+        val clamped = score.coerceIn(15, 99)
+        val suspicious = flatRatio > 0.88 || avgEdge < 1.2
+        val tip = when {
+            suspicious -> "Very low texture variance detected — avoid blank walls or solid screenshots."
+            lightingLabel == "Low Light / Night" -> "Night capture detected — AI will rely on taillight & silhouette cues."
+            sharpnessLabel == "Soft / Motion Blur" -> "Slight motion blur — hold steady for sharper badge & trim detection."
+            resLabel == "Low Resolution" -> "Low-resolution image — closer framing improves trim accuracy."
+            else -> "Optimal clarity for badge, aero, and headlight verification."
+        }
+        return PhotoQualityReport(
+            score = clamped,
+            lightingCondition = lightingLabel,
+            sharpnessLabel = sharpnessLabel,
+            resolutionLabel = resLabel,
+            summaryTip = tip,
+            suspiciousFlatOrSynthetic = suspicious
+        )
+    }
+
+    private fun luminance(pixel: Int): Int {
+        val r = (pixel shr 16) and 0xFF
+        val g = (pixel shr 8) and 0xFF
+        val b = pixel and 0xFF
+        return (0.299 * r + 0.587 * g + 0.114 * b).roundToInt()
+    }
+}
