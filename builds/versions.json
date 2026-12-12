@@ -1,0 +1,12 @@
+{
+  "app": "CARING",
+  "applicationId": "com.aistudio.caring.vxkmqp",
+  "versions": [
+    {
+      "versionName": "1.0",
+      "versionCode": 1,
+      "variant": "debug",
+      "apk": "v1.0-code1/CARING-v1.0-code1-debug.apk"
+    }
+  ]
+}
