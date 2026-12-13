@@ -41,6 +41,8 @@ function validPrivateUserPayload(uid, ts) {
     shareLocationDefault: false,
     publicGarage: true,
     flagCount: 0,
+    weeklyCaptureCount: 0,
+    weeklyCaptureWeekKey: "2026-12-07",
     createdAt: ts,
     updatedAt: ts,
   };
@@ -77,6 +79,7 @@ function validSightingPayload(uid, ts) {
     trim: "CLS 63 AMG S 4MATIC",
     rarity: "Epic",
     photoBase64: "abc123base64",
+    studioPhotoBase64: "",
     perceptualHash: "a1b2c3d4e5f60718",
     photoQualityScore: 92,
     aiConfidenceModel: 96,
@@ -216,8 +219,27 @@ test("Personal garage sightings: create, list, partial update, cross-user isolat
     aliceDb.collection("users").doc(ALICE_UID).collection("garage").doc("spot_1").update({
       favorite: true,
       trim: "CLS 63 AMG Performance Pack",
+      studioPhotoBase64: "studioRenderedBase64",
       userCorrected: true,
       updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Weekly capture quota: up to 250 succeeds, 251 is denied
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set(validPrivateUserPayload(ALICE_UID, ts))
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      weeklyCaptureCount: 250,
+      weeklyCaptureWeekKey: "2026-12-07",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      weeklyCaptureCount: 251,
+      updatedAt: new Date(Date.now() - 500),
     })
   );
 

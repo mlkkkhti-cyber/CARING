@@ -15,8 +15,10 @@ import com.example.data.model.RecognitionStage
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.ImagePart
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.ResponseModality
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
@@ -36,6 +38,7 @@ private const val TAG = "VehicleRecognition"
 private const val PRIMARY_TIMEOUT_MS = 25_000L
 private const val FALLBACK_TIMEOUT_MS = 35_000L
 private const val REFINEMENT_TIMEOUT_MS = 14_000L
+private const val STUDIO_IMAGE_TIMEOUT_MS = 60_000L
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -255,6 +258,15 @@ class VehicleRecognitionEngine {
         )
     }
 
+    private val studioImageModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-nano-banana-2.1",
+            generationConfig = generationConfig {
+                responseModalities = listOf(ResponseModality.IMAGE)
+            }
+        )
+    }
+
     private fun isTransientAiFailure(e: Exception): Boolean {
         if (e is RequestTimeoutException || e is QuotaExceededException) return true
         if (e is ServerException) {
@@ -290,6 +302,7 @@ class VehicleRecognitionEngine {
     suspend fun analyzePhotograph(
         bitmap: Bitmap,
         qualityHint: PhotoQualityReport? = null,
+        lowEndMode: Boolean = false,
         onStageChanged: (RecognitionStage) -> Unit
     ): MultiVehicleAnalysis {
         onStageChanged(RecognitionStage.PREPROCESSING)
@@ -305,7 +318,7 @@ class VehicleRecognitionEngine {
 
         val quality = qualityHint ?: ImageProcessor.assessPhotoQuality(bitmap)
         onStageChanged(RecognitionStage.DETECTION)
-        val scaledScene = ImageProcessor.scaleForGemini(bitmap, maxEdge = 1536)
+        val scaledScene = ImageProcessor.scaleForGemini(bitmap, maxEdge = if (lowEndMode) 1024 else 1536)
 
         val qualityContext =
             "Image telemetry: lighting=${quality.lightingCondition}, sharpness=${quality.sharpnessLabel}, " +
@@ -362,7 +375,7 @@ class VehicleRecognitionEngine {
         val needsForensicZoom = boxAreaRatio < 0.62f || hero.modelConfidence < 92 || hero.variantConfidence < 88
 
         val refinedHero = if (needsForensicZoom) {
-            refineCandidateWithCropZoom(hero, heroFullCrop) ?: hero
+            refineCandidateWithCropZoom(hero, heroFullCrop, lowEndMode) ?: hero
         } else {
             hero
         }
@@ -376,12 +389,63 @@ class VehicleRecognitionEngine {
         return parsed.copy(vehicles = finalVehicles)
     }
 
+    suspend fun developStudioCarImage(
+        sourceBitmap: Bitmap,
+        manufacturer: String,
+        model: String,
+        generation: String,
+        trim: String,
+        yearRange: String
+    ): Bitmap {
+        val scaledInput = ImageProcessor.scaleForGemini(sourceBitmap, maxEdge = 1024)
+        val vehicleSummary = listOf(
+            manufacturer,
+            model,
+            generation.takeIf { it.isNotBlank() && !it.equals("Unverified", true) },
+            trim.takeIf { it.isNotBlank() && !it.equals("Standard", true) },
+            yearRange.takeIf { it.isNotBlank() && !it.equals("Unknown", true) }
+        ).filterNotNull().joinToString(" ")
+
+        val studioPrompt = """
+            Transform this real car photograph of a $vehicleSummary into an ultra-clean, photorealistic
+            collector-grade automotive studio hero portrait.
+            Requirements:
+            - Preserve the exact vehicle model, exact body proportions, paint color, wheels, calipers, trim details, and stance from the input photo.
+            - Place the car cleanly centered on a dark matte charcoal automotive cyclorama studio floor with a subtle curved charcoal wall gradient behind it.
+            - Use dramatic overhead softbox studio lighting that traces clean specular highlights along the bodywork and creates natural soft shadows and subtle reflection beneath the tires.
+            - Remove all street clutter, trees, buildings, bystanders, adjacent parked cars, fences, sky, text, badges, borders, watermarks, or UI overlays.
+            - Pure, crisp, museum-quality square studio photograph with zero text.
+        """.trimIndent()
+
+        return try {
+            val response = withTimeout(STUDIO_IMAGE_TIMEOUT_MS) {
+                studioImageModel.generateContent(
+                    content {
+                        image(scaledInput)
+                        text(studioPrompt)
+                    }
+                )
+            }
+            val imagePart = response.candidates.firstOrNull()
+                ?.content?.parts?.filterIsInstance<ImagePart>()
+                ?.firstOrNull()
+            imagePart?.image ?: throw IllegalStateException("AI studio did not return a generated image. Your coins were not deducted.")
+        } catch (e: TimeoutCancellationException) {
+            throw IllegalStateException("Studio image generation timed out after 60s. Your coins were not deducted.", e)
+        } catch (e: QuotaExceededException) {
+            throw IllegalStateException("AI quota limit reached. Please retry later — your coins were not deducted.", e)
+        } catch (e: CancellationException) {
+            throw e
+        }
+    }
+
     private suspend fun refineCandidateWithCropZoom(
         initial: DetectedVehicleCandidate,
-        highResCrop: Bitmap
+        highResCrop: Bitmap,
+        lowEndMode: Boolean = false
     ): DetectedVehicleCandidate? {
         return try {
-            val zoomed = ImageProcessor.scaleForGemini(highResCrop, maxEdge = 1280)
+            val zoomed = ImageProcessor.scaleForGemini(highResCrop, maxEdge = if (lowEndMode) 896 else 1280)
             val prompt = content {
                 image(zoomed)
                 text(

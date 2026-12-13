@@ -83,8 +83,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.core.ImageProcessor
 import com.example.data.model.AlternativeIdentification
+import com.example.data.model.GameCatalog
 import com.example.data.model.RarityTier
 import com.example.data.model.RecognitionStage
+import com.example.ui.components.LocalLowEndMode
 import com.example.ui.components.MachinedIconButton
 import com.example.ui.components.MachinedPanel
 import com.example.ui.theme.AmberWarning
@@ -110,6 +112,9 @@ fun CameraSpotScreen(
     defaultShareLocation: Boolean,
     totalSpots: Long = 0L,
     userCoins: Long = 0L,
+    weeklyCaptureCount: Long = 0L,
+    weeklyCaptureLimit: Long = GameCatalog.WEEKLY_CAPTURE_LIMIT,
+    weeklyResetCountdown: String = GameCatalog.formatWeeklyResetCountdown(),
     todayQuestTitle: String = "DAILY RECONNAISSANCE",
     onBitmapCaptured: (android.graphics.Bitmap) -> Unit,
     onPhotoImported: (android.graphics.Bitmap) -> Unit,
@@ -139,6 +144,8 @@ fun CameraSpotScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val lowEndMode = LocalLowEndMode.current
+    val weeklyLimitReached = weeklyCaptureCount >= weeklyCaptureLimit
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -156,7 +163,11 @@ fun CameraSpotScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         uri?.let {
-            ImageProcessor.decodeAndOrientFromUri(context, it)?.let(onPhotoImported)
+            ImageProcessor.decodeAndOrientFromUri(
+                context = context,
+                uri = it,
+                maxDimLimit = if (lowEndMode) 1280 else 2048
+            )?.let(onPhotoImported)
         }
     }
 
@@ -368,13 +379,18 @@ fun CameraSpotScreen(
             .background(ObsidianBlack)
     ) {
         if (hasCameraPermission) {
-            val previewView = remember {
+            val previewView = remember(lowEndMode) {
                 PreviewView(context).apply {
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                     scaleType = PreviewView.ScaleType.FILL_CENTER
+                    implementationMode = if (lowEndMode) {
+                        PreviewView.ImplementationMode.COMPATIBLE
+                    } else {
+                        PreviewView.ImplementationMode.PERFORMANCE
+                    }
                 }
             }
 
@@ -524,6 +540,19 @@ fun CameraSpotScreen(
                             Text("$userCoins", style = MaterialTheme.typography.labelMedium, color = PureWhiteBright)
                         }
                     }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = ObsidianBlack.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, if (weeklyLimitReached) CrimsonRed else GraphiteBorder)
+                    ) {
+                        Text(
+                            text = "$weeklyCaptureCount/$weeklyCaptureLimit WK",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (weeklyLimitReached) CrimsonRed else TitaniumSilver,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                    }
                 }
 
                 if (hasCameraPermission) {
@@ -538,29 +567,58 @@ fun CameraSpotScreen(
                 }
             }
 
-            // Centered TODAY'S QUEST Prompt above Reticle (matches screenshot!)
+            // Centered TODAY'S QUEST Prompt above Reticle (or Weekly Limit Alert)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    text = "TODAY'S QUEST",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TitaniumSilver
-                )
-                Text(
-                    text = todayQuestTitle.uppercase(),
-                    style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 2.5.sp),
-                    color = PureWhiteBright,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = "+120 XP",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TitaniumMuted
-                )
+                if (weeklyLimitReached) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = ObsidianBlack.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, CrimsonRed),
+                        modifier = Modifier.testTag("weekly_limit_banner")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = "WEEKLY CAPTURE LIMIT REACHED ($weeklyCaptureCount/$weeklyCaptureLimit)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CrimsonRed,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "RESETS MONDAY AT 00:00 ($weeklyResetCountdown)",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = PureWhiteBright,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "TODAY'S QUEST",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TitaniumSilver
+                    )
+                    Text(
+                        text = todayQuestTitle.uppercase(),
+                        style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 2.5.sp),
+                        color = PureWhiteBright,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "+120 XP  •  RESETS IN $weeklyResetCountdown",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TitaniumMuted
+                    )
+                }
             }
         }
 
@@ -599,18 +657,18 @@ fun CameraSpotScreen(
                 Icon(Icons.Default.PhotoLibrary, contentDescription = "Upload photo for AI detection", tint = PureWhite, modifier = Modifier.size(20.dp))
             }
 
-            // Tactile Shutter Trigger
+            // Tactile Shutter Trigger (locked if 250/wk quota reached)
             if (hasCameraPermission) {
                 Box(
                     modifier = Modifier
                         .size(66.dp)
                         .clip(CircleShape)
                         .background(ObsidianBlack.copy(alpha = 0.45f))
-                        .border(2.5.dp, PureWhiteBright, CircleShape)
+                        .border(2.5.dp, if (weeklyLimitReached) TitaniumMuted else PureWhiteBright, CircleShape)
                         .padding(6.dp)
                         .clip(CircleShape)
-                        .background(CrimsonRed)
-                        .clickable {
+                        .background(if (weeklyLimitReached) GraphiteBorder else CrimsonRed)
+                        .clickable(enabled = !weeklyLimitReached) {
                             val capture = imageCapture ?: return@clickable
                             val outFile = File(context.cacheDir, "caring_spot_${System.currentTimeMillis()}.jpg")
                             val opts = ImageCapture.OutputFileOptions.Builder(outFile).build()
@@ -619,7 +677,10 @@ fun CameraSpotScreen(
                                 ContextCompat.getMainExecutor(context),
                                 object : ImageCapture.OnImageSavedCallback {
                                     override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                                        ImageProcessor.decodeAndOrientFromFile(outFile)?.let(onBitmapCaptured)
+                                        ImageProcessor.decodeAndOrientFromFile(
+                                            file = outFile,
+                                            maxDimLimit = if (lowEndMode) 1280 else 2048
+                                        )?.let(onBitmapCaptured)
                                     }
 
                                     override fun onError(exception: ImageCaptureException) {

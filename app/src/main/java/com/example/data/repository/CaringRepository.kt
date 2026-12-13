@@ -115,6 +115,8 @@ class CaringRepository(
                     "dailyStreak" to 0L,
                     "lastDailyClaimDay" to "",
                     "lastSpotEpochMs" to 0L,
+                    "weeklyCaptureCount" to 0L,
+                    "weeklyCaptureWeekKey" to GameCatalog.currentMondayWeekKey(),
                     "shareLocationDefault" to false,
                     "publicGarage" to true,
                     "flagCount" to 0L,
@@ -122,6 +124,14 @@ class CaringRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 userRef.set(userPayload).await()
+            } else if (!snap.contains("weeklyCaptureWeekKey") || !snap.contains("weeklyCaptureCount")) {
+                userRef.update(
+                    mapOf(
+                        "weeklyCaptureCount" to 0L,
+                        "weeklyCaptureWeekKey" to GameCatalog.currentMondayWeekKey(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
             }
 
             val profileRef = db.collection("player_profiles").document(uid)
@@ -417,6 +427,13 @@ class CaringRepository(
         ) {
             return Result.failure(IllegalArgumentException("No car detected — a valid make and model are required."))
         }
+        val activeWeekKey = GameCatalog.currentMondayWeekKey()
+        val currentWeeklyCount = GameCatalog.effectiveWeeklyCaptureCount(user)
+        if (currentWeeklyCount >= GameCatalog.WEEKLY_CAPTURE_LIMIT) {
+            return Result.failure(
+                IllegalStateException("Weekly capture limit reached (${GameCatalog.WEEKLY_CAPTURE_LIMIT}/${GameCatalog.WEEKLY_CAPTURE_LIMIT}). Resets Monday at 00:00.")
+            )
+        }
         val sightingId = "spot_${UUID.randomUUID().toString().replace("-", "").take(18)}"
         val path = "users/$uid/garage/$sightingId"
         return try {
@@ -482,6 +499,7 @@ class CaringRepository(
                     "trim" to req.trim.trim().take(80).ifBlank { "Standard" },
                     "rarity" to req.rarity.label,
                     "photoBase64" to req.photoBase64.take(440_000),
+                    "studioPhotoBase64" to "",
                     "perceptualHash" to req.perceptualHash.take(64),
                     "photoQualityScore" to req.photoQualityScore.toLong().coerceIn(0, 100),
                     "aiConfidenceModel" to req.aiConfidenceModel.toLong().coerceIn(0, 100),
@@ -515,6 +533,8 @@ class CaringRepository(
                     "favoriteVehicle" to favVehicle,
                     "unlockedAchievements" to unlockedSet.toList().take(50),
                     "lastSpotEpochMs" to nowMs,
+                    "weeklyCaptureCount" to (currentWeeklyCount + 1L),
+                    "weeklyCaptureWeekKey" to activeWeekKey,
                     "flagCount" to newFlagCount,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -642,6 +662,7 @@ class CaringRepository(
                     "trim" to trim.trim().take(80).ifBlank { "Standard" },
                     "rarity" to rarity.label,
                     "photoBase64" to photoBase64.take(440_000),
+                    "studioPhotoBase64" to "",
                     "perceptualHash" to perceptualHash.take(64),
                     "photoQualityScore" to photoQualityScore.toLong().coerceIn(0, 100),
                     "aiConfidenceModel" to aiConfidenceModel.toLong().coerceIn(0, 100),
@@ -665,6 +686,46 @@ class CaringRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveDevelopedCarRender(
+        user: PrivateUser,
+        sightingId: String,
+        studioPhotoBase64: String,
+        costCoins: Long = GameCatalog.DEVELOP_CAR_COST_COINS
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        if (studioPhotoBase64.isBlank()) {
+            return Result.failure(IllegalArgumentException("Generated studio image cannot be blank."))
+        }
+        if (user.coins < costCoins) {
+            return Result.failure(IllegalStateException("Insufficient coins ($costCoins Coins required)."))
+        }
+        val garagePath = "users/$uid/garage/$sightingId"
+        return try {
+            val batch = db.batch()
+            batch.update(
+                db.collection("users").document(uid),
+                mapOf(
+                    "coins" to (user.coins - costCoins),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                db.document(garagePath),
+                mapOf(
+                    "studioPhotoBase64" to studioPhotoBase64.take(440_000),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, garagePath)
             Result.failure(e)
         }
     }

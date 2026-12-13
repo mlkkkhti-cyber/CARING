@@ -1,9 +1,26 @@
 {
   "app": "CARING",
   "applicationId": "com.aistudio.caring.vxkmqp",
-  "latestVersion": "1.3",
-  "latestVersionCode": 4,
+  "latestVersion": "1.4",
+  "latestVersionCode": 5,
   "versions": [
+    {
+      "versionName": "1.4",
+      "versionCode": 5,
+      "date": "2026-12-13",
+      "title": "Collectible Card Viewer, AI Studio Develop, Weekly Cap & Low-End Mode",
+      "variant": "debug",
+      "apk": "CARING-v1.4-code5-debug.apk",
+      "modifications": [
+        "Built a full-screen Revlo-inspired Collectible Card Viewer with outer rarity glow, serial pill, 7-segment rarity bar, interactive 3D card flip between Hero Art and Your Shot, quick actions, and a wide white pill CTA.",
+        "Added 'DEVELOP THIS' AI Studio car photo generation for 100 Coins via Firebase AI Logic (gemini-nano-banana-2.1), deducting Coins atomically only when the studio image saves.",
+        "Enforced a 250-capture weekly quota on Camera spots resetting every Monday at 00:00, with quota/countdown displays across Garage, Spotter Camera, and Settings.",
+        "Added smooth spring/fade animations across navigation and UI cards plus a persistent Low-End Device Mode in Settings that reduces overdraw, shadows, decode resolution, CameraX preview overhead, and heavy animations."
+      ],
+      "fixes": [
+        "Enforced strict weekly capture count bounds and studioPhotoBase64 persistence rules in Firestore security rules and unit/emulator tests."
+      ]
+    },
     {
       "versionName": "1.3",
       "versionCode": 4,

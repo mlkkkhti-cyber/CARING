@@ -29,37 +29,42 @@ object ImageProcessor {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
     }
 
-    fun decodeAndOrientFromUri(context: Context, uri: Uri): Bitmap? {
+    fun decodeAndOrientFromUri(context: Context, uri: Uri, maxDimLimit: Int = 2048): Bitmap? {
         return try {
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: return null
-            decodeAndOrientBytes(bytes)
+            decodeAndOrientBytes(bytes, maxDimLimit)
         } catch (_: Exception) {
             null
         }
     }
 
-    fun decodeAndOrientFromFile(file: File): Bitmap? {
+    fun decodeAndOrientFromFile(file: File, maxDimLimit: Int = 2048): Bitmap? {
         return try {
             if (!file.exists()) return null
             val bytes = file.readBytes()
-            decodeAndOrientBytes(bytes)
+            decodeAndOrientBytes(bytes, maxDimLimit)
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun decodeAndOrientBytes(bytes: ByteArray): Bitmap? {
+    private fun decodeAndOrientBytes(bytes: ByteArray, maxDimLimit: Int = 2048): Bitmap? {
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
         val maxDim = max(boundsOpts.outWidth, boundsOpts.outHeight)
-        val sampleSize = if (maxDim > 2048) {
+        val sampleSize = if (maxDim > maxDimLimit) {
             var s = 1
-            while (maxDim / s > 2048) s *= 2
+            while (maxDim / s > maxDimLimit) s *= 2
             s
         } else 1
 
-        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            if (maxDimLimit <= 1280) {
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+        }
         val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return null
 
         val orientation = try {
@@ -185,18 +190,28 @@ object ImageProcessor {
         return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
     }
 
-    fun decodeBase64Bitmap(base64: String): Bitmap? {
+    fun decodeBase64Bitmap(base64: String, lowEndMode: Boolean = false): Bitmap? {
         if (base64.isBlank()) return null
-        val key = base64.take(32) + "_" + base64.length
+        val key = base64.take(32) + "_" + base64.length + if (lowEndMode) "_low" else ""
         bitmapCache.get(key)?.let { return it }
         return try {
             val bytes = Base64.decode(base64, Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also {
+            val opts = BitmapFactory.Options().apply {
+                if (lowEndMode) {
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                    inSampleSize = 2
+                }
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.also {
                 bitmapCache.put(key, it)
             }
         } catch (_: Exception) {
             null
         }
+    }
+
+    fun trimCacheForLowEnd() {
+        bitmapCache.trimToSize(6 * 1024)
     }
 
     /**

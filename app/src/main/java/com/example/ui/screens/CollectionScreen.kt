@@ -67,6 +67,7 @@ import com.example.data.model.RarityTier
 import com.example.data.model.VehicleSighting
 import com.example.ui.components.CaringTopBar
 import com.example.ui.components.CollectibleCarCard
+import com.example.ui.components.CollectibleCardViewerOverlay
 import com.example.ui.components.GhostCarCard
 import com.example.ui.components.MachinedIconButton
 import com.example.ui.components.MachinedPanel
@@ -83,6 +84,7 @@ import com.example.ui.theme.PureWhiteBright
 import com.example.ui.theme.TitaniumMuted
 import com.example.ui.theme.TitaniumSilver
 import com.example.ui.viewmodel.DataUiState
+import com.example.ui.viewmodel.DevelopState
 import com.example.ui.viewmodel.EncyclopediaResearchState
 
 private enum class CardexMode(val label: String) {
@@ -123,12 +125,16 @@ private val CURATED_SETS = listOf(
 fun CollectionScreen(
     garageState: DataUiState<List<VehicleSighting>>,
     userInitial: String = "C",
+    userCoins: Long = 0L,
+    developState: DevelopState = DevelopState(),
     identifyingImportedId: String? = null,
     researchState: EncyclopediaResearchState = EncyclopediaResearchState(),
     onOpenCamera: () -> Unit,
     onOpenMessages: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
+    onDevelopCar: (VehicleSighting) -> Unit = {},
+    onDismissDevelopError: () -> Unit = {},
     onToggleFavorite: (VehicleSighting) -> Unit,
     onDeleteSighting: (String) -> Unit,
     onIdentifyImported: (VehicleSighting) -> Unit = {},
@@ -475,12 +481,16 @@ fun CollectionScreen(
         }
     }
 
-    // Owned Vehicle Detail Modal
+    // Owned Vehicle Fullscreen Collectible Card Viewer
     val latestDetail = activeDetail?.let { cur -> garage.firstOrNull { it.id == cur.id } ?: cur }
     latestDetail?.let { item ->
-        SightingDetailModalSheet(
+        CollectibleCardViewerOverlay(
             item = item,
+            userCoins = userCoins,
+            developState = developState,
             identifyingImportedId = identifyingImportedId,
+            onDevelopCar = { onDevelopCar(item) },
+            onDismissDevelopError = onDismissDevelopError,
             onToggleFavorite = { onToggleFavorite(item) },
             onIdentifyImported = { onIdentifyImported(item) },
             onDeleteSighting = {

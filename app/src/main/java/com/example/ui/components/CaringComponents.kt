@@ -72,10 +72,12 @@ fun Base64VehicleImage(
     base64: String,
     contentDescription: String,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Crop
+    contentScale: ContentScale = ContentScale.Crop,
+    fullRes: Boolean = false
 ) {
-    val bitmap = remember(base64) {
-        ImageProcessor.decodeBase64Bitmap(base64)?.asImageBitmap()
+    val lowEndMode = LocalLowEndMode.current && !fullRes
+    val bitmap = remember(base64, lowEndMode) {
+        ImageProcessor.decodeBase64Bitmap(base64, lowEndMode = lowEndMode)?.asImageBitmap()
     }
     if (bitmap != null) {
         Image(

@@ -122,8 +122,10 @@ fun ProfileScreen(
     garage: List<VehicleSighting>,
     leaderboard: List<PublicProfile>,
     userEmail: String?,
+    lowEndMode: Boolean = false,
     initialSection: ProfileSectionTab = ProfileSectionTab.OVERVIEW,
     onClose: () -> Unit,
+    onToggleLowEndMode: (Boolean) -> Unit = {},
     onPurchaseOrEquipCosmetic: (String) -> Unit,
     onUpdateSettings: (String, String, String, String, Boolean, Boolean) -> Unit,
     onSubmitAppeal: (String, String) -> Unit,
@@ -718,6 +720,116 @@ fun ProfileScreen(
                     }
 
                     ProfileSectionTab.SETTINGS -> {
+                        // Performance & Low-End Mode Card + Weekly Quota Card
+                        item {
+                            MachinedPanel(
+                                cornerRadius = 20.dp,
+                                borderColor = if (lowEndMode) EmeraldSuccess else GraphiteBorder,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "PERFORMANCE & GRAPHICS",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = PureWhite
+                                        )
+                                        Text(
+                                            text = if (lowEndMode) "LOW-END ACTIVE" else "STANDARD",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                            color = if (lowEndMode) EmeraldSuccess else CrimsonRed,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    HorizontalDivider(color = GraphiteBorder)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(18.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(end = 12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                text = "Low-End Device Mode",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = PureWhiteBright
+                                            )
+                                            Text(
+                                                text = "Disables carbon dot canvas weave, multi-stop gradients, shadows, 3D card flips, and downsamples card bitmaps (RGB_565) & CameraX preview for smoother FPS and lower RAM usage.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = TitaniumMuted
+                                            )
+                                        }
+                                        Switch(
+                                            checked = lowEndMode,
+                                            onCheckedChange = onToggleLowEndMode,
+                                            colors = SwitchDefaults.colors(checkedTrackColor = EmeraldSuccess),
+                                            modifier = Modifier.testTag("low_end_mode_switch")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            val weeklyCount = GameCatalog.effectiveWeeklyCaptureCount(user)
+                            val weeklyRatio = (weeklyCount.toFloat() / GameCatalog.WEEKLY_CAPTURE_LIMIT.toFloat()).coerceIn(0f, 1f)
+                            val resetIn = GameCatalog.formatWeeklyResetCountdown()
+                            MachinedPanel(
+                                cornerRadius = 20.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("WEEKLY CAPTURE QUOTA", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                        Text(
+                                            text = "$weeklyCount / ${GameCatalog.WEEKLY_CAPTURE_LIMIT}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (weeklyCount >= GameCatalog.WEEKLY_CAPTURE_LIMIT) CrimsonRed else PureWhiteBright,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { weeklyRatio.coerceAtLeast(0.02f) },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(3.dp)),
+                                        color = if (weeklyCount >= GameCatalog.WEEKLY_CAPTURE_LIMIT) CrimsonRed else PureWhiteBright,
+                                        trackColor = Color(0xFF232730)
+                                    )
+                                    Text(
+                                        text = "250 live captures max per week • Resets every Monday at 00:00 ($resetIn remaining).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TitaniumMuted
+                                    )
+                                }
+                            }
+                        }
+
                         // Privacy & Account Cards (cloned from 01-02-52, 01-03-10, 01-03-19)
                         item {
                             MachinedPanel(
@@ -982,6 +1094,7 @@ fun ProfileScreen(
 
 @Composable
 private fun FannedShowcaseSpread(cars: List<VehicleSighting>) {
+    val lowEndMode = com.example.ui.components.LocalLowEndMode.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -996,7 +1109,7 @@ private fun FannedShowcaseSpread(cars: List<VehicleSighting>) {
                 modifier = Modifier
                     .width(136.dp)
                     .offset(x = (-92).dp, y = 10.dp)
-                    .graphicsLayer { rotationZ = -8f }
+                    .graphicsLayer { rotationZ = if (lowEndMode) 0f else -8f }
             )
         }
         if (cars.size >= 3) {
@@ -1006,7 +1119,7 @@ private fun FannedShowcaseSpread(cars: List<VehicleSighting>) {
                 modifier = Modifier
                     .width(136.dp)
                     .offset(x = 92.dp, y = 10.dp)
-                    .graphicsLayer { rotationZ = 8f }
+                    .graphicsLayer { rotationZ = if (lowEndMode) 0f else 8f }
             )
         }
         CollectibleCarCard(

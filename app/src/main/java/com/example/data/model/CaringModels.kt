@@ -111,6 +111,8 @@ data class PrivateUser(
     val shareLocationDefault: Boolean = false,
     val publicGarage: Boolean = true,
     val flagCount: Long = 0L,
+    val weeklyCaptureCount: Long = 0L,
+    val weeklyCaptureWeekKey: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -149,6 +151,7 @@ data class VehicleSighting(
     val trim: String = "",
     val rarity: String = "Common",
     val photoBase64: String = "",
+    val studioPhotoBase64: String = "",
     val perceptualHash: String = "",
     val photoQualityScore: Long = 0L,
     val aiConfidenceModel: Long = 0L,
@@ -399,6 +402,78 @@ object GameCatalog {
             }
             amount >= 1_000L -> "$${amount / 1_000L}K"
             else -> "$$amount"
+        }
+    }
+
+    const val WEEKLY_CAPTURE_LIMIT = 250L
+    const val DEVELOP_CAR_COST_COINS = 100L
+
+    fun currentMondayWeekKey(
+        nowMs: Long = System.currentTimeMillis(),
+        timeZone: java.util.TimeZone = java.util.TimeZone.getDefault()
+    ): String {
+        val cal = java.util.Calendar.getInstance(timeZone, java.util.Locale.US).apply {
+            firstDayOfWeek = java.util.Calendar.MONDAY
+            timeInMillis = nowMs
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+            val dow = get(java.util.Calendar.DAY_OF_WEEK)
+            val daysFromMonday = (dow - java.util.Calendar.MONDAY + 7) % 7
+            add(java.util.Calendar.DAY_OF_MONTH, -daysFromMonday)
+        }
+        val y = cal.get(java.util.Calendar.YEAR)
+        val m = cal.get(java.util.Calendar.MONTH) + 1
+        val d = cal.get(java.util.Calendar.DAY_OF_MONTH)
+        return String.format(java.util.Locale.US, "%04d-%02d-%02d", y, m, d)
+    }
+
+    fun nextMondayResetEpochMs(
+        nowMs: Long = System.currentTimeMillis(),
+        timeZone: java.util.TimeZone = java.util.TimeZone.getDefault()
+    ): Long {
+        val cal = java.util.Calendar.getInstance(timeZone, java.util.Locale.US).apply {
+            firstDayOfWeek = java.util.Calendar.MONDAY
+            timeInMillis = nowMs
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+            val dow = get(java.util.Calendar.DAY_OF_WEEK)
+            val daysFromMonday = (dow - java.util.Calendar.MONDAY + 7) % 7
+            add(java.util.Calendar.DAY_OF_MONTH, 7 - daysFromMonday)
+        }
+        return cal.timeInMillis
+    }
+
+    fun formatWeeklyResetCountdown(
+        nowMs: Long = System.currentTimeMillis(),
+        timeZone: java.util.TimeZone = java.util.TimeZone.getDefault()
+    ): String {
+        val remainingMs = (nextMondayResetEpochMs(nowMs, timeZone) - nowMs).coerceAtLeast(0L)
+        val totalHours = remainingMs / (1000L * 60L * 60L)
+        val days = totalHours / 24L
+        val hours = totalHours % 24L
+        val mins = (remainingMs / (1000L * 60L)) % 60L
+        return when {
+            days > 0L -> "${days}D ${hours}H"
+            hours > 0L -> "${hours}H ${mins}M"
+            else -> "${mins}M"
+        }
+    }
+
+    fun effectiveWeeklyCaptureCount(
+        user: PrivateUser?,
+        nowMs: Long = System.currentTimeMillis(),
+        timeZone: java.util.TimeZone = java.util.TimeZone.getDefault()
+    ): Long {
+        if (user == null) return 0L
+        val activeWeekKey = currentMondayWeekKey(nowMs, timeZone)
+        return if (user.weeklyCaptureWeekKey == activeWeekKey) {
+            user.weeklyCaptureCount.coerceIn(0L, WEEKLY_CAPTURE_LIMIT)
+        } else {
+            0L
         }
     }
 

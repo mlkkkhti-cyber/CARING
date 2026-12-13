@@ -28,6 +28,8 @@
         "shareLocationDefault": { "type": "boolean", "description": "Default location sharing preference" },
         "publicGarage": { "type": "boolean", "description": "Whether profile appears on public leaderboards" },
         "flagCount": { "type": "integer", "description": "Suspicious activity counter" },
+        "weeklyCaptureCount": { "type": "integer", "description": "Captures logged in current Monday-Sunday week (max 250)" },
+        "weeklyCaptureWeekKey": { "type": "string", "description": "Monday YYYY-MM-DD key for weekly reset" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },
@@ -70,6 +72,7 @@
         "trim": { "type": "string" },
         "rarity": { "type": "string", "enum": ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Ultra Rare"] },
         "photoBase64": { "type": "string" },
+        "studioPhotoBase64": { "type": "string" },
         "perceptualHash": { "type": "string" },
         "photoQualityScore": { "type": "integer" },
         "aiConfidenceModel": { "type": "integer" },

@@ -9,7 +9,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,19 +23,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -48,13 +41,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -86,19 +76,15 @@ import com.example.data.model.PrivateUser
 import com.example.data.model.RarityTier
 import com.example.data.model.RecognitionStage
 import com.example.data.model.VehicleSighting
-import com.example.ui.components.Base64VehicleImage
 import com.example.ui.components.CaringApexEmblem
 import com.example.ui.components.CaringTopBar
 import com.example.ui.components.CircularTickLevelGauge
 import com.example.ui.components.CollectibleCarCard
-import com.example.ui.components.ConfidenceMeterRow
+import com.example.ui.components.CollectibleCardViewerOverlay
+import com.example.ui.components.LocalLowEndMode
 import com.example.ui.components.MachinedIconButton
 import com.example.ui.components.MachinedPanel
 import com.example.ui.components.MachinedStatTile
-import com.example.ui.components.RarityPill
-import com.example.ui.components.RaritySegmentMeter
-import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.CarbonCard
 import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CarbonInnerTile
 import com.example.ui.theme.CrimsonRed
@@ -107,10 +93,10 @@ import com.example.ui.theme.GraphiteBorder
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.PureWhiteBright
-import com.example.ui.theme.RarityLegendary
 import com.example.ui.theme.TitaniumMuted
 import com.example.ui.theme.TitaniumSilver
 import com.example.ui.viewmodel.DataUiState
+import com.example.ui.viewmodel.DevelopState
 import com.example.ui.viewmodel.ImportDetectionState
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -122,13 +108,13 @@ private enum class GarageSortOption(val label: String) {
     AI_SCORE("AI Score")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     userState: DataUiState<PrivateUser?>,
     garageState: DataUiState<List<VehicleSighting>>,
     missionsState: DataUiState<List<MissionState>>,
     importState: ImportDetectionState,
+    developState: DevelopState,
     identifyingImportedId: String?,
     onOpenCamera: () -> Unit,
     onOpenEvents: () -> Unit,
@@ -139,11 +125,14 @@ fun HomeScreen(
     onClaimDailyReward: () -> Unit,
     onImportPhotoFromGallery: (Bitmap) -> Unit,
     onDismissImportError: () -> Unit,
+    onDevelopCar: (VehicleSighting) -> Unit,
+    onDismissDevelopError: () -> Unit,
     onToggleFavorite: (VehicleSighting) -> Unit,
     onDeleteSighting: (String) -> Unit,
     onIdentifyImported: (VehicleSighting) -> Unit
 ) {
     val context = LocalContext.current
+    val lowEndMode = LocalLowEndMode.current
     val user = (userState as? DataUiState.Success)?.data
     val garage = (garageState as? DataUiState.Success)?.data.orEmpty()
     val missions = (missionsState as? DataUiState.Success)?.data.orEmpty()
@@ -162,7 +151,11 @@ fun HomeScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         uri?.let {
-            ImageProcessor.decodeAndOrientFromUri(context, it)?.let(onImportPhotoFromGallery)
+            ImageProcessor.decodeAndOrientFromUri(
+                context = context,
+                uri = it,
+                maxDimLimit = if (lowEndMode) 1280 else 2048
+            )?.let(onImportPhotoFromGallery)
         }
     }
 
@@ -389,6 +382,26 @@ fun HomeScreen(
                                         label = if (dailyClaimed) "CATCH TODAY" else "STREAK",
                                         valueColor = if (dailyClaimed) EmeraldSuccess else PureWhiteBright,
                                         modifier = Modifier.weight(1f)
+                                    )
+                                }
+
+                                // Weekly Capture Quota Bar (250/wk • Resets Monday 00:00)
+                                val weeklyCount = GameCatalog.effectiveWeeklyCaptureCount(user)
+                                val resetIn = GameCatalog.formatWeeklyResetCountdown()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "WEEKLY CAPTURES: $weeklyCount/${GameCatalog.WEEKLY_CAPTURE_LIMIT}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (weeklyCount >= GameCatalog.WEEKLY_CAPTURE_LIMIT) CrimsonRed else TitaniumSilver
+                                    )
+                                    Text(
+                                        text = "RESETS MON 00:00 ($resetIn)",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                        color = TitaniumMuted
                                     )
                                 }
                             }
@@ -753,12 +766,16 @@ fun HomeScreen(
         }
     }
 
-    // Vehicle Detail Modal Sheet
+    // Collectible Card Fullscreen Viewer (Revlo-inspired with Develop Studio AI flow)
     val latestDetail = activeDetail?.let { cur -> garage.firstOrNull { it.id == cur.id } ?: cur }
     latestDetail?.let { item ->
-        SightingDetailModalSheet(
+        CollectibleCardViewerOverlay(
             item = item,
+            userCoins = user?.coins ?: 0L,
+            developState = developState,
             identifyingImportedId = identifyingImportedId,
+            onDevelopCar = { onDevelopCar(item) },
+            onDismissDevelopError = onDismissDevelopError,
             onToggleFavorite = { onToggleFavorite(item) },
             onIdentifyImported = { onIdentifyImported(item) },
             onDeleteSighting = {
@@ -767,200 +784,5 @@ fun HomeScreen(
             },
             onDismiss = { activeDetail = null }
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SightingDetailModalSheet(
-    item: VehicleSighting,
-    identifyingImportedId: String?,
-    onToggleFavorite: () -> Unit,
-    onIdentifyImported: () -> Unit,
-    onDeleteSighting: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val rarity = RarityTier.fromLabel(item.rarity)
-    val dateText = item.createdAt?.toDate()?.let {
-        SimpleDateFormat("MMM dd, yyyy • HH:mm", Locale.getDefault()).format(it)
-    } ?: "Just now"
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = CarbonElevated
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(220.dp)
-                    .clip(RoundedCornerShape(16.dp))
-            ) {
-                Base64VehicleImage(
-                    base64 = item.photoBase64,
-                    contentDescription = "${item.manufacturer} ${item.model}",
-                    modifier = Modifier.fillMaxSize()
-                )
-                IconButton(
-                    onClick = onToggleFavorite,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .clip(CircleShape)
-                        .background(ObsidianBlack.copy(alpha = 0.68f))
-                ) {
-                    Icon(
-                        imageVector = if (item.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = "Toggle Favorite",
-                        tint = if (item.favorite) CrimsonRed else PureWhite
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (item.imported) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = AmberWarning.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, AmberWarning)
-                        ) {
-                            Text(
-                                text = "IMPORTED",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = AmberWarning,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    } else {
-                        RarityPill(rarity = rarity)
-                    }
-                    RaritySegmentMeter(rarity = rarity)
-                }
-
-                Text(
-                    text = if (item.imported) "0 XP • 0 COINS" else "+${item.xpAwarded} XP • +${item.coinsAwarded} COINS",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (item.imported) AmberWarning else RarityLegendary
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = item.manufacturer.uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TitaniumMuted
-                )
-                Text(
-                    text = if (item.imported && item.manufacturer == "Imported") "Imported Car" else item.model,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = PureWhiteBright
-                )
-                Text(
-                    text = "Generation: ${item.generation}  |  Years: ${item.yearEstimate}  |  Trim: ${item.trim}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TitaniumSilver
-                )
-            }
-
-            Text(
-                text = if (item.imported) {
-                    "Uploaded $dateText • Stored in Garage (no XP, achievements, or makes credit)"
-                } else {
-                    "Spotted $dateText" + if (item.locationCity.isNotBlank()) " in ${item.locationCity}, ${item.locationCountry}" else " • Private Location"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = TitaniumMuted
-            )
-
-            if (item.imported) {
-                val isIdentifying = identifyingImportedId == item.id
-                OutlinedButton(
-                    onClick = onIdentifyImported,
-                    enabled = !isIdentifying,
-                    border = BorderStroke(1.dp, GraphiteBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (isIdentifying) {
-                        CircularProgressIndicator(color = CrimsonRed, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("RE-CHECKING AI...", color = PureWhite)
-                    } else {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("RE-RUN AI LABEL CHECK (0 XP)", style = MaterialTheme.typography.labelSmall, color = PureWhite)
-                    }
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = CarbonCard,
-                border = BorderStroke(1.dp, GraphiteBorder)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("AI TELEMETRY & QUALITY", style = MaterialTheme.typography.labelMedium, color = PureWhite)
-                    ConfidenceMeterRow("Model Confidence", item.aiConfidenceModel.toInt())
-                    ConfidenceMeterRow("Generation Confidence", item.aiConfidenceGeneration.toInt())
-                    ConfidenceMeterRow("Variant / Trim Confidence", item.aiConfidenceVariant.toInt())
-                    Text(
-                        text = "Photo Quality: ${item.photoQualityScore}/100  •  dHash: ${item.perceptualHash}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TitaniumMuted
-                    )
-                }
-            }
-
-            if (item.visualEvidence.isNotBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = CarbonCard,
-                    border = BorderStroke(1.dp, GraphiteBorder)
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("FORENSIC VISUAL EVIDENCE", style = MaterialTheme.typography.labelMedium, color = PureWhite)
-                        Text(item.visualEvidence, style = MaterialTheme.typography.bodyMedium, color = TitaniumSilver)
-                        if (item.researchSources.isNotBlank()) {
-                            Text("Sources: ${item.researchSources}", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onDeleteSighting,
-                    border = BorderStroke(1.dp, CrimsonRed),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.Delete, contentDescription = null, tint = CrimsonRed)
-                    Spacer(Modifier.width(6.dp))
-                    Text("REMOVE", style = MaterialTheme.typography.labelSmall, color = CrimsonRed)
-                }
-                Button(
-                    onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("CLOSE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
     }
 }

@@ -160,4 +160,36 @@ class ExampleUnitTest {
     assertEquals("$2.3M", GameCatalog.formatCompactUsd(2_300_000L))
     assertEquals("103 920", GameCatalog.formatSpacedNumber(103_920L))
   }
+
+  @Test
+  fun weeklyCaptureQuotaResetsMondayZeroAndDevelopCosts100Coins() {
+    assertEquals(250L, GameCatalog.WEEKLY_CAPTURE_LIMIT)
+    assertEquals(100L, GameCatalog.DEVELOP_CAR_COST_COINS)
+
+    val tz = java.util.TimeZone.getTimeZone("UTC")
+    val cal = java.util.Calendar.getInstance(tz)
+
+    // Sunday 2026-12-13 23:59:59 UTC belongs to week starting Monday 2026-12-07
+    cal.set(2026, java.util.Calendar.DECEMBER, 13, 23, 59, 59)
+    cal.set(java.util.Calendar.MILLISECOND, 0)
+    val sundayLateMs = cal.timeInMillis
+    val weekDec07 = GameCatalog.currentMondayWeekKey(sundayLateMs, tz)
+    assertEquals("2026-12-07", weekDec07)
+
+    // Monday 2026-12-14 00:00:00 UTC rolls into new week starting Monday 2026-12-14
+    cal.set(2026, java.util.Calendar.DECEMBER, 14, 0, 0, 0)
+    val mondayMidnightMs = cal.timeInMillis
+    val weekDec14 = GameCatalog.currentMondayWeekKey(mondayMidnightMs, tz)
+    assertEquals("2026-12-14", weekDec14)
+
+    val userLastWeek = com.example.data.model.PrivateUser(
+      weeklyCaptureCount = 250L,
+      weeklyCaptureWeekKey = weekDec07
+    )
+    assertEquals(250L, GameCatalog.effectiveWeeklyCaptureCount(userLastWeek, sundayLateMs, tz))
+    assertEquals(0L, GameCatalog.effectiveWeeklyCaptureCount(userLastWeek, mondayMidnightMs, tz))
+    assertEquals(mondayMidnightMs, GameCatalog.nextMondayResetEpochMs(sundayLateMs, tz))
+    assertEquals("0M", GameCatalog.formatWeeklyResetCountdown(sundayLateMs, tz))
+    assertEquals("7D 0H", GameCatalog.formatWeeklyResetCountdown(mondayMidnightMs, tz))
+  }
 }

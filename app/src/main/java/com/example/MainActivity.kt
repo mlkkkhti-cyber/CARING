@@ -5,9 +5,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,6 +43,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +68,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.core.PerformancePreferences
 import com.example.core.configureAppCheck
 import com.example.data.ai.VehicleRecognitionEngine
 import com.example.data.model.GameCatalog
@@ -70,6 +77,7 @@ import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOut
 import com.example.ui.components.CaringBottomDock
 import com.example.ui.components.CaringCarbonBackground
+import com.example.ui.components.LocalLowEndMode
 import com.example.ui.components.ROUTE_CAMERA
 import com.example.ui.components.ROUTE_COLLECTION
 import com.example.ui.components.ROUTE_EVENTS
@@ -182,6 +190,7 @@ fun CaringMainScaffold(
                 CaringViewModel(
                     repository = CaringRepository(db),
                     aiEngine = VehicleRecognitionEngine(),
+                    performancePreferences = PerformancePreferences(app.applicationContext),
                     currentUserId = currentUserId,
                     initialDisplayName = displayName
                 )
@@ -199,6 +208,8 @@ fun CaringMainScaffold(
     val likedPostIds by viewModel.likedPostIds.collectAsStateWithLifecycle()
     val identifyingImportedId by viewModel.identifyingImportedId.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
+    val developState by viewModel.developState.collectAsStateWithLifecycle()
+    val lowEndMode by viewModel.lowEndMode.collectAsStateWithLifecycle()
     val banner by viewModel.statusBanner.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -231,217 +242,248 @@ fun CaringMainScaffold(
     val leaderboard = (leaderboardState as? DataUiState.Success)?.data.orEmpty()
     val discoverPosts = (discoverState as? DataUiState.Success)?.data.orEmpty()
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 600.dp
+    CompositionLocalProvider(LocalLowEndMode provides lowEndMode) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useRail = maxWidth >= 600.dp
 
-        CaringCarbonBackground {
-            Row(modifier = Modifier.fillMaxSize()) {
-                if (useRail) {
-                    NavigationRail(
-                        containerColor = CarbonSurface,
-                        modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)
-                    ) {
-                        RAIL_TABS.forEach { tab ->
-                            val selected = currentRoute == tab.route
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { navigateToTab(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
+            CaringCarbonBackground {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (useRail) {
+                        NavigationRail(
+                            containerColor = CarbonSurface,
+                            modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)
+                        ) {
+                            RAIL_TABS.forEach { tab ->
+                                val selected = currentRoute == tab.route
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { navigateToTab(tab.route) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label
+                                        )
+                                    },
+                                    label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = PureWhite,
+                                        selectedTextColor = CrimsonRed,
+                                        indicatorColor = CrimsonRed,
+                                        unselectedIconColor = TitaniumMuted,
+                                        unselectedTextColor = TitaniumMuted
                                     )
-                                },
-                                label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
-                                colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = PureWhite,
-                                    selectedTextColor = CrimsonRed,
-                                    indicatorColor = CrimsonRed,
-                                    unselectedIconColor = TitaniumMuted,
-                                    unselectedTextColor = TitaniumMuted
                                 )
-                            )
-                        }
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                ) {
-                    NavHost(
-                        navController = navController,
-                        startDestination = ROUTE_HOME
-                    ) {
-                        composable(ROUTE_HOME) {
-                            HomeScreen(
-                                userState = userState,
-                                garageState = garageState,
-                                missionsState = missionsState,
-                                importState = importState,
-                                identifyingImportedId = identifyingImportedId,
-                                onOpenCamera = { navigateToTab(ROUTE_CAMERA) },
-                                onOpenEvents = { navigateToTab(ROUTE_EVENTS) },
-                                onOpenCardex = { navigateToTab(ROUTE_COLLECTION) },
-                                onOpenMessages = { activeOverlay = TopModalOverlay.Messages },
-                                onOpenNotifications = { activeOverlay = TopModalOverlay.Notifications },
-                                onOpenProfile = { activeOverlay = TopModalOverlay.Profile() },
-                                onClaimDailyReward = viewModel::claimDailyReward,
-                                onImportPhotoFromGallery = { bmp ->
-                                    viewModel.importUploadedPhotoToGarage(bmp) {}
-                                },
-                                onDismissImportError = viewModel::clearImportError,
-                                onToggleFavorite = viewModel::toggleFavorite,
-                                onDeleteSighting = viewModel::deleteSighting,
-                                onIdentifyImported = viewModel::identifyImportedSighting
-                            )
-                        }
-                        composable(ROUTE_COLLECTION) {
-                            CollectionScreen(
-                                garageState = garageState,
-                                userInitial = currentUser?.username ?: "C",
-                                identifyingImportedId = identifyingImportedId,
-                                researchState = encyclopediaResearch,
-                                onOpenCamera = { navigateToTab(ROUTE_CAMERA) },
-                                onOpenMessages = { activeOverlay = TopModalOverlay.Messages },
-                                onOpenNotifications = { activeOverlay = TopModalOverlay.Notifications },
-                                onOpenProfile = { activeOverlay = TopModalOverlay.Profile() },
-                                onToggleFavorite = viewModel::toggleFavorite,
-                                onDeleteSighting = viewModel::deleteSighting,
-                                onIdentifyImported = viewModel::identifyImportedSighting,
-                                onResearchOnline = viewModel::researchCatalogOnline
-                            )
-                        }
-                        composable(ROUTE_CAMERA) {
-                            val defaultLoc = currentUser?.shareLocationDefault ?: false
-                            val dailyTitle = GameCatalog.missions.firstOrNull { it.cadence == "Daily" }?.title ?: "Daily Reconnaissance"
-                            CameraSpotScreen(
-                                captureState = captureState,
-                                importState = importState,
-                                defaultShareLocation = defaultLoc,
-                                totalSpots = currentUser?.totalSpots ?: 0L,
-                                userCoins = currentUser?.coins ?: 0L,
-                                todayQuestTitle = dailyTitle,
-                                onBitmapCaptured = viewModel::setCapturedBitmap,
-                                onPhotoImported = { bmp ->
-                                    viewModel.importUploadedPhotoToGarage(bmp) {
-                                        navigateToTab(ROUTE_HOME)
-                                    }
-                                },
-                                onDismissImportError = viewModel::clearImportError,
-                                onRotatePhoto = viewModel::rotateCapturedPhoto,
-                                onCropPhoto = viewModel::cropCapturedPhoto,
-                                onAnalyzePhoto = viewModel::analyzeCurrentPhoto,
-                                onSelectVehicle = viewModel::selectDetectedVehicle,
-                                onRunOnlineResearch = viewModel::runOnlineResearchOnCandidate,
-                                onApplyAlternative = viewModel::applyAlternativeIdentification,
-                                onReportIncorrectAi = viewModel::reportIncorrectAi,
-                                onSubmitSighting = viewModel::submitVerifiedSighting,
-                                onResetCapture = viewModel::clearCaptureSession,
-                                onNavigateToGarage = { navigateToTab(ROUTE_HOME) }
-                            )
-                        }
-                        composable(ROUTE_EVENTS) {
-                            EventsScreen(
-                                userState = userState,
-                                missionsState = missionsState,
-                                discoverState = discoverState,
-                                onOpenCamera = { navigateToTab(ROUTE_CAMERA) },
-                                onOpenRivals = { navigateToTab(ROUTE_RIVALS) },
-                                onOpenMessages = { activeOverlay = TopModalOverlay.Messages },
-                                onOpenNotifications = { activeOverlay = TopModalOverlay.Notifications },
-                                onOpenProfile = { activeOverlay = TopModalOverlay.Profile() },
-                                onClaimMission = viewModel::claimMission
-                            )
-                        }
-                        composable(ROUTE_RIVALS) {
-                            RivalsScreen(
-                                currentUser = currentUser,
-                                discoverState = discoverState,
-                                leaderboardState = leaderboardState,
-                                likedPostIds = likedPostIds,
-                                researchState = encyclopediaResearch,
-                                onOpenMessages = { activeOverlay = TopModalOverlay.Messages },
-                                onOpenNotifications = { activeOverlay = TopModalOverlay.Notifications },
-                                onOpenProfile = { activeOverlay = TopModalOverlay.Profile() },
-                                onOpenLeagues = { activeOverlay = TopModalOverlay.Profile(ProfileSectionTab.LEAGUES) },
-                                onCheckPostLiked = viewModel::checkPostLiked,
-                                onToggleLike = viewModel::toggleLikePost,
-                                observeComments = viewModel::observeComments,
-                                onAddComment = viewModel::addComment,
-                                onToggleFollow = viewModel::toggleFollowPlayer,
-                                onResearchOnline = viewModel::researchCatalogOnline,
-                                onOpenCamera = { navigateToTab(ROUTE_CAMERA) }
-                            )
-                        }
-                    }
-
-                    if (!useRail && activeOverlay is TopModalOverlay.None) {
-                        CaringBottomDock(
-                            currentRoute = currentRoute,
-                            onNavigate = ::navigateToTab,
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
-                    }
-
-                    SnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 96.dp)
-                    )
-                }
-            }
-
-            // Full-Screen Profile / Notifications / Messages Modals (X close button + BackHandler)
-            AnimatedVisibility(
-                visible = activeOverlay !is TopModalOverlay.None,
-                enter = slideInVertically(initialOffsetY = { it / 6 }) + fadeIn(),
-                exit = slideOutVertically(targetOffsetY = { it / 6 }) + fadeOut()
-            ) {
-                when (val ov = activeOverlay) {
-                    is TopModalOverlay.Profile -> {
-                        ProfileScreen(
-                            userState = userState,
-                            garage = garage,
-                            leaderboard = leaderboard,
-                            userEmail = userEmail,
-                            initialSection = ov.section,
-                            onClose = { activeOverlay = TopModalOverlay.None },
-                            onPurchaseOrEquipCosmetic = viewModel::purchaseOrEquipCosmetic,
-                            onUpdateSettings = viewModel::updateProfileSettings,
-                            onSubmitAppeal = viewModel::submitAppeal,
-                            onSignOut = {
-                                activeOverlay = TopModalOverlay.None
-                                signOut(credentialManager = credentialManager, scope = scope)
                             }
-                        )
+                        }
                     }
 
-                    is TopModalOverlay.Notifications -> {
-                        NotificationsOverlayScreen(
-                            user = currentUser,
-                            missions = missions,
-                            discoverPosts = discoverPosts,
-                            onClose = { activeOverlay = TopModalOverlay.None },
-                            onOpenEvents = { navigateToTab(ROUTE_EVENTS) },
-                            onOpenReleaseNotes = { activeOverlay = TopModalOverlay.Profile(ProfileSectionTab.SETTINGS) }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                    ) {
+                        NavHost(
+                            navController = navController,
+                            startDestination = ROUTE_HOME,
+                            enterTransition = {
+                                if (lowEndMode) EnterTransition.None
+                                else fadeIn(tween(180)) + slideInHorizontally(tween(180)) { it / 28 }
+                            },
+                            exitTransition = {
+                                if (lowEndMode) ExitTransition.None
+                                else fadeOut(tween(140)) + slideOutHorizontally(tween(140)) { -it / 36 }
+                            },
+                            popEnterTransition = {
+                                if (lowEndMode) EnterTransition.None
+                                else fadeIn(tween(180)) + slideInHorizontally(tween(180)) { -it / 28 }
+                            },
+                            popExitTransition = {
+                                if (lowEndMode) ExitTransition.None
+                                else fadeOut(tween(140)) + slideOutHorizontally(tween(140)) { it / 36 }
+                            }
+                        ) {
+                            composable(ROUTE_HOME) {
+                                HomeScreen(
+                                    userState = userState,
+                                    garageState = garageState,
+                                    missionsState = missionsState,
+                                    importState = importState,
+                                    developState = developState,
+                                    identifyingImportedId = identifyingImportedId,
+                                    onOpenCamera = { navigateToTab(ROUTE_CAMERA) },
+                                    onOpenEvents = { navigateToTab(ROUTE_EVENTS) },
+                                    onOpenCardex = { navigateToTab(ROUTE_COLLECTION) },
+                                    onOpenMessages = { activeOverlay = TopModalOverlay.Messages },
+                                    onOpenNotifications = { activeOverlay = TopModalOverlay.Notifications },
+                                    onOpenProfile = { activeOverlay = TopModalOverlay.Profile() },
+                                    onClaimDailyReward = viewModel::claimDailyReward,
+                                    onImportPhotoFromGallery = { bmp ->
+                                        viewModel.importUploadedPhotoToGarage(bmp) {}
+                                    },
+                                    onDismissImportError = viewModel::clearImportError,
+                                    onDevelopCar = viewModel::developVehicleToStudio,
+                                    onDismissDevelopError = viewModel::clearDevelopError,
+                                    onToggleFavorite = viewModel::toggleFavorite,
+                                    onDeleteSighting = viewModel::deleteSighting,
+                                    onIdentifyImported = viewModel::identifyImportedSighting
+                                )
+                            }
+                            composable(ROUTE_COLLECTION) {
+                                CollectionScreen(
+                                    garageState = garageState,
+                                    userInitial = currentUser?.username ?: "C",
+                                    userCoins = currentUser?.coins ?: 0L,
+                                    developState = developState,
+                                    identifyingImportedId = identifyingImportedId,
+                                    researchState = encyclopediaResearch,
+                                    onOpenCamera = { navigateToTab(ROUTE_CAMERA) },
+                                    onOpenMessages = { activeOverlay = TopModalOverlay.Messages },
+                                    onOpenNotifications = { activeOverlay = TopModalOverlay.Notifications },
+                                    onOpenProfile = { activeOverlay = TopModalOverlay.Profile() },
+                                    onDevelopCar = viewModel::developVehicleToStudio,
+                                    onDismissDevelopError = viewModel::clearDevelopError,
+                                    onToggleFavorite = viewModel::toggleFavorite,
+                                    onDeleteSighting = viewModel::deleteSighting,
+                                    onIdentifyImported = viewModel::identifyImportedSighting,
+                                    onResearchOnline = viewModel::researchCatalogOnline
+                                )
+                            }
+                            composable(ROUTE_CAMERA) {
+                                val defaultLoc = currentUser?.shareLocationDefault ?: false
+                                val dailyTitle = GameCatalog.missions.firstOrNull { it.cadence == "Daily" }?.title ?: "Daily Reconnaissance"
+                                val weeklyCount = GameCatalog.effectiveWeeklyCaptureCount(currentUser)
+                                CameraSpotScreen(
+                                    captureState = captureState,
+                                    importState = importState,
+                                    defaultShareLocation = defaultLoc,
+                                    totalSpots = currentUser?.totalSpots ?: 0L,
+                                    userCoins = currentUser?.coins ?: 0L,
+                                    weeklyCaptureCount = weeklyCount,
+                                    weeklyCaptureLimit = GameCatalog.WEEKLY_CAPTURE_LIMIT,
+                                    weeklyResetCountdown = GameCatalog.formatWeeklyResetCountdown(),
+                                    todayQuestTitle = dailyTitle,
+                                    onBitmapCaptured = viewModel::setCapturedBitmap,
+                                    onPhotoImported = { bmp ->
+                                        viewModel.importUploadedPhotoToGarage(bmp) {
+                                            navigateToTab(ROUTE_HOME)
+                                        }
+                                    },
+                                    onDismissImportError = viewModel::clearImportError,
+                                    onRotatePhoto = viewModel::rotateCapturedPhoto,
+                                    onCropPhoto = viewModel::cropCapturedPhoto,
+                                    onAnalyzePhoto = viewModel::analyzeCurrentPhoto,
+                                    onSelectVehicle = viewModel::selectDetectedVehicle,
+                                    onRunOnlineResearch = viewModel::runOnlineResearchOnCandidate,
+                                    onApplyAlternative = viewModel::applyAlternativeIdentification,
+                                    onReportIncorrectAi = viewModel::reportIncorrectAi,
+                                    onSubmitSighting = viewModel::submitVerifiedSighting,
+                                    onResetCapture = viewModel::clearCaptureSession,
+                                    onNavigateToGarage = { navigateToTab(ROUTE_HOME) }
+                                )
+                            }
+                            composable(ROUTE_EVENTS) {
+                                EventsScreen(
+                                    userState = userState,
+                                    missionsState = missionsState,
+                                    discoverState = discoverState,
+                                    onOpenCamera = { navigateToTab(ROUTE_CAMERA) },
+                                    onOpenRivals = { navigateToTab(ROUTE_RIVALS) },
+                                    onOpenMessages = { activeOverlay = TopModalOverlay.Messages },
+                                    onOpenNotifications = { activeOverlay = TopModalOverlay.Notifications },
+                                    onOpenProfile = { activeOverlay = TopModalOverlay.Profile() },
+                                    onClaimMission = viewModel::claimMission
+                                )
+                            }
+                            composable(ROUTE_RIVALS) {
+                                RivalsScreen(
+                                    currentUser = currentUser,
+                                    discoverState = discoverState,
+                                    leaderboardState = leaderboardState,
+                                    likedPostIds = likedPostIds,
+                                    researchState = encyclopediaResearch,
+                                    onOpenMessages = { activeOverlay = TopModalOverlay.Messages },
+                                    onOpenNotifications = { activeOverlay = TopModalOverlay.Notifications },
+                                    onOpenProfile = { activeOverlay = TopModalOverlay.Profile() },
+                                    onOpenLeagues = { activeOverlay = TopModalOverlay.Profile(ProfileSectionTab.LEAGUES) },
+                                    onCheckPostLiked = viewModel::checkPostLiked,
+                                    onToggleLike = viewModel::toggleLikePost,
+                                    observeComments = viewModel::observeComments,
+                                    onAddComment = viewModel::addComment,
+                                    onToggleFollow = viewModel::toggleFollowPlayer,
+                                    onResearchOnline = viewModel::researchCatalogOnline,
+                                    onOpenCamera = { navigateToTab(ROUTE_CAMERA) }
+                                )
+                            }
+                        }
+
+                        if (!useRail && activeOverlay is TopModalOverlay.None) {
+                            CaringBottomDock(
+                                currentRoute = currentRoute,
+                                onNavigate = ::navigateToTab,
+                                modifier = Modifier.align(Alignment.BottomCenter)
+                            )
+                        }
+
+                        SnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 96.dp)
                         )
                     }
+                }
 
-                    is TopModalOverlay.Messages -> {
-                        MessagesOverlayScreen(
-                            user = currentUser,
-                            leaderboard = leaderboard,
-                            onClose = { activeOverlay = TopModalOverlay.None },
-                            onOpenRivalsBoard = { navigateToTab(ROUTE_RIVALS) },
-                            onOpenAppeals = { activeOverlay = TopModalOverlay.Profile(ProfileSectionTab.SETTINGS) }
-                        )
+                // Full-Screen Profile / Notifications / Messages Modals (X close button + BackHandler)
+                AnimatedVisibility(
+                    visible = activeOverlay !is TopModalOverlay.None,
+                    enter = if (lowEndMode) EnterTransition.None else slideInVertically(initialOffsetY = { it / 6 }) + fadeIn(),
+                    exit = if (lowEndMode) ExitTransition.None else slideOutVertically(targetOffsetY = { it / 6 }) + fadeOut()
+                ) {
+                    when (val ov = activeOverlay) {
+                        is TopModalOverlay.Profile -> {
+                            ProfileScreen(
+                                userState = userState,
+                                garage = garage,
+                                leaderboard = leaderboard,
+                                userEmail = userEmail,
+                                lowEndMode = lowEndMode,
+                                initialSection = ov.section,
+                                onClose = { activeOverlay = TopModalOverlay.None },
+                                onToggleLowEndMode = viewModel::setLowEndMode,
+                                onPurchaseOrEquipCosmetic = viewModel::purchaseOrEquipCosmetic,
+                                onUpdateSettings = viewModel::updateProfileSettings,
+                                onSubmitAppeal = viewModel::submitAppeal,
+                                onSignOut = {
+                                    activeOverlay = TopModalOverlay.None
+                                    signOut(credentialManager = credentialManager, scope = scope)
+                                }
+                            )
+                        }
+
+                        is TopModalOverlay.Notifications -> {
+                            NotificationsOverlayScreen(
+                                user = currentUser,
+                                missions = missions,
+                                discoverPosts = discoverPosts,
+                                onClose = { activeOverlay = TopModalOverlay.None },
+                                onOpenEvents = { navigateToTab(ROUTE_EVENTS) },
+                                onOpenReleaseNotes = { activeOverlay = TopModalOverlay.Profile(ProfileSectionTab.SETTINGS) }
+                            )
+                        }
+
+                        is TopModalOverlay.Messages -> {
+                            MessagesOverlayScreen(
+                                user = currentUser,
+                                leaderboard = leaderboard,
+                                onClose = { activeOverlay = TopModalOverlay.None },
+                                onOpenRivalsBoard = { navigateToTab(ROUTE_RIVALS) },
+                                onOpenAppeals = { activeOverlay = TopModalOverlay.Profile(ProfileSectionTab.SETTINGS) }
+                            )
+                        }
+
+                        TopModalOverlay.None -> Unit
                     }
-
-                    TopModalOverlay.None -> Unit
                 }
             }
         }

@@ -5,12 +5,14 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.ImageProcessor
+import com.example.core.PerformancePreferences
 import com.example.core.PhotoQualityReport
 import com.example.data.ai.OnlineSpecResearchResult
 import com.example.data.ai.VehicleRecognitionEngine
 import com.example.data.model.AlternativeIdentification
 import com.example.data.model.DetectedVehicleCandidate
 import com.example.data.model.DiscoverPost
+import com.example.data.model.GameCatalog
 import com.example.data.model.MissionState
 import com.example.data.model.MultiVehicleAnalysis
 import com.example.data.model.PostComment
@@ -72,9 +74,15 @@ data class ImportDetectionState(
     val errorMessage: String? = null
 )
 
+data class DevelopState(
+    val developingSightingId: String? = null,
+    val errorMessage: String? = null
+)
+
 class CaringViewModel(
     private val repository: CaringRepository,
     private val aiEngine: VehicleRecognitionEngine,
+    private val performancePreferences: PerformancePreferences,
     private val currentUserId: String,
     initialDisplayName: String?
 ) : ViewModel() {
@@ -134,6 +142,16 @@ class CaringViewModel(
     private val _importState = MutableStateFlow(ImportDetectionState())
     val importState: StateFlow<ImportDetectionState> = _importState.asStateFlow()
 
+    private val _developState = MutableStateFlow(DevelopState())
+    val developState: StateFlow<DevelopState> = _developState.asStateFlow()
+
+    val lowEndMode: StateFlow<Boolean> = performancePreferences.lowEndModeFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = false
+        )
+
     init {
         viewModelScope.launch {
             repository.ensureUserInitialized(initialDisplayName).onFailure { err ->
@@ -148,6 +166,24 @@ class CaringViewModel(
 
     fun clearImportError() {
         _importState.update { it.copy(errorMessage = null) }
+    }
+
+    fun clearDevelopError() {
+        _developState.update { it.copy(errorMessage = null) }
+    }
+
+    fun setLowEndMode(enabled: Boolean) {
+        viewModelScope.launch {
+            performancePreferences.setLowEndMode(enabled)
+            if (enabled) {
+                ImageProcessor.trimCacheForLowEnd()
+            }
+            _statusBanner.value = if (enabled) {
+                "Low-End Performance Mode enabled — lighter rendering & smoother frame pacing active."
+            } else {
+                "Standard High-Fidelity Mode enabled."
+            }
+        }
     }
 
     fun setCapturedBitmap(bitmap: Bitmap) {
@@ -197,7 +233,7 @@ class CaringViewModel(
                 }
 
                 val report = ImageProcessor.assessPhotoQuality(bitmap)
-                val result = aiEngine.analyzePhotograph(bitmap, report) { stage ->
+                val result = aiEngine.analyzePhotograph(bitmap, report, lowEndMode = lowEndMode.value) { stage ->
                     _importState.update { it.copy(currentStage = stage) }
                 }
                 val lead = result.vehicles.firstOrNull()
@@ -274,7 +310,7 @@ class CaringViewModel(
             _identifyingImportedId.value = sighting.id
             try {
                 val report = ImageProcessor.assessPhotoQuality(bmp)
-                val result = aiEngine.analyzePhotograph(bmp, report) { }
+                val result = aiEngine.analyzePhotograph(bmp, report, lowEndMode = lowEndMode.value) { }
                 val first = result.vehicles.firstOrNull()
                 if (!VehicleRecognitionEngine.hasConfirmedCar(result) || first == null) {
                     _statusBanner.value = result.rejectionReason.ifBlank {
@@ -339,7 +375,11 @@ class CaringViewModel(
                 )
             }
             try {
-                val result = aiEngine.analyzePhotograph(bmp, _captureState.value.qualityReport) { stage ->
+                val result = aiEngine.analyzePhotograph(
+                    bitmap = bmp,
+                    qualityHint = _captureState.value.qualityReport,
+                    lowEndMode = lowEndMode.value
+                ) { stage ->
                     _captureState.update { it.copy(currentStage = stage) }
                 }
                 if (!VehicleRecognitionEngine.hasConfirmedCar(result)) {
@@ -486,13 +526,23 @@ class CaringViewModel(
             _captureState.update { it.copy(errorMessage = "Enter a valid vehicle manufacturer and model.") }
             return
         }
+        if (GameCatalog.effectiveWeeklyCaptureCount(user) >= GameCatalog.WEEKLY_CAPTURE_LIMIT) {
+            _captureState.update {
+                it.copy(errorMessage = "Weekly capture limit reached (${GameCatalog.WEEKLY_CAPTURE_LIMIT}/${GameCatalog.WEEKLY_CAPTURE_LIMIT}). Resets Monday at 00:00.")
+            }
+            return
+        }
         val candidate = state.analysis?.vehicles?.getOrNull(state.selectedVehicleIndex)
         val garage = (garageState.value as? DataUiState.Success)?.data.orEmpty()
         val missions = (missionsState.value as? DataUiState.Success)?.data.orEmpty()
 
         viewModelScope.launch {
             _captureState.update { it.copy(isSubmitting = true, errorMessage = null) }
-            val compressedBase64 = ImageProcessor.compressForFirestoreBase64(bmp)
+            val compressedBase64 = ImageProcessor.compressForFirestoreBase64(
+                bmp,
+                maxEdge = if (lowEndMode.value) 576 else 720,
+                maxBytes = if (lowEndMode.value) 115_000 else 140_000
+            )
             val isNight = state.qualityReport?.lightingCondition?.contains("Night", true) == true
             val evidenceText = candidate?.let { c ->
                 (c.visualEvidence + listOfNotNull(
@@ -583,6 +633,64 @@ class CaringViewModel(
         viewModelScope.launch {
             repository.toggleFavoriteSighting(sighting).onFailure {
                 _statusBanner.value = it.localizedMessage ?: "Failed to update favorite."
+            }
+        }
+    }
+
+    fun developVehicleToStudio(sighting: VehicleSighting) {
+        if (_developState.value.developingSightingId != null) return
+        val user = (privateUserState.value as? DataUiState.Success)?.data ?: run {
+            _developState.value = DevelopState(errorMessage = "Player profile not loaded yet.")
+            return
+        }
+        val cost = GameCatalog.DEVELOP_CAR_COST_COINS
+        if (user.coins < cost) {
+            _developState.value = DevelopState(
+                errorMessage = "Need $cost Coins to develop this car into Studio art (you have ${user.coins})."
+            )
+            return
+        }
+        val sourceBitmap = ImageProcessor.decodeBase64Bitmap(sighting.photoBase64, lowEndMode = false) ?: run {
+            _developState.value = DevelopState(errorMessage = "Could not load original car photo for Studio processing.")
+            return
+        }
+        viewModelScope.launch {
+            _developState.value = DevelopState(developingSightingId = sighting.id, errorMessage = null)
+            try {
+                val studioBitmap = aiEngine.developStudioCarImage(
+                    sourceBitmap = sourceBitmap,
+                    manufacturer = sighting.manufacturer,
+                    model = sighting.model,
+                    generation = sighting.generation,
+                    trim = sighting.trim,
+                    yearRange = sighting.yearEstimate
+                )
+                val encodedStudio = ImageProcessor.compressForFirestoreBase64(
+                    studioBitmap,
+                    maxEdge = if (lowEndMode.value) 576 else 720,
+                    maxBytes = 145_000
+                )
+                repository.saveDevelopedCarRender(
+                    user = user,
+                    sightingId = sighting.id,
+                    studioPhotoBase64 = encodedStudio,
+                    costCoins = cost
+                ).onSuccess {
+                    _developState.value = DevelopState()
+                    _statusBanner.value = "Developed ${sighting.manufacturer} ${sighting.model} Studio Card! (-$cost Coins)"
+                }.onFailure { err ->
+                    _developState.value = DevelopState(
+                        errorMessage = err.localizedMessage ?: "Failed to save studio artwork. Your coins were not deducted."
+                    )
+                }
+            } catch (e: CancellationException) {
+                _developState.value = DevelopState()
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Studio image development failed", e)
+                _developState.value = DevelopState(
+                    errorMessage = e.localizedMessage ?: "Studio generation failed. Your coins were not deducted."
+                )
             }
         }
     }

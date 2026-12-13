@@ -4,6 +4,21 @@ Every code modification or fix increments `versionCode` and `versionName` in `ap
 
 ---
 
+## v1.4 (Build 5) — 2026-12-13
+**Title:** Collectible Card Viewer, AI Studio Develop, Weekly Cap & Low-End Mode  
+**APK:** `builds/CARING-v1.4-code5-debug.apk` *(debug-signed)*
+
+### Modifications
+- **Revlo-Inspired Collectible Card Viewer:** Full-screen card showcase featuring rarity glow borders, top-left serial pill, 7-segment rarity meter, tracked uppercase make + bold model, `CAUGHT` date + `CaringApexEmblem`, interactive 3D Y-axis card flip (`TAP FOR YOUR SHOT` / `TAP FOR HERO ART`), quick delete/telemetry/favorite actions, and wide white pill CTA (`DEVELOP THIS • 100 C` or `SHARE`).
+- **AI Studio Car Development (`DEVELOP THIS`):** Spend 100 earned Coins to generate a moody studio dark-cyclorama photograph from your spotted car photo using Firebase AI Logic (`gemini-nano-banana-2.1`), deducting Coins atomically only after the studio render saves.
+- **250 Weekly Capture Quota (Monday 00:00 Reset):** Added a 250-capture weekly limit on live Camera spots anchored to `yyyy-MM-dd` Monday `00:00` week keys, complete with live quota readouts, countdown timers, and shutter lock when full.
+- **Smooth Animations & Low-End Device Mode:** Added clean spring/fade animations in Standard mode plus a DataStore-persisted **Low-End Device Mode** in Profile Settings that disables carbon dot-matrix Canvas texture, gradients, shadows, 3D card flip animations, switches CameraX preview to `COMPATIBLE` mode, and downsamples card thumbnails (`RGB_565` + `inSampleSize = 2`).
+
+### Fixes
+- Synchronized Garage, Collection, Camera, and Profile Settings screens with atomic coin deduction, strict weekly cap enforcement in Firestore security rules, and memory-trimmed image caching for low-RAM devices.
+
+---
+
 ## v1.3 (Build 4) — 2026-12-13
 **Title:** Machined Carbon UI Overhaul, Cardex & Leagues  
 **APK:** `builds/CARING-v1.3-code4-debug.apk` *(debug-signed)*

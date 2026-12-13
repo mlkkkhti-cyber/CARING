@@ -40,6 +40,17 @@ data class AppReleaseEntry(
 
 private val appReleaseEntries = listOf(
     AppReleaseEntry(
+        versionName = "1.4",
+        versionCode = 5,
+        title = "Collectible Card Viewer, AI Studio Develop, Weekly Cap & Low-End Mode",
+        changes = listOf(
+            "Added full-screen collectible Car Card Viewer with rarity aura glow, serial badge, 7-segment rarity bar, CAUGHT telemetry, interactive 3D card flip (Hero Art <-> Your Shot), and quick Trash / Specs / Favorite / CTA controls.",
+            "Added 'DEVELOP THIS' AI Studio Portrait upgrade: spend 100 Coins to transform your real car photo into a studio dark-cyclorama portrait powered by Firebase AI Logic.",
+            "Enforced a 250-capture weekly quota on live Camera sightings that resets automatically every Monday at 00:00, with live quota & countdown telemetry on Garage, Spotter Camera, and Settings.",
+            "Added smooth spring & fade transitions across navigation and cards, plus a Low-End Device Mode toggle in Profile Settings that reduces overdraw, shadows, decode resolution, and disables heavy animations."
+        )
+    ),
+    AppReleaseEntry(
         versionName = "1.3",
         versionCode = 4,
         title = "Machined Carbon UI Overhaul, Cardex & Leagues",

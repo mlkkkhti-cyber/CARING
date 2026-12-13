@@ -58,6 +58,8 @@ service cloud.firestore {
              data.shareLocationDefault is bool &&
              data.publicGarage is bool &&
              data.flagCount is int && data.flagCount >= 0 && data.flagCount <= 1000 &&
+             (!('weeklyCaptureCount' in data) || (data.weeklyCaptureCount is int && data.weeklyCaptureCount >= 0 && data.weeklyCaptureCount <= 250)) &&
+             (!('weeklyCaptureWeekKey' in data) || (data.weeklyCaptureWeekKey is string && data.weeklyCaptureWeekKey.size() <= 20)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -90,6 +92,7 @@ service cloud.firestore {
              data.trim is string && data.trim.size() >= 1 && data.trim.size() <= 80 &&
              isValidRarity(data.rarity) &&
              data.photoBase64 is string && data.photoBase64.size() <= 450000 &&
+             (!('studioPhotoBase64' in data) || (data.studioPhotoBase64 is string && data.studioPhotoBase64.size() <= 450000)) &&
              data.perceptualHash is string && data.perceptualHash.size() >= 8 && data.perceptualHash.size() <= 64 &&
              data.photoQualityScore is int && data.photoQualityScore >= 0 && data.photoQualityScore <= 100 &&
              data.aiConfidenceModel is int && data.aiConfidenceModel >= 0 && data.aiConfidenceModel <= 100 &&
@@ -164,7 +167,7 @@ service cloud.firestore {
                        isValidId(userId) &&
                        incoming().userId == request.auth.uid &&
                        incoming().keys().hasAll(['userId', 'username', 'country', 'city', 'xp', 'coins', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'favoriteVehicle', 'activeTitle', 'activeFrame', 'activeBackground', 'unlockedCosmetics', 'unlockedAchievements', 'followingUids', 'dailyStreak', 'lastDailyClaimDay', 'lastSpotEpochMs', 'shareLocationDefault', 'publicGarage', 'flagCount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'username', 'country', 'city', 'xp', 'coins', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'favoriteVehicle', 'activeTitle', 'activeFrame', 'activeBackground', 'unlockedCosmetics', 'unlockedAchievements', 'followingUids', 'dailyStreak', 'lastDailyClaimDay', 'lastSpotEpochMs', 'shareLocationDefault', 'publicGarage', 'flagCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'country', 'city', 'xp', 'coins', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'favoriteVehicle', 'activeTitle', 'activeFrame', 'activeBackground', 'unlockedCosmetics', 'unlockedAchievements', 'followingUids', 'dailyStreak', 'lastDailyClaimDay', 'lastSpotEpochMs', 'shareLocationDefault', 'publicGarage', 'flagCount', 'weeklyCaptureCount', 'weeklyCaptureWeekKey', 'createdAt', 'updatedAt']) &&
                        incoming().xp == 0 &&
                        incoming().coins <= 250 &&
                        incoming().level == 1 &&
@@ -182,7 +185,7 @@ service cloud.firestore {
                        (incoming().coins - existing().coins) <= 1500 &&
                        incoming().totalSpots >= existing().totalSpots &&
                        (incoming().totalSpots - existing().totalSpots) <= 1 &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['username', 'country', 'city', 'xp', 'coins', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'favoriteVehicle', 'activeTitle', 'activeFrame', 'activeBackground', 'unlockedCosmetics', 'unlockedAchievements', 'followingUids', 'dailyStreak', 'lastDailyClaimDay', 'lastSpotEpochMs', 'shareLocationDefault', 'publicGarage', 'flagCount', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['username', 'country', 'city', 'xp', 'coins', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'favoriteVehicle', 'activeTitle', 'activeFrame', 'activeBackground', 'unlockedCosmetics', 'unlockedAchievements', 'followingUids', 'dailyStreak', 'lastDailyClaimDay', 'lastSpotEpochMs', 'shareLocationDefault', 'publicGarage', 'flagCount', 'weeklyCaptureCount', 'weeklyCaptureWeekKey', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(userId);
 
@@ -194,7 +197,7 @@ service cloud.firestore {
                          isValidId(sightingId) &&
                          incoming().userId == request.auth.uid &&
                          incoming().keys().hasAll(['userId', 'manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'photoBase64', 'perceptualHash', 'photoQualityScore', 'aiConfidenceModel', 'aiConfidenceGeneration', 'aiConfidenceVariant', 'visualEvidence', 'researchSources', 'userCorrected', 'locationCity', 'locationCountry', 'favorite', 'imported', 'xpAwarded', 'coinsAwarded', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'photoBase64', 'perceptualHash', 'photoQualityScore', 'aiConfidenceModel', 'aiConfidenceGeneration', 'aiConfidenceVariant', 'visualEvidence', 'researchSources', 'userCorrected', 'locationCity', 'locationCountry', 'favorite', 'imported', 'xpAwarded', 'coinsAwarded', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'photoBase64', 'studioPhotoBase64', 'perceptualHash', 'photoQualityScore', 'aiConfidenceModel', 'aiConfidenceGeneration', 'aiConfidenceVariant', 'visualEvidence', 'researchSources', 'userCorrected', 'locationCity', 'locationCountry', 'favorite', 'imported', 'xpAwarded', 'coinsAwarded', 'createdAt', 'updatedAt']) &&
                          isValidSighting(incoming());
 
         allow update: if isOwner(userId) &&
@@ -205,8 +208,8 @@ service cloud.firestore {
                          incoming().imported == existing().imported &&
                          incoming().createdAt == existing().createdAt &&
                          (
-                           incoming().diff(existing()).affectedKeys().hasOnly(['manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'userCorrected', 'favorite', 'updatedAt']) ||
-                           (existing().imported == true && incoming().diff(existing()).affectedKeys().hasOnly(['manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'aiConfidenceModel', 'aiConfidenceGeneration', 'aiConfidenceVariant', 'visualEvidence', 'researchSources', 'userCorrected', 'favorite', 'updatedAt']))
+                           incoming().diff(existing()).affectedKeys().hasOnly(['manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'studioPhotoBase64', 'userCorrected', 'favorite', 'updatedAt']) ||
+                           (existing().imported == true && incoming().diff(existing()).affectedKeys().hasOnly(['manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'studioPhotoBase64', 'aiConfidenceModel', 'aiConfidenceGeneration', 'aiConfidenceVariant', 'visualEvidence', 'researchSources', 'userCorrected', 'favorite', 'updatedAt']))
                          );
 
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(sightingId);
