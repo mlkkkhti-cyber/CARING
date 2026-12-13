@@ -19,11 +19,19 @@
         "activeTitle": { "type": "string", "description": "Equipped profile title" },
         "activeFrame": { "type": "string", "description": "Equipped profile frame id" },
         "activeBackground": { "type": "string", "description": "Equipped profile background id" },
+        "activeCardSkin": { "type": "string", "description": "Equipped collectible card skin id" },
         "unlockedCosmetics": { "type": "array", "description": "Unlocked cosmetic ids" },
         "unlockedAchievements": { "type": "array", "description": "Unlocked achievement ids" },
         "followingUids": { "type": "array", "description": "Followed player UIDs" },
+        "wishlistModels": { "type": "array", "description": "Grail wishlist canonical make|model keys (max 5)" },
         "dailyStreak": { "type": "integer", "description": "Daily reward streak" },
         "lastDailyClaimDay": { "type": "string", "description": "YYYY-MM-DD last claimed" },
+        "spotStreak": { "type": "integer", "description": "Consecutive spotting day streak" },
+        "lastSpotDay": { "type": "string", "description": "UTC YYYY-MM-DD of last spot" },
+        "streakFreezes": { "type": "integer", "description": "Equipped Streak Freeze charges (0-3)" },
+        "claimedBountyDay": { "type": "string", "description": "UTC YYYY-MM-DD of claimed daily bounty" },
+        "crewId": { "type": "string", "description": "Joined crew document ID" },
+        "crewTag": { "type": "string", "description": "Joined crew short tag" },
         "lastSpotEpochMs": { "type": "integer", "description": "Epoch millis of last submission for rate limiting" },
         "shareLocationDefault": { "type": "boolean", "description": "Default location sharing preference" },
         "publicGarage": { "type": "boolean", "description": "Whether profile appears on public leaderboards" },
@@ -51,6 +59,8 @@
         "legendarySpots": { "type": "integer" },
         "activeTitle": { "type": "string" },
         "activeFrame": { "type": "string" },
+        "activeCardSkin": { "type": "string" },
+        "crewTag": { "type": "string" },
         "favoriteVehicle": { "type": "string" },
         "publicGarage": { "type": "boolean" },
         "followersCount": { "type": "integer" },
@@ -71,6 +81,9 @@
         "yearEstimate": { "type": "string" },
         "trim": { "type": "string" },
         "rarity": { "type": "string", "enum": ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Ultra Rare"] },
+        "paintColor": { "type": "string" },
+        "paintFinish": { "type": "string" },
+        "craftedFoil": { "type": "boolean" },
         "photoBase64": { "type": "string" },
         "studioPhotoBase64": { "type": "string" },
         "perceptualHash": { "type": "string" },
@@ -83,6 +96,8 @@
         "userCorrected": { "type": "boolean" },
         "locationCity": { "type": "string" },
         "locationCountry": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
         "favorite": { "type": "boolean" },
         "imported": { "type": "boolean" },
         "xpAwarded": { "type": "integer" },
@@ -106,10 +121,13 @@
         "yearEstimate": { "type": "string" },
         "trim": { "type": "string" },
         "rarity": { "type": "string", "enum": ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Ultra Rare"] },
+        "paintColor": { "type": "string" },
         "photoBase64": { "type": "string" },
         "perceptualHash": { "type": "string" },
         "locationCity": { "type": "string" },
         "locationCountry": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
         "likesCount": { "type": "integer" },
         "commentsCount": { "type": "integer" },
         "publicPost": { "type": "boolean" },
@@ -182,6 +200,25 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "sightingSummary", "explanation", "status", "createdAt"]
+    },
+    "Crew": {
+      "title": "Crew",
+      "description": "Spotter club crew competing weekly by garage value and spots.",
+      "type": "object",
+      "properties": {
+        "crewId": { "type": "string" },
+        "name": { "type": "string" },
+        "tag": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "ownerUsername": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "weeklyValueUsd": { "type": "integer" },
+        "weeklySpots": { "type": "integer" },
+        "weekKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["crewId", "name", "tag", "ownerUid", "ownerUsername", "memberUids", "weeklyValueUsd", "weeklySpots", "weekKey", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -220,6 +257,10 @@
     "/users/{userId}/appeals/{appealId}": {
       "schema": { "$ref": "#/entities/AntiCheatAppeal" },
       "description": "Anti-cheat review appeals"
+    },
+    "/crews/{crewId}": {
+      "schema": { "$ref": "#/entities/Crew" },
+      "description": "Car spotting crews competing on weekly club garage value"
     }
   }
 }

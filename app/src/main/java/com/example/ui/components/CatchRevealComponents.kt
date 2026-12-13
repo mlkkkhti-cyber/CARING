@@ -614,6 +614,8 @@ fun CatchCollectiblePreviewCard(
     qualityScore: Int,
     locationCity: String,
     badgeLabel: String? = null,
+    activeCardSkin: String = "skin_carbon",
+    paintColor: String = "",
     modifier: Modifier = Modifier
 ) {
     val lowEndMode = LocalLowEndMode.current
@@ -622,6 +624,7 @@ fun CatchCollectiblePreviewCard(
         SimpleDateFormat("MMM d yyyy", Locale.US).format(Date()).uppercase()
     }
     val serialText = qualityScore.coerceIn(1, 999).toString().padStart(3, '0')
+    val skin = resolveCardSkinVisuals(activeCardSkin, craftedFoil = false, fallbackAccent = rarity.color)
 
     Surface(
         modifier = modifier
@@ -629,7 +632,7 @@ fun CatchCollectiblePreviewCard(
             .fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = Color(0xFF14161C),
-        border = BorderStroke(1.6.dp, rarity.color.copy(alpha = 0.85f)),
+        border = if (!lowEndMode && skin.hasHoloSheen) BorderStroke(1.8.dp, skin.borderBrush) else BorderStroke(1.6.dp, rarity.color.copy(alpha = 0.85f)),
         shadowElevation = if (lowEndMode) 0.dp else 18.dp
     ) {
         Column {
@@ -734,6 +737,15 @@ fun CatchCollectiblePreviewCard(
                         text = subtitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = TitaniumSilver,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (paintColor.isNotBlank()) {
+                    Text(
+                        text = "Paint: $paintColor",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = skin.accentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

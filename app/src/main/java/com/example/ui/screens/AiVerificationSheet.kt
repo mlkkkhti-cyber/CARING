@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -63,6 +64,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,10 +85,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.example.core.PosterGenerator
 import com.example.data.ai.VehicleRecognitionEngine
 import com.example.data.catalog.AutomotiveCatalog
 import com.example.data.catalog.CatalogCategory
 import com.example.data.model.AlternativeIdentification
+import com.example.data.model.GameCatalog
 import com.example.data.model.RarityTier
 import com.example.data.model.VehicleSighting
 import com.example.ui.components.BlurredPhotoBackdrop
@@ -99,6 +103,7 @@ import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CarbonCard
 import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CrimsonRed
+import com.example.ui.theme.CyanTelemetry
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.GraphiteBorder
 import com.example.ui.theme.GraphiteSpecHighlight
@@ -130,6 +135,9 @@ fun AiVerificationContent(
     userLevel: Long = 1L,
     userXp: Long = 0L,
     verifiedGarage: List<VehicleSighting> = emptyList(),
+    activeCardSkin: String = "skin_carbon",
+    wishlistModels: List<String> = emptyList(),
+    spotterUsername: String = "Spotter",
     onSelectVehicle: (Int) -> Unit,
     onRunOnlineResearch: (Int) -> Unit,
     onApplyAlternative: (AlternativeIdentification) -> Unit,
@@ -141,10 +149,14 @@ fun AiVerificationContent(
         yearEstimate: String,
         trim: String,
         rarity: RarityTier,
+        paintColor: String,
+        paintFinish: String,
         userCorrected: Boolean,
         aiSuggestedName: String,
         locationCity: String,
         locationCountry: String,
+        latitude: Double?,
+        longitude: Double?,
         shareToDiscover: Boolean
     ) -> Unit,
     onDoneReset: () -> Unit,
@@ -170,11 +182,29 @@ fun AiVerificationContent(
     var yearEstimate by remember(candidate.index, candidate.yearRange) { mutableStateOf(candidate.yearRange) }
     var trim by remember(candidate.index, candidate.trim) { mutableStateOf(candidate.trim) }
     var rarity by remember(candidate.index, candidate.rarity) { mutableStateOf(candidate.rarity) }
+    var paintColor by remember(candidate.index, candidate.paintColor) { mutableStateOf(candidate.paintColor) }
+    var paintFinish by remember(candidate.index, candidate.paintFinish) { mutableStateOf(candidate.paintFinish) }
 
     var shareToDiscover by remember { mutableStateOf(true) }
     var includeLocation by remember { mutableStateOf(defaultShareLocation) }
     var locationCity by remember { mutableStateOf("") }
     var locationCountry by remember { mutableStateOf("") }
+    var locationLat by remember { mutableStateOf<Double?>(null) }
+    var locationLon by remember { mutableStateOf<Double?>(null) }
+
+    LaunchedEffect(defaultShareLocation) {
+        if (defaultShareLocation && ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            val tel = resolveLocationTelemetry(context)
+            locationCity = tel.city
+            locationCountry = tel.country
+            locationLat = tel.latitude
+            locationLon = tel.longitude
+        }
+    }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -182,12 +212,16 @@ fun AiVerificationContent(
         if (granted) {
             includeLocation = true
             scope.launch {
-                val (c, co) = resolveCityCountry(context)
-                locationCity = c
-                locationCountry = co
+                val tel = resolveLocationTelemetry(context)
+                locationCity = tel.city
+                locationCountry = tel.country
+                locationLat = tel.latitude
+                locationLon = tel.longitude
             }
         } else {
             includeLocation = false
+            locationLat = null
+            locationLon = null
         }
     }
 
@@ -249,6 +283,37 @@ fun AiVerificationContent(
                             style = MaterialTheme.typography.headlineSmall,
                             color = RarityLegendary
                         )
+                        if (outcome.isBountyHit) {
+                            Text(
+                                text = "DAILY BOUNTY HIT! (3x XP • 2x Coins)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = RarityLegendary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (outcome.isGrailHit) {
+                            Text(
+                                text = "GRAIL CAUGHT! (+${GameCatalog.GRAIL_BONUS_XP} XP • +${GameCatalog.GRAIL_BONUS_COINS} C)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = CyanTelemetry,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (outcome.rarePaintBonus > 0L) {
+                            Text(
+                                text = "Rare OEM Paint Variant (+${outcome.rarePaintBonus} XP)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = EmeraldSuccess
+                            )
+                        }
+                        if (outcome.newSpotStreak > 0L) {
+                            val freezeText = if (outcome.freezeConsumed) " • Streak Freeze used!" else ""
+                            Text(
+                                text = "${outcome.newSpotStreak}D Spotter Streak (${outcome.streakMultiplier}x XP)$freezeText",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AmberWarning
+                            )
+                        }
                         if (outcome.newAchievements.isNotEmpty()) {
                             Text(
                                 text = "Achievements Unlocked: ${outcome.newAchievements.joinToString(", ")}",
@@ -260,6 +325,36 @@ fun AiVerificationContent(
                 }
             }
 
+            OutlinedButton(
+                onClick = {
+                    PosterGenerator.shareVehiclePoster(
+                        context = context,
+                        sighting = VehicleSighting(
+                            manufacturer = manufacturer,
+                            model = model,
+                            generation = generation,
+                            yearEstimate = yearEstimate,
+                            trim = trim,
+                            rarity = rarity.label,
+                            paintColor = paintColor,
+                            paintFinish = paintFinish,
+                            locationCity = if (includeLocation) locationCity else "",
+                            locationCountry = if (includeLocation) locationCountry else ""
+                        ),
+                        spotterUsername = spotterUsername,
+                        spotterLevel = userLevel,
+                        overrideBitmap = bmp
+                    )
+                },
+                border = BorderStroke(1.dp, CyanTelemetry.copy(alpha = 0.7f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Icon(Icons.Default.Share, contentDescription = null, tint = CyanTelemetry, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("SHARE STORY POSTER", color = CyanTelemetry, fontWeight = FontWeight.Bold)
+            }
             Button(
                 onClick = {
                     onDoneReset()
@@ -302,6 +397,15 @@ fun AiVerificationContent(
             it.manufacturer.equals(manufacturer, true) &&
                 (it.displayModelTitle().equals(displayTitle, true) || it.model.equals(model, true))
         }
+    }
+    val todayBounty = remember { GameCatalog.dailyBountyEntry() }
+    val isBountyMatch = remember(todayBounty, manufacturer, displayTitle, trim) {
+        GameCatalog.matchesBounty(todayBounty, manufacturer, displayTitle, trim)
+    }
+    val isGrailMatch = remember(wishlistModels, manufacturer, displayTitle, model) {
+        val k1 = GameCatalog.canonicalVehicleKey(manufacturer, displayTitle)
+        val k2 = GameCatalog.canonicalVehicleKey(manufacturer, model)
+        k1 in wishlistModels || k2 in wishlistModels
     }
     val suspiciousOrDup = state.duplicateMatch != null || state.qualityReport?.suspiciousFlatOrSynthetic == true
     val estXp = if (suspiciousOrDup) 0L else rarity.baseXp + if (isNewModel) 50L else 0L
@@ -498,7 +602,14 @@ fun AiVerificationContent(
                         rarity = rarity,
                         qualityScore = state.qualityReport?.score ?: 85,
                         locationCity = if (includeLocation) locationCity else "",
-                        badgeLabel = if (isNewModel) "NEW MODEL" else null
+                        badgeLabel = when {
+                            isBountyMatch -> "DAILY BOUNTY 3X"
+                            isGrailMatch -> "GRAIL WISHLIST"
+                            isNewModel -> "NEW MODEL"
+                            else -> null
+                        },
+                        activeCardSkin = activeCardSkin,
+                        paintColor = paintColor
                     )
 
                     if (state.errorMessage != null) {
@@ -513,7 +624,9 @@ fun AiVerificationContent(
                         model != candidate.model ||
                         generation != candidate.generation ||
                         yearEstimate != candidate.yearRange ||
-                        trim != candidate.trim
+                        trim != candidate.trim ||
+                        paintColor != candidate.paintColor ||
+                        paintFinish != candidate.paintFinish
 
                     Row(
                         modifier = Modifier
@@ -552,10 +665,14 @@ fun AiVerificationContent(
                                     yearEstimate,
                                     trim,
                                     rarity,
+                                    paintColor,
+                                    paintFinish,
                                     wasCorrected,
                                     "${candidate.manufacturer} ${candidate.model} (${candidate.generation})",
                                     if (includeLocation) locationCity else "",
                                     if (includeLocation) locationCountry else "",
+                                    if (includeLocation) locationLat else null,
+                                    if (includeLocation) locationLon else null,
                                     shareToDiscover
                                 )
                             },
@@ -728,6 +845,24 @@ fun AiVerificationContent(
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = paintColor,
+                        onValueChange = { paintColor = it },
+                        label = { Text("OEM Paint Color") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
+                    )
+                    OutlinedTextField(
+                        value = paintFinish,
+                        onValueChange = { paintFinish = it },
+                        label = { Text("Finish (PTS/Matte/Gloss)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
+                    )
+                }
 
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -866,6 +1001,8 @@ fun AiVerificationContent(
                                         includeLocation = false
                                         locationCity = ""
                                         locationCountry = ""
+                                        locationLat = null
+                                        locationLon = null
                                     } else {
                                         val granted = ContextCompat.checkSelfPermission(
                                             context,
@@ -874,9 +1011,11 @@ fun AiVerificationContent(
                                         if (granted) {
                                             includeLocation = true
                                             scope.launch {
-                                                val (c, co) = resolveCityCountry(context)
-                                                locationCity = c
-                                                locationCountry = co
+                                                val tel = resolveLocationTelemetry(context)
+                                                locationCity = tel.city
+                                                locationCountry = tel.country
+                                                locationLat = tel.latitude
+                                                locationLon = tel.longitude
                                             }
                                         } else {
                                             locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -971,13 +1110,20 @@ fun AiVerificationContent(
     }
 }
 
+private data class LocationTelemetry(
+    val city: String,
+    val country: String,
+    val latitude: Double?,
+    val longitude: Double?
+)
+
 @Suppress("MissingPermission")
-private suspend fun resolveCityCountry(context: Context): Pair<String, String> {
+private suspend fun resolveLocationTelemetry(context: Context): LocationTelemetry {
     return try {
         val client = LocationServices.getFusedLocationProviderClient(context)
-        val loc = client.lastLocation.await() ?: return "" to ""
+        val loc = client.lastLocation.await() ?: return LocationTelemetry("", "", null, null)
         val geocoder = Geocoder(context, Locale.getDefault())
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val (city, country) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             suspendCancellableCoroutine { cont ->
                 geocoder.getFromLocation(loc.latitude, loc.longitude, 1) { list ->
                     val first = list.firstOrNull()
@@ -993,7 +1139,8 @@ private suspend fun resolveCityCountry(context: Context): Pair<String, String> {
             val first = geocoder.getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()
             (first?.locality ?: first?.subAdminArea.orEmpty()) to first?.countryName.orEmpty()
         }
+        LocationTelemetry(city, country, loc.latitude, loc.longitude)
     } catch (_: Exception) {
-        "" to ""
+        LocationTelemetry("", "", null, null)
     }
 }

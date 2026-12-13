@@ -17,6 +17,8 @@ import com.example.ui.theme.RarityMythic
 import com.example.ui.theme.RarityRare
 import com.example.ui.theme.RarityUltraRare
 import com.example.ui.theme.RarityUncommon
+import com.example.data.catalog.AutomotiveCatalog
+import com.example.data.catalog.CarCatalogEntry
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -102,11 +104,19 @@ data class PrivateUser(
     val activeTitle: String = "Street Spotter",
     val activeFrame: String = "carbon_std",
     val activeBackground: String = "obsidian",
-    val unlockedCosmetics: List<String> = listOf("carbon_std", "obsidian"),
+    val activeCardSkin: String = "skin_carbon",
+    val unlockedCosmetics: List<String> = listOf("carbon_std", "obsidian", "title_street", "skin_carbon"),
     val unlockedAchievements: List<String> = emptyList(),
     val followingUids: List<String> = emptyList(),
+    val wishlistModels: List<String> = emptyList(),
     val dailyStreak: Long = 0L,
     val lastDailyClaimDay: String = "",
+    val spotStreak: Long = 0L,
+    val lastSpotDay: String = "",
+    val streakFreezes: Long = 0L,
+    val claimedBountyDay: String = "",
+    val crewId: String = "",
+    val crewTag: String = "",
     val lastSpotEpochMs: Long = 0L,
     val shareLocationDefault: Boolean = false,
     val publicGarage: Boolean = true,
@@ -132,6 +142,8 @@ data class PublicProfile(
     val legendarySpots: Long = 0L,
     val activeTitle: String = "Street Spotter",
     val activeFrame: String = "carbon_std",
+    val activeCardSkin: String = "skin_carbon",
+    val crewTag: String = "",
     val favoriteVehicle: String = "",
     val publicGarage: Boolean = true,
     val followersCount: Long = 0L,
@@ -150,6 +162,9 @@ data class VehicleSighting(
     val yearEstimate: String = "",
     val trim: String = "",
     val rarity: String = "Common",
+    val paintColor: String = "",
+    val paintFinish: String = "",
+    val craftedFoil: Boolean = false,
     val photoBase64: String = "",
     val studioPhotoBase64: String = "",
     val perceptualHash: String = "",
@@ -162,6 +177,8 @@ data class VehicleSighting(
     val userCorrected: Boolean = false,
     val locationCity: String = "",
     val locationCountry: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     val favorite: Boolean = false,
     val imported: Boolean = false,
     val xpAwarded: Long = 0L,
@@ -266,13 +283,33 @@ data class DiscoverPost(
     val yearEstimate: String = "",
     val trim: String = "",
     val rarity: String = "Common",
+    val paintColor: String = "",
     val photoBase64: String = "",
     val perceptualHash: String = "",
     val locationCity: String = "",
     val locationCountry: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     val likesCount: Long = 0L,
     val commentsCount: Long = 0L,
     val publicPost: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class Crew(
+    @DocumentId val id: String = "",
+    val crewId: String = "",
+    val name: String = "",
+    val tag: String = "",
+    val ownerUid: String = "",
+    val ownerUsername: String = "",
+    val memberUids: List<String> = emptyList(),
+    val weeklyValueUsd: Long = 0L,
+    val weeklySpots: Long = 0L,
+    val weekKey: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -369,6 +406,9 @@ data class DetectedVehicleCandidate(
     val bodyConfig: String,
     val visibleModifications: String,
     val rarity: RarityTier,
+    val paintColor: String = "",
+    val paintFinish: String = "",
+    val isRareOemPaint: Boolean = false,
     val manufacturerConfidence: Int,
     val modelConfidence: Int,
     val generationConfidence: Int,
@@ -452,7 +492,12 @@ object GameCatalog {
         CosmeticItem("title_street", "Street Spotter", "Title", 0, "Starter spotter rank"),
         CosmeticItem("title_apex", "Apex Hunter", "Title", 250, "Precision track & exotic hunter"),
         CosmeticItem("title_archivist", "Chassis Archivist", "Title", 500, "Master of generations & codes"),
-        CosmeticItem("title_mythic", "Mythic Collector", "Title", 1000, "Reserved for ultra-rare hunters", limitedEdition = true)
+        CosmeticItem("title_mythic", "Mythic Collector", "Title", 1000, "Reserved for ultra-rare hunters", limitedEdition = true),
+        CosmeticItem("skin_carbon", "Carbon Standard", "CardSkin", 0, "Machined dark carbon card border"),
+        CosmeticItem("skin_crimson", "Crimson GT Foil", "CardSkin", 300, "Anodized racing crimson border & sheen"),
+        CosmeticItem("skin_prism", "Prism Holo", "CardSkin", 350, "Refractive prism holographic card trim"),
+        CosmeticItem("skin_midnight", "Midnight Blue Foil", "CardSkin", 450, "Deep sapphire anodized foil edge"),
+        CosmeticItem("skin_gold", "Le Mans Gold Foil", "CardSkin", 600, "Limited podium gold holographic card", limitedEdition = true)
     )
 
     fun calculateLevel(xp: Long): Long {
@@ -488,6 +533,186 @@ object GameCatalog {
 
     const val WEEKLY_CAPTURE_LIMIT = 250L
     const val DEVELOP_CAR_COST_COINS = 100L
+    const val MAX_GRAIL_WISHLIST = 5
+    const val MAX_STREAK_FREEZES = 3L
+    const val MAX_CREW_MEMBERS = 10
+    const val STREAK_FREEZE_COST_COINS = 200L
+    const val CRAFT_COMMON_COINS = 120L
+    const val CRAFT_UNCOMMON_COINS = 250L
+    const val GRAIL_BONUS_XP = 150L
+    const val GRAIL_BONUS_COINS = 75L
+    const val RARE_PAINT_BONUS_XP = 25L
+
+    data class StreakTransition(
+        val newStreak: Long,
+        val freezeConsumed: Boolean,
+        val remainingFreezes: Long
+    )
+
+    data class ValueHistoryPoint(
+        val dayLabel: String,
+        val cumulativeUsd: Long
+    )
+
+    fun canonicalVehicleKey(manufacturer: String, model: String): String {
+        return "${manufacturer.trim().lowercase()}|${model.trim().lowercase()}"
+    }
+
+    fun isRareOemPaintSpec(paintColor: String, paintFinish: String): Boolean {
+        val combined = "$paintColor $paintFinish".trim().lowercase()
+        if (combined.isBlank()) return false
+        return listOf(
+            "pts", "paint to sample", "matte", "satin", "carbon", "frozen", "magno",
+            "chalk", "crayon", "miami", "ruby star", "verde", "viola", "acid",
+            "signal", "british racing", "riviera", "gulf", "iridescent", "chameleon",
+            "pearl", "titanium", "bronze", "exposed"
+        ).any { it in combined }
+    }
+
+    fun nextRarityUpgrade(current: RarityTier): RarityTier? {
+        return when (current) {
+            RarityTier.COMMON -> RarityTier.UNCOMMON
+            RarityTier.UNCOMMON -> RarityTier.RARE
+            RarityTier.RARE -> RarityTier.EPIC
+            else -> null
+        }
+    }
+
+    fun currentUtcDayKey(nowMs: Long = System.currentTimeMillis()): String {
+        val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"), java.util.Locale.US).apply {
+            timeInMillis = nowMs
+        }
+        val y = cal.get(java.util.Calendar.YEAR)
+        val m = cal.get(java.util.Calendar.MONTH) + 1
+        val d = cal.get(java.util.Calendar.DAY_OF_MONTH)
+        return String.format(java.util.Locale.US, "%04d-%02d-%02d", y, m, d)
+    }
+
+    private fun parseUtcDayEpochDays(dayKey: String): Long? {
+        val parts = dayKey.trim().split("-")
+        if (parts.size != 3) return null
+        val y = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].toIntOrNull() ?: return null
+        val d = parts[2].toIntOrNull() ?: return null
+        val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"), java.util.Locale.US).apply {
+            clear()
+            set(y, m - 1, d, 0, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        return cal.timeInMillis / (24L * 60L * 60L * 1000L)
+    }
+
+    fun utcDayDelta(previousDayKey: String, currentDayKey: String): Long? {
+        val prev = parseUtcDayEpochDays(previousDayKey) ?: return null
+        val curr = parseUtcDayEpochDays(currentDayKey) ?: return null
+        return curr - prev
+    }
+
+    fun dailyBountyEntry(dayKey: String = currentUtcDayKey()): CarCatalogEntry {
+        val pool = AutomotiveCatalog.entries.filter {
+            it.rarity == RarityTier.UNCOMMON || it.rarity == RarityTier.RARE || it.rarity == RarityTier.EPIC
+        }.ifEmpty { AutomotiveCatalog.entries }
+        var hash = 17
+        for (ch in dayKey) {
+            hash = 31 * hash + ch.code
+        }
+        val idx = kotlin.math.abs(hash) % pool.size
+        return pool[idx]
+    }
+
+    fun matchesBounty(
+        bounty: CarCatalogEntry,
+        manufacturer: String,
+        model: String,
+        trim: String = ""
+    ): Boolean {
+        if (!bounty.manufacturer.equals(manufacturer.trim(), ignoreCase = true)) return false
+        val m = model.trim()
+        val t = trim.trim()
+        return m.equals(bounty.model, ignoreCase = true) ||
+            m.contains(bounty.model, ignoreCase = true) ||
+            bounty.model.contains(m, ignoreCase = true) ||
+            (t.isNotBlank() && bounty.trims.any { it.equals(t, true) })
+    }
+
+    fun computeNextSpotStreak(
+        previousStreak: Long,
+        previousSpotDay: String,
+        currentDayKey: String,
+        availableFreezes: Long
+    ): StreakTransition {
+        val safePrevStreak = previousStreak.coerceAtLeast(0L)
+        val safeFreezes = availableFreezes.coerceIn(0L, MAX_STREAK_FREEZES)
+        if (previousSpotDay.isBlank()) {
+            return StreakTransition(newStreak = 1L, freezeConsumed = false, remainingFreezes = safeFreezes)
+        }
+        val delta = utcDayDelta(previousSpotDay, currentDayKey)
+        return when {
+            delta == null || delta <= 0L -> StreakTransition(
+                newStreak = safePrevStreak.coerceAtLeast(1L),
+                freezeConsumed = false,
+                remainingFreezes = safeFreezes
+            )
+            delta == 1L -> StreakTransition(
+                newStreak = safePrevStreak + 1L,
+                freezeConsumed = false,
+                remainingFreezes = safeFreezes
+            )
+            delta == 2L && safeFreezes > 0L -> StreakTransition(
+                newStreak = safePrevStreak + 1L,
+                freezeConsumed = true,
+                remainingFreezes = safeFreezes - 1L
+            )
+            else -> StreakTransition(
+                newStreak = 1L,
+                freezeConsumed = false,
+                remainingFreezes = safeFreezes
+            )
+        }
+    }
+
+    fun streakXpMultiplier(streak: Long): Double {
+        return when {
+            streak >= 14L -> 1.50
+            streak >= 7L -> 1.25
+            streak >= 3L -> 1.15
+            else -> 1.0
+        }
+    }
+
+    fun buildValueHistorySeries(
+        garage: List<VehicleSighting>,
+        windowDays: Int,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<ValueHistoryPoint> {
+        val days = windowDays.coerceIn(2, 60)
+        val dayMs = 24L * 60L * 60L * 1000L
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        val cal = java.util.Calendar.getInstance(utc, java.util.Locale.US).apply {
+            timeInMillis = nowMs
+            set(java.util.Calendar.HOUR_OF_DAY, 23)
+            set(java.util.Calendar.MINUTE, 59)
+            set(java.util.Calendar.SECOND, 59)
+            set(java.util.Calendar.MILLISECOND, 999)
+        }
+        val endMs = cal.timeInMillis
+        val datedSightings = garage.map { sighting ->
+            val tsMs = sighting.createdAt?.toDate()?.time ?: nowMs
+            val rarity = RarityTier.fromLabel(sighting.rarity)
+            val usd = if (sighting.imported) rarity.estimatedValueUsd / 2L else rarity.estimatedValueUsd
+            tsMs to usd
+        }
+
+        val labelFmt = java.text.SimpleDateFormat("M/d", java.util.Locale.US).apply { timeZone = utc }
+        return (days - 1 downTo 0).map { offset ->
+            val bucketEnd = endMs - (offset.toLong() * dayMs)
+            val cumulative = datedSightings.filter { it.first <= bucketEnd }.sumOf { it.second }
+            ValueHistoryPoint(
+                dayLabel = labelFmt.format(java.util.Date(bucketEnd)),
+                cumulativeUsd = cumulative
+            )
+        }
+    }
 
     fun currentMondayWeekKey(
         nowMs: Long = System.currentTimeMillis(),

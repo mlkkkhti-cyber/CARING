@@ -9,6 +9,7 @@ import com.example.data.catalog.CatalogCategory
 import com.example.data.model.AlternativeIdentification
 import com.example.data.model.BoundingBoxNorm
 import com.example.data.model.DetectedVehicleCandidate
+import com.example.data.model.GameCatalog
 import com.example.data.model.GroundingSource
 import com.example.data.model.MultiVehicleAnalysis
 import com.example.data.model.RarityTier
@@ -135,6 +136,12 @@ class VehicleRecognitionEngine {
             "specialEdition" to Schema.string("Special or limited edition if applicable, else Standard"),
             "bodyConfig" to Schema.string("Factory configuration e.g. Coupe, Sedan, 4-Door Coupe, SUV, Superbike, Naked, Road Bike, Horse"),
             "visibleModifications" to Schema.string("Aftermarket wheels, exhaust, aero, wrap, racing livery, tack/saddle, or Stock"),
+            "paintColor" to Schema.string("Primary exterior paint or coat color, preferring exact OEM name when identifiable (e.g. Isle of Man Green, Chalk, Guards Red, Obsidian Black, Rosso Corsa)"),
+            "paintFinish" to Schema.enumeration(
+                values = listOf("Gloss", "Metallic", "Matte", "Satin", "Pearl", "Carbon", "Two-Tone"),
+                description = "Surface paint finish"
+            ),
+            "isRareOemPaint" to Schema.boolean("True if Paint-to-Sample (PTS), factory Matte/Frozen/Magno, exposed carbon, or rare halo OEM paint"),
             "rarity" to Schema.enumeration(
                 values = listOf("Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Ultra Rare"),
                 description = "Realistic collector rarity: BMW M4 Competition = Rare, M4 CSL / CLS 63 AMG / 911 Turbo S = Epic, 911 GT3 / F40 = Legendary+"
@@ -187,6 +194,12 @@ class VehicleRecognitionEngine {
             "specialEdition" to Schema.string("Special edition or Standard"),
             "bodyConfig" to Schema.string("Body or subject configuration"),
             "visibleModifications" to Schema.string("Visible aftermarket mods, livery, tack, or Stock"),
+            "paintColor" to Schema.string("Refined exterior paint or coat color name"),
+            "paintFinish" to Schema.enumeration(
+                values = listOf("Gloss", "Metallic", "Matte", "Satin", "Pearl", "Carbon", "Two-Tone"),
+                description = "Refined paint finish"
+            ),
+            "isRareOemPaint" to Schema.boolean("True if rare factory PTS, matte/frozen, or exposed carbon finish"),
             "rarity" to Schema.enumeration(
                 values = listOf("Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Ultra Rare"),
                 description = "Calibrated realistic collector rarity"
@@ -364,6 +377,7 @@ class VehicleRecognitionEngine {
                     "Perform strict subject gating first (Automobile, Motorcycle_Or_Bike, or Horse). " +
                     "Localize every distinct valid subject with accurate 0..1000 bounding boxes, read badges closely " +
                     "(e.g. include Competition/CSL/GT3/63 AMG directly in model, group standard Mercedes as Class), " +
+                    "identify exterior paint color/finish (noting PTS/matte/carbon OEM colors), " +
                     "calibrate realistic collector rarity, specs, disambiguation cues, and confidences."
             )
         }
@@ -542,6 +556,11 @@ class VehicleRecognitionEngine {
             val rawRarity = RarityTier.fromLabel(obj.optString("rarity", initial.rarity.label))
             val calibratedRarity = applyCatalogRarityFloor(normMake, normModel, normTrim, rawRarity)
 
+            val paintColor = obj.optString("paintColor", initial.paintColor).trim().ifBlank { initial.paintColor }
+            val paintFinish = obj.optString("paintFinish", initial.paintFinish).trim().ifBlank { initial.paintFinish }
+            val rarePaint = obj.optBoolean("isRareOemPaint", initial.isRareOemPaint) ||
+                GameCatalog.isRareOemPaintSpec(paintColor, paintFinish)
+
             val candidate = initial.copy(
                 manufacturer = normMake,
                 model = normModel,
@@ -553,6 +572,9 @@ class VehicleRecognitionEngine {
                 bodyConfig = obj.optString("bodyConfig", initial.bodyConfig).trim().ifBlank { initial.bodyConfig },
                 visibleModifications = obj.optString("visibleModifications", initial.visibleModifications).trim().ifBlank { "Stock" },
                 rarity = calibratedRarity,
+                paintColor = paintColor,
+                paintFinish = paintFinish,
+                isRareOemPaint = rarePaint,
                 manufacturerConfidence = obj.optInt("manufacturerConfidence", initial.manufacturerConfidence).coerceIn(0, 100),
                 modelConfidence = obj.optInt("modelConfidence", initial.modelConfidence).coerceIn(0, 100),
                 generationConfidence = obj.optInt("generationConfidence", initial.generationConfidence).coerceIn(0, 100),
@@ -678,6 +700,11 @@ class VehicleRecognitionEngine {
                 val rawRarity = RarityTier.fromLabel(obj.optString("rarity", "Common"))
                 val calibratedRarity = applyCatalogRarityFloor(make, model, trim, rawRarity, category)
 
+                val paintColor = obj.optString("paintColor", "").trim()
+                val paintFinish = obj.optString("paintFinish", "").trim()
+                val rarePaint = obj.optBoolean("isRareOemPaint", false) ||
+                    GameCatalog.isRareOemPaintSpec(paintColor, paintFinish)
+
                 val candidate = DetectedVehicleCandidate(
                     index = rawList.size,
                     box = BoundingBoxNorm(ymin = ymin, xmin = xmin, ymax = ymax, xmax = xmax),
@@ -693,6 +720,9 @@ class VehicleRecognitionEngine {
                     bodyConfig = obj.optString("bodyConfig", "Coupe/Sedan").trim().ifBlank { "Coupe/Sedan" },
                     visibleModifications = obj.optString("visibleModifications", "Stock").trim().ifBlank { "Stock" },
                     rarity = calibratedRarity,
+                    paintColor = paintColor,
+                    paintFinish = paintFinish,
+                    isRareOemPaint = rarePaint,
                     manufacturerConfidence = makeConf,
                     modelConfidence = modelConf,
                     generationConfidence = obj.optInt("generationConfidence", 60).coerceIn(0, 100),

@@ -7,6 +7,7 @@ import com.example.core.handleFirestoreError
 import com.example.data.ai.VehicleRecognitionEngine
 import com.example.data.model.AiFeedback
 import com.example.data.model.AntiCheatAppeal
+import com.example.data.model.Crew
 import com.example.data.model.DiscoverPost
 import com.example.data.model.GameCatalog
 import com.example.data.model.MissionState
@@ -42,6 +43,9 @@ data class SightingSubmissionRequest(
     val yearEstimate: String,
     val trim: String,
     val rarity: RarityTier,
+    val paintColor: String = "",
+    val paintFinish: String = "",
+    val isRareOemPaint: Boolean = false,
     val photoBase64: String,
     val perceptualHash: String,
     val photoQualityScore: Int,
@@ -53,6 +57,8 @@ data class SightingSubmissionRequest(
     val userCorrected: Boolean,
     val locationCity: String,
     val locationCountry: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     val shareToDiscover: Boolean,
     val isNightCapture: Boolean
 )
@@ -62,8 +68,19 @@ data class SightingSubmissionOutcome(
     val coinsAwarded: Long,
     val newAchievements: List<String>,
     val flaggedSuspicious: Boolean,
-    val flagReason: String?
+    val flagReason: String?,
+    val isBountyHit: Boolean = false,
+    val isGrailHit: Boolean = false,
+    val newSpotStreak: Long = 0L,
+    val freezeConsumed: Boolean = false,
+    val streakMultiplier: Double = 1.0,
+    val rarePaintBonus: Long = 0L
 )
+
+enum class CraftAction {
+    UPGRADE_RARITY,
+    MINT_COINS
+}
 
 class CaringRepository(
     private val db: FirebaseFirestore,
@@ -109,11 +126,19 @@ class CaringRepository(
                     "activeTitle" to "Street Spotter",
                     "activeFrame" to "carbon_std",
                     "activeBackground" to "obsidian",
-                    "unlockedCosmetics" to listOf("carbon_std", "obsidian", "title_street"),
+                    "activeCardSkin" to "skin_carbon",
+                    "unlockedCosmetics" to listOf("carbon_std", "obsidian", "title_street", "skin_carbon"),
                     "unlockedAchievements" to emptyList<String>(),
                     "followingUids" to emptyList<String>(),
+                    "wishlistModels" to emptyList<String>(),
                     "dailyStreak" to 0L,
                     "lastDailyClaimDay" to "",
+                    "spotStreak" to 0L,
+                    "lastSpotDay" to "",
+                    "streakFreezes" to 0L,
+                    "claimedBountyDay" to "",
+                    "crewId" to "",
+                    "crewTag" to "",
                     "lastSpotEpochMs" to 0L,
                     "weeklyCaptureCount" to 0L,
                     "weeklyCaptureWeekKey" to GameCatalog.currentMondayWeekKey(),
@@ -149,6 +174,8 @@ class CaringRepository(
                     "legendarySpots" to 0L,
                     "activeTitle" to "Street Spotter",
                     "activeFrame" to "carbon_std",
+                    "activeCardSkin" to "skin_carbon",
+                    "crewTag" to "",
                     "favoriteVehicle" to "",
                     "publicGarage" to true,
                     "followersCount" to 0L,
@@ -290,6 +317,30 @@ class CaringRepository(
                 .map { snap ->
                     snap.toObjects(DiscoverPost::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                         .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
+                    throw error
+                }
+        )
+    }
+
+    fun observeCrews(): Flow<List<Crew>> = flow {
+        requireUserId()
+        val path = "crews"
+        emitAll(
+            db.collection(path)
+                .snapshots()
+                .map { snap ->
+                    val activeWeek = GameCatalog.currentMondayWeekKey()
+                    snap.toObjects(Crew::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { crew ->
+                            if (crew.weekKey == activeWeek) crew.weeklyValueUsd else 0L
+                        }
                 }
                 .catch { error ->
                     val fsErr = generateSequence(error) { it.cause }
@@ -455,8 +506,38 @@ class CaringRepository(
             val qualityBonus = if (req.photoQualityScore >= 85) 35L else 0L
             val uniquenessBonus = if (isNewMakeOrModel) 60L else 0L
 
-            val xpAwarded = if (flagged) 0L else (req.rarity.baseXp + qualityBonus + uniquenessBonus).coerceAtMost(2500L)
-            val coinsAwarded = if (flagged) 0L else (req.rarity.baseCoins + (qualityBonus / 3L) + (uniquenessBonus / 3L)).coerceAtMost(1000L)
+            val todayUtc = GameCatalog.currentUtcDayKey(nowMs)
+            val dailyBounty = GameCatalog.dailyBountyEntry(todayUtc)
+            val isBountyHit = !flagged &&
+                user.claimedBountyDay != todayUtc &&
+                GameCatalog.matchesBounty(dailyBounty, req.manufacturer, req.model, req.trim)
+
+            val canonicalKey = GameCatalog.canonicalVehicleKey(req.manufacturer, req.model)
+            val isGrailHit = !flagged && canonicalKey in user.wishlistModels
+            val grailXpBonus = if (isGrailHit) GameCatalog.GRAIL_BONUS_XP else 0L
+            val grailCoinBonus = if (isGrailHit) GameCatalog.GRAIL_BONUS_COINS else 0L
+
+            val isRarePaint = req.isRareOemPaint || GameCatalog.isRareOemPaintSpec(req.paintColor, req.paintFinish)
+            val rarePaintBonus = if (!flagged && isRarePaint) GameCatalog.RARE_PAINT_BONUS_XP else 0L
+
+            val streakTransition = if (flagged) {
+                GameCatalog.StreakTransition(user.spotStreak, false, user.streakFreezes)
+            } else {
+                GameCatalog.computeNextSpotStreak(
+                    previousStreak = user.spotStreak,
+                    previousSpotDay = user.lastSpotDay,
+                    currentDayKey = todayUtc,
+                    availableFreezes = user.streakFreezes
+                )
+            }
+            val streakMult = if (flagged) 1.0 else GameCatalog.streakXpMultiplier(streakTransition.newStreak)
+
+            val baseRarityXp = if (isBountyHit) req.rarity.baseXp * 3L else req.rarity.baseXp
+            val preMultXp = baseRarityXp + qualityBonus + uniquenessBonus + grailXpBonus + rarePaintBonus
+            val xpAwarded = if (flagged) 0L else kotlin.math.round(preMultXp * streakMult).toLong().coerceAtMost(5500L)
+
+            val baseRarityCoins = if (isBountyHit) req.rarity.baseCoins * 2L else req.rarity.baseCoins
+            val coinsAwarded = if (flagged) 0L else (baseRarityCoins + (qualityBonus / 3L) + (uniquenessBonus / 3L) + grailCoinBonus).coerceAtMost(1400L)
 
             val newXp = user.xp + xpAwarded
             val newLevel = GameCatalog.calculateLevel(newXp)
@@ -488,57 +569,66 @@ class CaringRepository(
 
             val batch = db.batch()
             val garageRef = db.collection("users").document(uid).collection("garage").document(sightingId)
-            batch.set(
-                garageRef,
-                mapOf(
-                    "userId" to uid,
-                    "manufacturer" to req.manufacturer.trim().take(60).ifBlank { "Unknown" },
-                    "model" to req.model.trim().take(80).ifBlank { "Unknown" },
-                    "generation" to req.generation.trim().take(60).ifBlank { "Unverified" },
-                    "yearEstimate" to req.yearEstimate.trim().take(30).ifBlank { "Unknown" },
-                    "trim" to req.trim.trim().take(80).ifBlank { "Standard" },
-                    "rarity" to req.rarity.label,
-                    "photoBase64" to req.photoBase64.take(440_000),
-                    "studioPhotoBase64" to "",
-                    "perceptualHash" to req.perceptualHash.take(64),
-                    "photoQualityScore" to req.photoQualityScore.toLong().coerceIn(0, 100),
-                    "aiConfidenceModel" to req.aiConfidenceModel.toLong().coerceIn(0, 100),
-                    "aiConfidenceGeneration" to req.aiConfidenceGeneration.toLong().coerceIn(0, 100),
-                    "aiConfidenceVariant" to req.aiConfidenceVariant.toLong().coerceIn(0, 100),
-                    "visualEvidence" to req.visualEvidence.take(800),
-                    "researchSources" to req.researchSources.take(800),
-                    "userCorrected" to req.userCorrected,
-                    "locationCity" to req.locationCity.take(60),
-                    "locationCountry" to req.locationCountry.take(60),
-                    "favorite" to false,
-                    "imported" to false,
-                    "xpAwarded" to xpAwarded,
-                    "coinsAwarded" to coinsAwarded,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
+            val garageDocMap = mutableMapOf<String, Any?>(
+                "userId" to uid,
+                "manufacturer" to req.manufacturer.trim().take(60).ifBlank { "Unknown" },
+                "model" to req.model.trim().take(80).ifBlank { "Unknown" },
+                "generation" to req.generation.trim().take(60).ifBlank { "Unverified" },
+                "yearEstimate" to req.yearEstimate.trim().take(30).ifBlank { "Unknown" },
+                "trim" to req.trim.trim().take(80).ifBlank { "Standard" },
+                "rarity" to req.rarity.label,
+                "paintColor" to req.paintColor.trim().take(60),
+                "paintFinish" to req.paintFinish.trim().take(40),
+                "craftedFoil" to false,
+                "photoBase64" to req.photoBase64.take(440_000),
+                "studioPhotoBase64" to "",
+                "perceptualHash" to req.perceptualHash.take(64),
+                "photoQualityScore" to req.photoQualityScore.toLong().coerceIn(0, 100),
+                "aiConfidenceModel" to req.aiConfidenceModel.toLong().coerceIn(0, 100),
+                "aiConfidenceGeneration" to req.aiConfidenceGeneration.toLong().coerceIn(0, 100),
+                "aiConfidenceVariant" to req.aiConfidenceVariant.toLong().coerceIn(0, 100),
+                "visualEvidence" to req.visualEvidence.take(800),
+                "researchSources" to req.researchSources.take(800),
+                "userCorrected" to req.userCorrected,
+                "locationCity" to req.locationCity.take(60),
+                "locationCountry" to req.locationCountry.take(60),
+                "latitude" to req.latitude,
+                "longitude" to req.longitude,
+                "favorite" to false,
+                "imported" to false,
+                "xpAwarded" to xpAwarded,
+                "coinsAwarded" to coinsAwarded,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
             )
+            batch.set(garageRef, garageDocMap)
 
             val userRef = db.collection("users").document(uid)
             val favVehicle = user.favoriteVehicle.ifBlank { "${req.manufacturer} ${req.model}".take(100) }
-            batch.update(
-                userRef,
-                mapOf(
-                    "xp" to newXp,
-                    "coins" to (user.coins + coinsAwarded),
-                    "level" to newLevel,
-                    "totalSpots" to newTotal,
-                    "rareSpots" to newRare,
-                    "legendarySpots" to newLegendary,
-                    "favoriteVehicle" to favVehicle,
-                    "unlockedAchievements" to unlockedSet.toList().take(50),
-                    "lastSpotEpochMs" to nowMs,
-                    "weeklyCaptureCount" to (currentWeeklyCount + 1L),
-                    "weeklyCaptureWeekKey" to activeWeekKey,
-                    "flagCount" to newFlagCount,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
+            val userUpdateMap = mutableMapOf<String, Any>(
+                "xp" to newXp,
+                "coins" to (user.coins + coinsAwarded),
+                "level" to newLevel,
+                "totalSpots" to newTotal,
+                "rareSpots" to newRare,
+                "legendarySpots" to newLegendary,
+                "favoriteVehicle" to favVehicle,
+                "unlockedAchievements" to unlockedSet.toList().take(50),
+                "lastSpotEpochMs" to nowMs,
+                "weeklyCaptureCount" to (currentWeeklyCount + 1L),
+                "weeklyCaptureWeekKey" to activeWeekKey,
+                "flagCount" to newFlagCount,
+                "updatedAt" to FieldValue.serverTimestamp()
             )
+            if (!flagged) {
+                userUpdateMap["spotStreak"] = streakTransition.newStreak
+                userUpdateMap["lastSpotDay"] = todayUtc
+                userUpdateMap["streakFreezes"] = streakTransition.remainingFreezes
+                if (isBountyHit) {
+                    userUpdateMap["claimedBountyDay"] = todayUtc
+                }
+            }
+            batch.update(userRef, userUpdateMap)
 
             val profileRef = db.collection("player_profiles").document(uid)
             batch.update(
@@ -568,10 +658,13 @@ class CaringRepository(
                         "yearEstimate" to req.yearEstimate.trim().take(30).ifBlank { "Unknown" },
                         "trim" to req.trim.trim().take(80).ifBlank { "Standard" },
                         "rarity" to req.rarity.label,
+                        "paintColor" to req.paintColor.trim().take(60),
                         "photoBase64" to req.photoBase64.take(440_000),
                         "perceptualHash" to req.perceptualHash.take(64),
                         "locationCity" to req.locationCity.take(60),
                         "locationCountry" to req.locationCountry.take(60),
+                        "latitude" to req.latitude,
+                        "longitude" to req.longitude,
                         "likesCount" to 0L,
                         "commentsCount" to 0L,
                         "publicPost" to true,
@@ -579,6 +672,25 @@ class CaringRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
+            }
+
+            if (!flagged && user.crewId.isNotBlank()) {
+                val crewRef = db.collection("crews").document(user.crewId)
+                val crewSnap = runCatching { crewRef.get().await() }.getOrNull()
+                val crew = crewSnap?.toObject(Crew::class.java)
+                if (crew != null && uid in crew.memberUids) {
+                    val baseValue = if (crew.weekKey == activeWeekKey) crew.weeklyValueUsd else 0L
+                    val baseSpots = if (crew.weekKey == activeWeekKey) crew.weeklySpots else 0L
+                    batch.update(
+                        crewRef,
+                        mapOf(
+                            "weeklyValueUsd" to (baseValue + req.rarity.estimatedValueUsd),
+                            "weeklySpots" to (baseSpots + 1L),
+                            "weekKey" to activeWeekKey,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
             }
 
             if (!flagged) {
@@ -613,7 +725,13 @@ class CaringRepository(
                     coinsAwarded = coinsAwarded,
                     newAchievements = newlyUnlocked,
                     flaggedSuspicious = flagged,
-                    flagReason = flagReason
+                    flagReason = flagReason,
+                    isBountyHit = isBountyHit,
+                    isGrailHit = isGrailHit,
+                    newSpotStreak = streakTransition.newStreak,
+                    freezeConsumed = streakTransition.freezeConsumed,
+                    streakMultiplier = streakMult,
+                    rarePaintBonus = rarePaintBonus
                 )
             )
         } catch (e: CancellationException) {
@@ -631,6 +749,8 @@ class CaringRepository(
         yearEstimate: String,
         trim: String,
         rarity: RarityTier,
+        paintColor: String = "",
+        paintFinish: String = "",
         photoBase64: String,
         perceptualHash: String,
         photoQualityScore: Int,
@@ -658,6 +778,9 @@ class CaringRepository(
                     "yearEstimate" to yearEstimate.trim().take(30).ifBlank { "Unknown" },
                     "trim" to trim.trim().take(80).ifBlank { "Standard" },
                     "rarity" to rarity.label,
+                    "paintColor" to paintColor.trim().take(60),
+                    "paintFinish" to paintFinish.trim().take(40),
+                    "craftedFoil" to false,
                     "photoBase64" to photoBase64.take(440_000),
                     "studioPhotoBase64" to "",
                     "perceptualHash" to perceptualHash.take(64),
@@ -919,10 +1042,297 @@ class CaringRepository(
                     updates["activeTitle"] = item.name
                     profileUpdates["activeTitle"] = item.name
                 }
+                "CardSkin" -> {
+                    updates["activeCardSkin"] = item.id
+                    profileUpdates["activeCardSkin"] = item.id
+                }
             }
             val batch = db.batch()
             batch.update(db.collection("users").document(uid), updates)
             batch.update(db.collection("player_profiles").document(uid), profileUpdates)
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun purchaseStreakFreeze(user: PrivateUser): Result<Long> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        if (user.streakFreezes >= GameCatalog.MAX_STREAK_FREEZES) {
+            return Result.failure(IllegalStateException("Streak Freeze inventory full (max ${GameCatalog.MAX_STREAK_FREEZES})."))
+        }
+        val cost = GameCatalog.STREAK_FREEZE_COST_COINS
+        if (user.coins < cost) {
+            return Result.failure(IllegalStateException("Need $cost Coins for a Streak Freeze."))
+        }
+        val nextFreezes = (user.streakFreezes + 1L).coerceAtMost(GameCatalog.MAX_STREAK_FREEZES)
+        val path = "users/$uid"
+        return try {
+            db.document(path).update(
+                mapOf(
+                    "coins" to (user.coins - cost),
+                    "streakFreezes" to nextFreezes,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(nextFreezes)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleGrailWishlist(
+        user: PrivateUser,
+        manufacturer: String,
+        model: String
+    ): Result<Boolean> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val key = GameCatalog.canonicalVehicleKey(manufacturer, model)
+        if (key.isBlank() || key == "|") return Result.failure(IllegalArgumentException("Invalid model"))
+        val alreadyPinned = key in user.wishlistModels
+        if (!alreadyPinned && user.wishlistModels.size >= GameCatalog.MAX_GRAIL_WISHLIST) {
+            return Result.failure(IllegalStateException("Grail Wishlist is full (${GameCatalog.MAX_GRAIL_WISHLIST}/${GameCatalog.MAX_GRAIL_WISHLIST}). Unpin one first."))
+        }
+        val updated = if (alreadyPinned) user.wishlistModels - key else (user.wishlistModels + key).distinct().take(GameCatalog.MAX_GRAIL_WISHLIST)
+        val path = "users/$uid"
+        return try {
+            db.document(path).update(
+                mapOf(
+                    "wishlistModels" to updated,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(!alreadyPinned)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun craftDuplicateCards(
+        user: PrivateUser,
+        duplicates: List<VehicleSighting>,
+        action: CraftAction
+    ): Result<String> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        if (duplicates.size < 3) {
+            return Result.failure(IllegalStateException("Need at least 3 copies of the same model to craft."))
+        }
+        val ordered = duplicates.sortedWith(
+            compareByDescending<VehicleSighting> { !it.imported }
+                .thenByDescending { it.favorite }
+                .thenByDescending { it.photoQualityScore }
+        )
+        val path = "users/$uid/garage"
+        return try {
+            val batch = db.batch()
+            val message = when (action) {
+                CraftAction.UPGRADE_RARITY -> {
+                    val target = ordered.firstOrNull {
+                        !it.craftedFoil && GameCatalog.nextRarityUpgrade(RarityTier.fromLabel(it.rarity)) != null
+                    } ?: return Result.failure(IllegalStateException("No eligible non-crafted copy (Common–Rare) to upgrade."))
+                    val nextTier = GameCatalog.nextRarityUpgrade(RarityTier.fromLabel(target.rarity))
+                        ?: return Result.failure(IllegalStateException("Maximum crafted tier reached."))
+                    val sacrifice = ordered.filter { it.id != target.id }.take(2)
+                    if (sacrifice.size < 2) {
+                        return Result.failure(IllegalStateException("Need 2 duplicate copies to merge."))
+                    }
+                    batch.update(
+                        db.collection("users").document(uid).collection("garage").document(target.id),
+                        mapOf(
+                            "rarity" to nextTier.label,
+                            "craftedFoil" to true,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    sacrifice.forEach { dupe ->
+                        batch.delete(db.collection("users").document(uid).collection("garage").document(dupe.id))
+                    }
+                    "Upgraded ${target.displayModelTitle()} to ${nextTier.label} Crafted Foil!"
+                }
+                CraftAction.MINT_COINS -> {
+                    val keeper = ordered.first()
+                    val sacrifice = ordered.filter { it.id != keeper.id }.take(2)
+                    if (sacrifice.size < 2) {
+                        return Result.failure(IllegalStateException("Need 2 duplicate copies to salvage."))
+                    }
+                    val rarity = RarityTier.fromLabel(keeper.rarity)
+                    val coinsReward = if (rarity == RarityTier.COMMON) GameCatalog.CRAFT_COMMON_COINS else GameCatalog.CRAFT_UNCOMMON_COINS
+                    sacrifice.forEach { dupe ->
+                        batch.delete(db.collection("users").document(uid).collection("garage").document(dupe.id))
+                    }
+                    batch.update(
+                        db.collection("users").document(uid),
+                        mapOf(
+                            "coins" to (user.coins + coinsReward),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    "Salvaged 2 duplicates of ${keeper.displayModelTitle()} for +$coinsReward Coins!"
+                }
+            }
+            batch.commit().await()
+            Result.success(message)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun createCrew(user: PrivateUser, rawName: String, rawTag: String): Result<Crew> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        if (user.crewId.isNotBlank()) {
+            return Result.failure(IllegalStateException("Leave your current crew before creating a new one."))
+        }
+        val cleanName = rawName.trim().take(30)
+        val cleanTag = rawTag.trim().uppercase().replace(Regex("[^A-Z0-9]"), "").take(5)
+        if (cleanName.length < 2) return Result.failure(IllegalArgumentException("Crew name must be at least 2 characters."))
+        if (cleanTag.length < 2) return Result.failure(IllegalArgumentException("Crew tag must be 2–5 letters/numbers."))
+
+        val crewId = "crew_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val weekKey = GameCatalog.currentMondayWeekKey()
+        val path = "crews/$crewId"
+        return try {
+            val batch = db.batch()
+            batch.set(
+                db.document(path),
+                mapOf(
+                    "crewId" to crewId,
+                    "name" to cleanName,
+                    "tag" to cleanTag,
+                    "ownerUid" to uid,
+                    "ownerUsername" to user.username.take(30).ifBlank { "Spotter" },
+                    "memberUids" to listOf(uid),
+                    "weeklyValueUsd" to 0L,
+                    "weeklySpots" to 0L,
+                    "weekKey" to weekKey,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                db.collection("users").document(uid),
+                mapOf(
+                    "crewId" to crewId,
+                    "crewTag" to cleanTag,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                db.collection("player_profiles").document(uid),
+                mapOf(
+                    "crewTag" to cleanTag,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(
+                Crew(
+                    id = crewId,
+                    crewId = crewId,
+                    name = cleanName,
+                    tag = cleanTag,
+                    ownerUid = uid,
+                    ownerUsername = user.username,
+                    memberUids = listOf(uid),
+                    weekKey = weekKey
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun joinCrew(user: PrivateUser, crew: Crew): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        if (user.crewId.isNotBlank()) {
+            return Result.failure(IllegalStateException("Leave your current crew first."))
+        }
+        if (uid in crew.memberUids) return Result.success(Unit)
+        if (crew.memberUids.size >= GameCatalog.MAX_CREW_MEMBERS) {
+            return Result.failure(IllegalStateException("Crew is full (${GameCatalog.MAX_CREW_MEMBERS}/${GameCatalog.MAX_CREW_MEMBERS})."))
+        }
+        val path = "crews/${crew.crewId}"
+        return try {
+            val batch = db.batch()
+            batch.update(
+                db.document(path),
+                mapOf(
+                    "memberUids" to (crew.memberUids + uid).distinct(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                db.collection("users").document(uid),
+                mapOf(
+                    "crewId" to crew.crewId,
+                    "crewTag" to crew.tag,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                db.collection("player_profiles").document(uid),
+                mapOf(
+                    "crewTag" to crew.tag,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun leaveCrew(user: PrivateUser, crew: Crew): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val path = "crews/${crew.crewId}"
+        return try {
+            val remaining = crew.memberUids.filter { it != uid }
+            val batch = db.batch()
+            if (remaining.isEmpty() && crew.ownerUid == uid) {
+                batch.delete(db.document(path))
+            } else {
+                batch.update(
+                    db.document(path),
+                    mapOf(
+                        "memberUids" to remaining,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.update(
+                db.collection("users").document(uid),
+                mapOf(
+                    "crewId" to "",
+                    "crewTag" to "",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                db.collection("player_profiles").document(uid),
+                mapOf(
+                    "crewTag" to "",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
             batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {

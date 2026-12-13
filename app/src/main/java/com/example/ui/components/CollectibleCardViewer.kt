@@ -43,9 +43,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
@@ -89,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.core.PosterGenerator
 import com.example.data.model.GameCatalog
 import com.example.data.model.RarityTier
 import com.example.data.model.VehicleSighting
@@ -116,6 +120,11 @@ fun CollectibleCardViewerOverlay(
     userCoins: Long,
     developState: DevelopState,
     identifyingImportedId: String?,
+    activeCardSkin: String = "skin_carbon",
+    spotterUsername: String = "Spotter",
+    spotterLevel: Long = 1L,
+    isWishlisted: Boolean = false,
+    onToggleWishlist: (() -> Unit)? = null,
     onDevelopCar: () -> Unit,
     onDismissDevelopError: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -128,7 +137,9 @@ fun CollectibleCardViewerOverlay(
     val rarity = RarityTier.fromLabel(item.rarity)
     val hasStudioArt = item.studioPhotoBase64.isNotBlank()
     val isDeveloping = developState.developingSightingId == item.id
-    val accentColor = if (item.imported && !hasStudioArt) AmberWarning else rarity.color
+    val baseAccent = if (item.imported && !hasStudioArt) AmberWarning else rarity.color
+    val skin = resolveCardSkinVisuals(activeCardSkin, item.craftedFoil, baseAccent)
+    val accentColor = skin.accentColor
 
     var showingOriginalShot by remember(item.id, hasStudioArt) { mutableStateOf(!hasStudioArt) }
     var showTelemetrySheet by remember(item.id) { mutableStateOf(false) }
@@ -266,10 +277,16 @@ fun CollectibleCardViewerOverlay(
                             )
                     }
 
+                    val skinBorder = if (!lowEndMode && skin.hasHoloSheen) {
+                        BorderStroke(2.2.dp, skin.borderBrush)
+                    } else {
+                        BorderStroke(1.8.dp, accentColor.copy(alpha = glowAlpha))
+                    }
+
                     Surface(
                         modifier = outerModifier
                             .border(
-                                BorderStroke(1.8.dp, accentColor.copy(alpha = glowAlpha)),
+                                skinBorder,
                                 RoundedCornerShape(24.dp)
                             )
                             .clip(RoundedCornerShape(24.dp))
@@ -463,6 +480,22 @@ fun CollectibleCardViewerOverlay(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                                if (item.paintColor.isNotBlank() || item.craftedFoil) {
+                                    val paintLabel = buildList {
+                                        if (item.paintColor.isNotBlank()) {
+                                            val fin = if (item.paintFinish.isNotBlank()) " (${item.paintFinish})" else ""
+                                            add("Paint: ${item.paintColor}$fin")
+                                        }
+                                        if (item.craftedFoil) add("CRAFTED FOIL")
+                                    }.joinToString("  •  ")
+                                    Text(
+                                        text = paintLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = skin.accentColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
 
                                 Spacer(Modifier.height(6.dp))
                                 HorizontalDivider(thickness = 1.dp, color = accentColor.copy(alpha = 0.30f))
@@ -612,17 +645,50 @@ fun CollectibleCardViewerOverlay(
                         )
                     }
 
+                    if (onToggleWishlist != null) {
+                        CardActionCircleButton(
+                            onClick = onToggleWishlist,
+                            highlighted = isWishlisted,
+                            highlightColor = CrimsonRed,
+                            modifier = Modifier.testTag("card_wishlist_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isWishlisted) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                contentDescription = "Toggle Grail Wishlist",
+                                tint = if (isWishlisted) CrimsonRed else PureWhite,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
+                    CardActionCircleButton(
+                        onClick = {
+                            PosterGenerator.shareVehiclePoster(
+                                context = context,
+                                sighting = item,
+                                spotterUsername = spotterUsername,
+                                spotterLevel = spotterLevel
+                            )
+                        },
+                        modifier = Modifier.testTag("card_poster_export_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Image,
+                            contentDescription = "Export Story Poster PNG",
+                            tint = PureWhite,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+
                     Button(
                         onClick = {
                             if (hasStudioArt) {
-                                val shareText = "Spotted ${item.manufacturer} ${item.displayModelTitle()}" +
-                                    (if (item.generation.isNotBlank() && !item.generation.equals("Unverified", true)) " (${item.generation})" else "") +
-                                    " [${rarity.label}] on CARING — AI Studio Card!"
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, shareText)
-                                }
-                                context.startActivity(Intent.createChooser(intent, "Share Vehicle Card"))
+                                PosterGenerator.shareVehiclePoster(
+                                    context = context,
+                                    sighting = item,
+                                    spotterUsername = spotterUsername,
+                                    spotterLevel = spotterLevel
+                                )
                             } else {
                                 onDevelopCar()
                             }
@@ -702,7 +768,8 @@ fun CollectibleCardViewerOverlay(
                 }
 
                 Text(
-                    text = "Generation: ${item.generation}  |  Years: ${item.yearEstimate}  |  Trim: ${item.trim}",
+                    text = "Generation: ${item.generation}  |  Years: ${item.yearEstimate}  |  Trim: ${item.trim}" +
+                        (if (item.paintColor.isNotBlank()) "  |  Paint: ${item.paintColor} (${item.paintFinish.ifBlank { "OEM" }})" else ""),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TitaniumSilver
                 )

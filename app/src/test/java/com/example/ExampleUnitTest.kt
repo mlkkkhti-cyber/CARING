@@ -246,4 +246,54 @@ class ExampleUnitTest {
     assertTrue(VehicleRecognitionEngine.hasConfirmedCar(horseAnalysis))
     assertEquals("Arabian", horseAnalysis.vehicles.first().manufacturer)
   }
+
+  @Test
+  fun dailyBountyStreaksCraftingPaintAndValueHistoryWork() {
+    val bountyA = GameCatalog.dailyBountyEntry("2026-12-13")
+    val bountyB = GameCatalog.dailyBountyEntry("2026-12-13")
+    assertEquals(bountyA.id, bountyB.id)
+    assertTrue(GameCatalog.matchesBounty(bountyA, bountyA.manufacturer, bountyA.model))
+    assertFalse(GameCatalog.matchesBounty(bountyA, "NonExistentMake", bountyA.model))
+
+    // Consecutive day increments streak
+    val nextDay = GameCatalog.computeNextSpotStreak(
+      previousStreak = 2L,
+      previousSpotDay = "2026-12-12",
+      currentDayKey = "2026-12-13",
+      availableFreezes = 1L
+    )
+    assertEquals(3L, nextDay.newStreak)
+    assertFalse(nextDay.freezeConsumed)
+    assertEquals(1.15, GameCatalog.streakXpMultiplier(nextDay.newStreak), 0.001)
+
+    // Skipping 1 day consumes a streak freeze and preserves progression
+    val missedOneWithFreeze = GameCatalog.computeNextSpotStreak(
+      previousStreak = 6L,
+      previousSpotDay = "2026-12-11",
+      currentDayKey = "2026-12-13",
+      availableFreezes = 2L
+    )
+    assertEquals(7L, missedOneWithFreeze.newStreak)
+    assertTrue(missedOneWithFreeze.freezeConsumed)
+    assertEquals(1L, missedOneWithFreeze.remainingFreezes)
+    assertEquals(1.25, GameCatalog.streakXpMultiplier(missedOneWithFreeze.newStreak), 0.001)
+
+    // Rarity upgrades & OEM paint variants
+    assertEquals(RarityTier.UNCOMMON, GameCatalog.nextRarityUpgrade(RarityTier.COMMON))
+    assertEquals(RarityTier.EPIC, GameCatalog.nextRarityUpgrade(RarityTier.RARE))
+    assertEquals(null, GameCatalog.nextRarityUpgrade(RarityTier.ULTRA_RARE))
+    assertTrue(GameCatalog.isRareOemPaintSpec("PTS Viola Metallic", "PTS / Special"))
+    assertFalse(GameCatalog.isRareOemPaintSpec("Silver", "Metallic"))
+    assertEquals("porsche|911 gt3", GameCatalog.canonicalVehicleKey(" Porsche ", " 911 GT3 "))
+
+    // Value history chart buckets
+    val now = 1_765_600_000_000L
+    val series = GameCatalog.buildValueHistorySeries(
+      garage = listOf(com.example.data.model.VehicleSighting(rarity = "Epic", imported = false)),
+      windowDays = 7,
+      nowMs = now
+    )
+    assertEquals(7, series.size)
+    assertEquals(290_000L, series.last().cumulativeUsd)
+  }
 }

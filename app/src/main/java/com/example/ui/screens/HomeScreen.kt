@@ -75,16 +75,20 @@ import com.example.data.model.MissionState
 import com.example.data.model.PrivateUser
 import com.example.data.model.RarityTier
 import com.example.data.model.VehicleSighting
+import com.example.data.repository.CraftAction
 import com.example.ui.components.CaringApexEmblem
 import com.example.ui.components.CaringTopBar
 import com.example.ui.components.CircularTickLevelGauge
 import com.example.ui.components.CollectibleCarCard
 import com.example.ui.components.CollectibleCardViewerOverlay
+import com.example.ui.components.CraftingWorkshopSheet
 import com.example.ui.components.LocalLowEndMode
 import com.example.ui.components.MachinedIconButton
 import com.example.ui.components.MachinedPanel
 import com.example.ui.components.MachinedStatTile
 import com.example.ui.components.PhotoScanOverlay
+import com.example.ui.components.StreakAndFreezeBanner
+import com.example.ui.components.ValueGrowthChartCard
 import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CarbonInnerTile
 import com.example.ui.theme.CrimsonRed
@@ -129,7 +133,9 @@ fun HomeScreen(
     onDismissDevelopError: () -> Unit,
     onToggleFavorite: (VehicleSighting) -> Unit,
     onDeleteSighting: (String) -> Unit,
-    onIdentifyImported: (VehicleSighting) -> Unit
+    onIdentifyImported: (VehicleSighting) -> Unit,
+    onToggleGrailWishlist: (String, String) -> Unit = { _, _ -> },
+    onCraftDuplicates: (List<VehicleSighting>, CraftAction) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val lowEndMode = LocalLowEndMode.current
@@ -137,6 +143,8 @@ fun HomeScreen(
     val garage = (garageState as? DataUiState.Success)?.data.orEmpty()
     val missions = (missionsState as? DataUiState.Success)?.data.orEmpty()
     val today = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+    val activeCardSkin = user?.activeCardSkin ?: "skin_carbon"
+    val wishlistSet = remember(user?.wishlistModels) { user?.wishlistModels.orEmpty().toSet() }
 
     var showSearchBar by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -145,6 +153,8 @@ fun HomeScreen(
     var gridColumns by remember { mutableIntStateOf(3) }
     var showFilterMenu by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
+    var showCraftSheet by remember { mutableStateOf(false) }
+    var showValueChart by remember { mutableStateOf(true) }
     var activeDetail by remember { mutableStateOf<VehicleSighting?>(null) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -161,11 +171,14 @@ fun HomeScreen(
 
     val verifiedGarage = remember(garage) { garage.filter { !it.imported } }
     val uniqueVerifiedModels = remember(verifiedGarage) {
-        verifiedGarage.map { "${it.manufacturer.lowercase()}|${it.model.lowercase()}" }.distinct().size
+        verifiedGarage.map { GameCatalog.canonicalVehicleKey(it.manufacturer, it.displayModelTitle()) }.distinct().size
     }
     val garageValueUsd = remember(garage) { GameCatalog.estimateGarageValueUsd(garage) }
     val duplicateCounts = remember(garage) {
-        garage.groupingBy { "${it.manufacturer.lowercase()}|${it.model.lowercase()}" }.eachCount()
+        garage.groupingBy { GameCatalog.canonicalVehicleKey(it.manufacturer, it.displayModelTitle()) }.eachCount()
+    }
+    val craftableGroupsCount = remember(duplicateCounts) {
+        duplicateCounts.values.count { it >= 3 }
     }
 
     val filteredGarage = remember(garage, searchQuery, selectedFilter, sortOption) {
@@ -174,12 +187,14 @@ fun HomeScreen(
                 item.manufacturer.contains(searchQuery, true) ||
                 item.model.contains(searchQuery, true) ||
                 item.generation.contains(searchQuery, true) ||
-                item.trim.contains(searchQuery, true)
+                item.trim.contains(searchQuery, true) ||
+                item.paintColor.contains(searchQuery, true)
             val fOk = when (selectedFilter) {
                 "All" -> true
                 "Verified" -> !item.imported
                 "Imported" -> item.imported
                 "Favorites" -> item.favorite
+                "Rare Paint" -> GameCatalog.isRareOemPaintSpec(item.paintColor, item.paintFinish)
                 else -> item.rarity.equals(selectedFilter, true)
             }
             qOk && fOk
@@ -374,11 +389,13 @@ fun HomeScreen(
                                     )
                                     MachinedStatTile(
                                         value = GameCatalog.formatCompactUsd(garageValueUsd),
-                                        label = "VALUE",
-                                        modifier = Modifier.weight(1f)
+                                        label = if (showValueChart) "VALUE ▲" else "VALUE ▼",
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { showValueChart = !showValueChart }
                                     )
                                     MachinedStatTile(
-                                        value = "${user.dailyStreak}D",
+                                        value = "${user.spotStreak.coerceAtLeast(user.dailyStreak)}D",
                                         label = if (dailyClaimed) "CATCH TODAY" else "STREAK",
                                         valueColor = if (dailyClaimed) EmeraldSuccess else PureWhiteBright,
                                         modifier = Modifier.weight(1f)
@@ -465,7 +482,25 @@ fun HomeScreen(
                 }
             }
 
-            // Action Toolbar Row (Search, AI Import, Filter, Sort, Grid Toggle)
+            if (user != null) {
+                item {
+                    StreakAndFreezeBanner(
+                        spotStreak = user.spotStreak,
+                        streakFreezes = user.streakFreezes,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+                if (showValueChart && garage.isNotEmpty()) {
+                    item {
+                        ValueGrowthChartCard(
+                            garage = garage,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                }
+            }
+
+            // Action Toolbar Row (Search, AI Import, Craft, Filter, Sort, Grid Toggle)
             item {
                 Column(
                     modifier = Modifier
@@ -503,6 +538,27 @@ fun HomeScreen(
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = CarbonElevated,
+                                border = BorderStroke(1.dp, if (craftableGroupsCount > 0) CrimsonRed else GraphiteBorder),
+                                modifier = Modifier
+                                    .clickable { showCraftSheet = true }
+                                    .testTag("garage_craft_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        text = if (craftableGroupsCount > 0) "CRAFT ($craftableGroupsCount)" else "CRAFT",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (craftableGroupsCount > 0) CrimsonRed else PureWhite,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -529,7 +585,7 @@ fun HomeScreen(
                                     onDismissRequest = { showFilterMenu = false },
                                     modifier = Modifier.background(CarbonElevated)
                                 ) {
-                                    listOf("All", "Verified", "Imported", "Favorites", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Ultra Rare").forEach { opt ->
+                                    listOf("All", "Verified", "Imported", "Favorites", "Rare Paint", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Ultra Rare").forEach { opt ->
                                         DropdownMenuItem(
                                             text = { Text(opt, color = if (opt == selectedFilter) CrimsonRed else PureWhite) },
                                             onClick = {
@@ -666,10 +722,11 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         rowItems.forEach { sighting ->
-                            val key = "${sighting.manufacturer.lowercase()}|${sighting.model.lowercase()}"
+                            val key = GameCatalog.canonicalVehicleKey(sighting.manufacturer, sighting.displayModelTitle())
                             CollectibleCarCard(
                                 sighting = sighting,
                                 duplicateCount = duplicateCounts[key] ?: 1,
+                                activeCardSkin = activeCardSkin,
                                 onClick = { activeDetail = sighting },
                                 modifier = Modifier.weight(1f)
                             )
@@ -726,11 +783,17 @@ fun HomeScreen(
     // Collectible Card Fullscreen Viewer (Revlo-inspired with Develop Studio AI flow)
     val latestDetail = activeDetail?.let { cur -> garage.firstOrNull { it.id == cur.id } ?: cur }
     latestDetail?.let { item ->
+        val modelKey = GameCatalog.canonicalVehicleKey(item.manufacturer, item.displayModelTitle())
         CollectibleCardViewerOverlay(
             item = item,
             userCoins = user?.coins ?: 0L,
             developState = developState,
             identifyingImportedId = identifyingImportedId,
+            activeCardSkin = activeCardSkin,
+            spotterUsername = user?.username ?: "Spotter",
+            spotterLevel = user?.level ?: 1L,
+            isWishlisted = modelKey in wishlistSet,
+            onToggleWishlist = { onToggleGrailWishlist(item.manufacturer, item.displayModelTitle()) },
             onDevelopCar = { onDevelopCar(item) },
             onDismissDevelopError = onDismissDevelopError,
             onToggleFavorite = { onToggleFavorite(item) },
@@ -740,6 +803,17 @@ fun HomeScreen(
                 activeDetail = null
             },
             onDismiss = { activeDetail = null }
+        )
+    }
+
+    if (showCraftSheet) {
+        CraftingWorkshopSheet(
+            garage = garage,
+            onCraft = { group, action ->
+                onCraftDuplicates(group, action)
+                showCraftSheet = false
+            },
+            onDismiss = { showCraftSheet = false }
         )
     }
 }

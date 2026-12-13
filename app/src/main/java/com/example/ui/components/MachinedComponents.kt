@@ -738,13 +738,16 @@ fun CollectibleCarCard(
     sighting: VehicleSighting,
     duplicateCount: Int = 1,
     serialLabel: String? = null,
+    activeCardSkin: String = "skin_carbon",
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val lowEndMode = LocalLowEndMode.current
     val rarity = RarityTier.fromLabel(sighting.rarity)
     val isDeveloped = sighting.studioPhotoBase64.isNotBlank()
-    val accentColor = if (sighting.imported && !isDeveloped) AmberWarning else rarity.color
+    val baseAccent = if (sighting.imported && !isDeveloped) AmberWarning else rarity.color
+    val skin = resolveCardSkinVisuals(activeCardSkin, sighting.craftedFoil, baseAccent)
+    val accentColor = skin.accentColor
     val dateLabel = sighting.createdAt?.toDate()?.let {
         SimpleDateFormat("MMM d", Locale.US).format(it).uppercase()
     } ?: "NEW"
@@ -772,11 +775,17 @@ fun CollectibleCarCard(
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
     }
 
+    val cardBorder = if (!lowEndMode && skin.hasHoloSheen) {
+        BorderStroke(1.6.dp, skin.borderBrush)
+    } else {
+        BorderStroke(if (isDeveloped || sighting.craftedFoil) 1.5.dp else 1.2.dp, accentColor.copy(alpha = if (isDeveloped) 0.88f else 0.72f))
+    }
+
     Surface(
         modifier = cardModifier,
         shape = RoundedCornerShape(14.dp),
         color = Color(0xFF13151A),
-        border = BorderStroke(if (isDeveloped) 1.5.dp else 1.2.dp, accentColor.copy(alpha = if (isDeveloped) 0.88f else 0.72f))
+        border = cardBorder
     ) {
         Column {
             // Vehicle Studio Image Header (shows Studio AI render when developed)
@@ -905,6 +914,15 @@ fun CollectibleCarCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (sighting.paintColor.isNotBlank()) {
+                    Text(
+                        text = sighting.paintColor,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                        color = TitaniumSilver.copy(alpha = 0.82f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Spacer(Modifier.height(2.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -912,7 +930,11 @@ fun CollectibleCarCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (sighting.imported) "IMPORTED" else "CAUGHT  $dateLabel",
+                        text = when {
+                            sighting.imported -> "IMPORTED"
+                            sighting.craftedFoil -> "FOIL  $dateLabel"
+                            else -> "CAUGHT  $dateLabel"
+                        },
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.5.sp, letterSpacing = 0.8.sp),
                         color = if (sighting.imported) AmberWarning else TitaniumMuted,
                         maxLines = 1,

@@ -1,9 +1,27 @@
 {
   "app": "CARING",
   "applicationId": "com.aistudio.caring.vxkmqp",
-  "latestVersion": "1.5",
-  "latestVersionCode": 6,
+  "latestVersion": "1.6",
+  "latestVersionCode": 7,
   "versions": [
+    {
+      "versionName": "1.6",
+      "versionCode": 7,
+      "date": "2026-12-13",
+      "title": "Paint Variants, Card Skins, Poster Export, Crafting, Map & Crew Wars",
+      "variant": "debug",
+      "apk": "CARING-v1.6-code7-debug.apk",
+      "modifications": [
+        "Added OEM Paint & Color Variant Tracker (detecting factory paint colors/finishes with +25 XP rare finish bonus and Garage filtering).",
+        "Added Holographic Foils & Card Skins in the Paddock Shop synced to profiles and rendered across cards and viewers.",
+        "Added Shareable 1080x1920 Story Poster PNG export via FileProvider plus an interactive 7D/30D Garage $ Value growth chart.",
+        "Added Grail Car Wishlist (max 5 targets, +150 XP / +75 C catch bonus), Daily Global Bounty Targets (3x XP / 2x Coins), and Spotter Streaks with Streak Freezes (up to 1.5x XP boost).",
+        "Added Duplicate Card Crafting Workshop (+1 Rarity Foil or Coin salvage), an interactive pan/zoom Spotter Territory Map in Rivals, and 10-member Crew Wars with shared weekly Garage $ Value."
+      ],
+      "fixes": [
+        "Preserved Firebase AI Logic studio portrait generation for 'DEVELOP THIS' while expanding Firestore rules and schemas for crews, coordinates, card skins, and streak telemetry."
+      ]
+    },
     {
       "versionName": "1.5",
       "versionCode": 6,

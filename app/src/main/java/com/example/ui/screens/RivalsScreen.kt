@@ -26,9 +26,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +59,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.Crew
 import com.example.data.model.DiscoverPost
 import com.example.data.model.GameCatalog
 import com.example.data.model.LeagueTier
@@ -81,6 +86,7 @@ import com.example.data.model.PostComment
 import com.example.data.model.PrivateUser
 import com.example.data.model.PublicProfile
 import com.example.data.model.RarityTier
+import com.example.data.model.VehicleSighting
 import com.example.ui.components.Base64VehicleImage
 import com.example.ui.components.CaringTopBar
 import com.example.ui.components.LeagueCrestBadge
@@ -88,10 +94,13 @@ import com.example.ui.components.MachinedIconButton
 import com.example.ui.components.MachinedPanel
 import com.example.ui.components.RaritySegmentMeter
 import com.example.ui.components.SegmentedCapsuleTabs
+import com.example.ui.components.SpotterMapSection
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CarbonCard
 import com.example.ui.theme.CarbonElevated
+import com.example.ui.theme.CarbonInnerTile
 import com.example.ui.theme.CrimsonRed
+import com.example.ui.theme.CyanTelemetry
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.GraphiteBorder
 import com.example.ui.theme.GraphiteSpecHighlight
@@ -108,6 +117,7 @@ import kotlinx.coroutines.flow.Flow
 private enum class RivalsTab(val label: String) {
     FEED("FEED"),
     BOARD("BOARD"),
+    MAP("MAP"),
     CREWS("CREWS")
 }
 
@@ -122,6 +132,8 @@ fun RivalsScreen(
     currentUser: PrivateUser?,
     discoverState: DataUiState<List<DiscoverPost>>,
     leaderboardState: DataUiState<List<PublicProfile>>,
+    garage: List<VehicleSighting> = emptyList(),
+    crewsState: DataUiState<List<Crew>> = DataUiState.Loading,
     likedPostIds: Set<String>,
     researchState: EncyclopediaResearchState,
     onOpenMessages: () -> Unit,
@@ -134,6 +146,9 @@ fun RivalsScreen(
     onAddComment: (String, String) -> Unit,
     onToggleFollow: (String) -> Unit,
     onResearchOnline: (String) -> Unit,
+    onCreateCrew: (String, String) -> Unit = { _, _ -> },
+    onJoinCrew: (Crew) -> Unit = {},
+    onLeaveCrew: (Crew) -> Unit = {},
     onOpenCamera: () -> Unit
 ) {
     val context = LocalContext.current
@@ -142,12 +157,14 @@ fun RivalsScreen(
     var regionFilter by remember { mutableStateOf("Global") }
     var showRegionMenu by remember { mutableStateOf(false) }
     var showEncyclopediaModal by remember { mutableStateOf(false) }
+    var showCreateCrewDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showSearchField by remember { mutableStateOf(false) }
     var activeCommentPost by remember { mutableStateOf<DiscoverPost?>(null) }
 
     val posts = (discoverState as? DataUiState.Success)?.data.orEmpty()
     val profiles = (leaderboardState as? DataUiState.Success)?.data.orEmpty()
+    val crews = (crewsState as? DataUiState.Success)?.data.orEmpty()
 
     val filteredPosts = remember(posts, regionFilter, currentUser) {
         when (regionFilter) {
@@ -638,8 +655,9 @@ fun RivalsScreen(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    val crewPrefix = if (profile.crewTag.isNotBlank()) "[${profile.crewTag}] " else ""
                                     Text(
-                                        text = profile.username + if (isMe) " (YOU)" else "",
+                                        text = crewPrefix + profile.username + if (isMe) " (YOU)" else "",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = PureWhiteBright,
                                         maxLines = 1,
@@ -700,7 +718,182 @@ fun RivalsScreen(
                 }
             }
 
+            RivalsTab.MAP -> {
+                item {
+                    SpotterMapSection(
+                        garage = garage,
+                        discoverPosts = posts,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+            }
+
             RivalsTab.CREWS -> {
+                item {
+                    val myCrew = remember(crews, currentUser) {
+                        crews.firstOrNull {
+                            (!currentUser?.crewId.isNullOrBlank() && it.crewId == currentUser?.crewId) ||
+                                (currentUser?.userId != null && currentUser.userId in it.memberUids)
+                        }
+                    }
+                    MachinedPanel(
+                        cornerRadius = 20.dp,
+                        borderColor = if (myCrew != null) CyanTelemetry.copy(alpha = 0.65f) else GraphiteBorder,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (myCrew != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Icon(Icons.Default.Groups, contentDescription = null, tint = CyanTelemetry, modifier = Modifier.size(20.dp))
+                                        Text("[${myCrew.tag}] ${myCrew.name.uppercase()}", style = MaterialTheme.typography.titleMedium, color = PureWhiteBright, fontWeight = FontWeight.Bold)
+                                    }
+                                    Surface(shape = RoundedCornerShape(999.dp), color = CarbonInnerTile) {
+                                        Text(
+                                            text = "${myCrew.memberUids.size}/${GameCatalog.MAX_CREW_MEMBERS} MEMBERS",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = CyanTelemetry,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "WEEKLY VALUE: ${GameCatalog.formatCompactUsd(myCrew.weeklyValueUsd)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = EmeraldSuccess
+                                    )
+                                    Text(
+                                        text = "${myCrew.weeklySpots} SPOTS",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = PureWhiteBright
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { onLeaveCrew(myCrew) },
+                                    border = BorderStroke(1.dp, CrimsonRed.copy(alpha = 0.8f)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("LEAVE CREW", style = MaterialTheme.typography.labelSmall, color = CrimsonRed, fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("CREW WARS", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
+                                        Text(
+                                            text = "Form or join a 10-spotter club to combine weekly \$ Value.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TitaniumMuted
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Button(
+                                        onClick = { showCreateCrewDialog = true },
+                                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("FOUND A CREW", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    val sortedCrews = remember(crews) {
+                        crews.sortedByDescending { it.weeklyValueUsd }
+                    }
+                    MachinedPanel(
+                        cornerRadius = 20.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("WEEKLY CREW WARS", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
+                            if (crewsState is DataUiState.Loading) {
+                                Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(color = CrimsonRed, modifier = Modifier.size(22.dp))
+                                }
+                            } else if (sortedCrews.isEmpty()) {
+                                Text(
+                                    text = "No crews founded yet. Be the first to found a club!",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TitaniumMuted
+                                )
+                            } else {
+                                sortedCrews.forEachIndexed { idx, crew ->
+                                    val isInCrew = currentUser?.crewId == crew.crewId || currentUser?.userId in crew.memberUids
+                                    val canJoin = currentUser?.crewId.isNullOrBlank() && crew.memberUids.size < GameCatalog.MAX_CREW_MEMBERS
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = CarbonInnerTile,
+                                        border = BorderStroke(1.dp, if (isInCrew) CyanTelemetry else GraphiteBorder),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "#${idx + 1}  [${crew.tag}] ${crew.name}",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = PureWhiteBright,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "${crew.memberUids.size}/${GameCatalog.MAX_CREW_MEMBERS} members • ${crew.weeklySpots} spots • ${GameCatalog.formatCompactUsd(crew.weeklyValueUsd)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = EmeraldSuccess
+                                                )
+                                            }
+                                            if (canJoin) {
+                                                Button(
+                                                    onClick = { onJoinCrew(crew) },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    modifier = Modifier.height(34.dp)
+                                                ) {
+                                                    Text("JOIN", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                }
+                                            } else if (isInCrew) {
+                                                Text("YOUR CREW", style = MaterialTheme.typography.labelSmall, color = CyanTelemetry, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 item {
                     MachinedPanel(
                         cornerRadius = 20.dp,
@@ -781,6 +974,54 @@ fun RivalsScreen(
                 }
             }
         }
+    }
+
+    if (showCreateCrewDialog) {
+        var crewName by remember { mutableStateOf("") }
+        var crewTag by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCreateCrewDialog = false },
+            containerColor = CarbonElevated,
+            title = { Text("Found a Spotter Crew", color = PureWhiteBright) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Crews hold up to 10 spotters and pool weekly Garage \$ Value on Crew Wars.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TitaniumSilver
+                    )
+                    OutlinedTextField(
+                        value = crewName,
+                        onValueChange = { if (it.length <= 28) crewName = it },
+                        label = { Text("Crew Name (e.g. Apex Midnight)") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
+                    )
+                    OutlinedTextField(
+                        value = crewTag,
+                        onValueChange = { crewTag = it.filter { ch -> ch.isLetterOrDigit() }.uppercase().take(5) },
+                        label = { Text("Tag (2-5 chars, e.g. APEX)") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onCreateCrew(crewName, crewTag)
+                        showCreateCrewDialog = false
+                    },
+                    enabled = crewName.trim().length >= 3 && crewTag.trim().length in 2..5,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed)
+                ) {
+                    Text("Create Crew")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateCrewDialog = false }) { Text("Cancel", color = TitaniumSilver) }
+            }
+        )
     }
 
     // Comments Sheet

@@ -349,3 +349,133 @@ test("Public profiles & Discover feed: filtered queries succeed; unfiltered scra
     })
   );
 });
+
+test("Card skins, Grail wishlist, Streak freezes, Paint, GPS map coords, Crafting upgrade, and Crews", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = new Date(Date.now() - 5000);
+
+  // User with skins, wishlist, spotStreak, freezes, bounty, crew fields
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set(validPrivateUserPayload(ALICE_UID, ts))
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      activeCardSkin: "skin_prism",
+      wishlistModels: ["porsche|911 gt3", "ferrari|f40"],
+      spotStreak: 7,
+      lastSpotDay: "2026-12-13",
+      streakFreezes: 2,
+      claimedBountyDay: "2026-12-13",
+      xp: 3500,
+      coins: 500,
+      totalSpots: 1,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Wishlist > 5 items fails
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      wishlistModels: ["a|1", "a|2", "a|3", "a|4", "a|5", "a|6"],
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Streak freeze > 3 fails
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      streakFreezes: 4,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Sighting with OEM paint + GPS coordinates + bounty 3x XP succeeds
+  const richSighting = {
+    ...validSightingPayload(ALICE_UID, ts),
+    paintColor: "Oak Green Metallic",
+    paintFinish: "Metallic",
+    craftedFoil: false,
+    latitude: 48.7758,
+    longitude: 9.1829,
+    xpAwarded: 3800,
+    coinsAwarded: 900,
+  };
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("garage").doc("spot_rich").set(richSighting)
+  );
+
+  // Crafting duplicate upgrade (Epic -> Epic/craftedFoil or Rare -> Epic) succeeds once
+  const commonSpot = {
+    ...validSightingPayload(ALICE_UID, ts),
+    rarity: "Common",
+    craftedFoil: false,
+    xpAwarded: 50,
+    coinsAwarded: 15,
+  };
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("garage").doc("spot_craft").set(commonSpot)
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("garage").doc("spot_craft").update({
+      rarity: "Uncommon",
+      craftedFoil: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  // Second crafted upgrade on already-crafted card fails
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("garage").doc("spot_craft").update({
+      rarity: "Rare",
+      craftedFoil: true,
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+
+  // Crew create, Bob joins, Bob contributes stats, Bob leaves
+  const crewPayload = {
+    crewId: "crew_apex",
+    name: "Apex Stuttgarters",
+    tag: "APEX",
+    ownerUid: ALICE_UID,
+    ownerUsername: "ApexSpotter",
+    memberUids: [ALICE_UID],
+    weeklyValueUsd: 650000,
+    weeklySpots: 1,
+    weekKey: "2026-12-07",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+  await assertSucceeds(
+    aliceDb.collection("crews").doc("crew_apex").set(crewPayload)
+  );
+  await assertSucceeds(
+    bobDb.collection("crews").doc("crew_apex").update({
+      memberUids: [ALICE_UID, BOB_UID],
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("crews").doc("crew_apex").update({
+      weeklyValueUsd: 940000,
+      weeklySpots: 2,
+      weekKey: "2026-12-07",
+      updatedAt: new Date(Date.now() - 600),
+    })
+  );
+  // Non-member cannot update crew stats
+  const charlieDb = testEnv.authenticatedContext("charlie_789").firestore();
+  await assertFails(
+    charlieDb.collection("crews").doc("crew_apex").update({
+      weeklyValueUsd: 9999999,
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("crews").doc("crew_apex").update({
+      memberUids: [ALICE_UID],
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+});
+

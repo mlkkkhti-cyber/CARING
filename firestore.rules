@@ -34,6 +34,12 @@ service cloud.firestore {
       return r in ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Ultra Rare'];
     }
 
+    function isValidOptionalCoord(data, field, minVal, maxVal) {
+      return !(field in data) ||
+             data[field] == null ||
+             ((data[field] is int || data[field] is float) && data[field] >= minVal && data[field] <= maxVal);
+    }
+
     function isValidPrivateUser(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.username is string && data.username.size() >= 2 && data.username.size() <= 30 &&
@@ -49,11 +55,19 @@ service cloud.firestore {
              data.activeTitle is string && data.activeTitle.size() >= 1 && data.activeTitle.size() <= 40 &&
              data.activeFrame is string && data.activeFrame.size() >= 1 && data.activeFrame.size() <= 40 &&
              data.activeBackground is string && data.activeBackground.size() >= 1 && data.activeBackground.size() <= 40 &&
+             (!('activeCardSkin' in data) || (data.activeCardSkin is string && data.activeCardSkin.size() >= 1 && data.activeCardSkin.size() <= 40)) &&
              data.unlockedCosmetics is list && data.unlockedCosmetics.size() <= 40 && (data.unlockedCosmetics.size() == 0 || data.unlockedCosmetics[0] is string) &&
              data.unlockedAchievements is list && data.unlockedAchievements.size() <= 50 && (data.unlockedAchievements.size() == 0 || data.unlockedAchievements[0] is string) &&
              data.followingUids is list && data.followingUids.size() <= 200 && (data.followingUids.size() == 0 || data.followingUids[0] is string) &&
+             (!('wishlistModels' in data) || (data.wishlistModels is list && data.wishlistModels.size() <= 5 && (data.wishlistModels.size() == 0 || data.wishlistModels[0] is string))) &&
              data.dailyStreak is int && data.dailyStreak >= 0 && data.dailyStreak <= 3650 &&
              data.lastDailyClaimDay is string && data.lastDailyClaimDay.size() <= 20 &&
+             (!('spotStreak' in data) || (data.spotStreak is int && data.spotStreak >= 0 && data.spotStreak <= 3650)) &&
+             (!('lastSpotDay' in data) || (data.lastSpotDay is string && data.lastSpotDay.size() <= 20)) &&
+             (!('streakFreezes' in data) || (data.streakFreezes is int && data.streakFreezes >= 0 && data.streakFreezes <= 3)) &&
+             (!('claimedBountyDay' in data) || (data.claimedBountyDay is string && data.claimedBountyDay.size() <= 20)) &&
+             (!('crewId' in data) || (data.crewId is string && data.crewId.size() <= 128)) &&
+             (!('crewTag' in data) || (data.crewTag is string && data.crewTag.size() <= 8)) &&
              data.lastSpotEpochMs is int && data.lastSpotEpochMs >= 0 &&
              data.shareLocationDefault is bool &&
              data.publicGarage is bool &&
@@ -76,6 +90,8 @@ service cloud.firestore {
              data.legendarySpots is int && data.legendarySpots >= 0 &&
              data.activeTitle is string && data.activeTitle.size() >= 1 && data.activeTitle.size() <= 40 &&
              data.activeFrame is string && data.activeFrame.size() >= 1 && data.activeFrame.size() <= 40 &&
+             (!('activeCardSkin' in data) || (data.activeCardSkin is string && data.activeCardSkin.size() >= 1 && data.activeCardSkin.size() <= 40)) &&
+             (!('crewTag' in data) || (data.crewTag is string && data.crewTag.size() <= 8)) &&
              data.favoriteVehicle is string && data.favoriteVehicle.size() <= 100 &&
              data.publicGarage is bool &&
              data.followersCount is int && data.followersCount >= 0 &&
@@ -91,6 +107,9 @@ service cloud.firestore {
              data.yearEstimate is string && data.yearEstimate.size() >= 1 && data.yearEstimate.size() <= 30 &&
              data.trim is string && data.trim.size() >= 1 && data.trim.size() <= 80 &&
              isValidRarity(data.rarity) &&
+             (!('paintColor' in data) || (data.paintColor is string && data.paintColor.size() <= 60)) &&
+             (!('paintFinish' in data) || (data.paintFinish is string && data.paintFinish.size() <= 40)) &&
+             (!('craftedFoil' in data) || data.craftedFoil is bool) &&
              data.photoBase64 is string && data.photoBase64.size() <= 450000 &&
              (!('studioPhotoBase64' in data) || (data.studioPhotoBase64 is string && data.studioPhotoBase64.size() <= 450000)) &&
              data.perceptualHash is string && data.perceptualHash.size() >= 8 && data.perceptualHash.size() <= 64 &&
@@ -103,11 +122,13 @@ service cloud.firestore {
              data.userCorrected is bool &&
              data.locationCity is string && data.locationCity.size() <= 60 &&
              data.locationCountry is string && data.locationCountry.size() <= 60 &&
+             isValidOptionalCoord(data, 'latitude', -90, 90) &&
+             isValidOptionalCoord(data, 'longitude', -180, 180) &&
              data.favorite is bool &&
              data.imported is bool &&
              (!data.imported || (data.xpAwarded == 0 && data.coinsAwarded == 0)) &&
-             data.xpAwarded is int && data.xpAwarded >= 0 && data.xpAwarded <= 2500 &&
-             data.coinsAwarded is int && data.coinsAwarded >= 0 && data.coinsAwarded <= 1000 &&
+             data.xpAwarded is int && data.xpAwarded >= 0 && data.xpAwarded <= 6000 &&
+             data.coinsAwarded is int && data.coinsAwarded >= 0 && data.coinsAwarded <= 1500 &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -122,10 +143,13 @@ service cloud.firestore {
              data.yearEstimate is string && data.yearEstimate.size() >= 1 && data.yearEstimate.size() <= 30 &&
              data.trim is string && data.trim.size() >= 1 && data.trim.size() <= 80 &&
              isValidRarity(data.rarity) &&
+             (!('paintColor' in data) || (data.paintColor is string && data.paintColor.size() <= 60)) &&
              data.photoBase64 is string && data.photoBase64.size() <= 450000 &&
              data.perceptualHash is string && data.perceptualHash.size() >= 8 && data.perceptualHash.size() <= 64 &&
              data.locationCity is string && data.locationCity.size() <= 60 &&
              data.locationCountry is string && data.locationCountry.size() <= 60 &&
+             isValidOptionalCoord(data, 'latitude', -90, 90) &&
+             isValidOptionalCoord(data, 'longitude', -180, 180) &&
              data.likesCount is int && data.likesCount >= 0 &&
              data.commentsCount is int && data.commentsCount >= 0 &&
              data.publicPost is bool &&
@@ -167,7 +191,7 @@ service cloud.firestore {
                        isValidId(userId) &&
                        incoming().userId == request.auth.uid &&
                        incoming().keys().hasAll(['userId', 'username', 'country', 'city', 'xp', 'coins', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'favoriteVehicle', 'activeTitle', 'activeFrame', 'activeBackground', 'unlockedCosmetics', 'unlockedAchievements', 'followingUids', 'dailyStreak', 'lastDailyClaimDay', 'lastSpotEpochMs', 'shareLocationDefault', 'publicGarage', 'flagCount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'username', 'country', 'city', 'xp', 'coins', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'favoriteVehicle', 'activeTitle', 'activeFrame', 'activeBackground', 'unlockedCosmetics', 'unlockedAchievements', 'followingUids', 'dailyStreak', 'lastDailyClaimDay', 'lastSpotEpochMs', 'shareLocationDefault', 'publicGarage', 'flagCount', 'weeklyCaptureCount', 'weeklyCaptureWeekKey', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'country', 'city', 'xp', 'coins', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'favoriteVehicle', 'activeTitle', 'activeFrame', 'activeBackground', 'activeCardSkin', 'unlockedCosmetics', 'unlockedAchievements', 'followingUids', 'wishlistModels', 'dailyStreak', 'lastDailyClaimDay', 'spotStreak', 'lastSpotDay', 'streakFreezes', 'claimedBountyDay', 'crewId', 'crewTag', 'lastSpotEpochMs', 'shareLocationDefault', 'publicGarage', 'flagCount', 'weeklyCaptureCount', 'weeklyCaptureWeekKey', 'createdAt', 'updatedAt']) &&
                        incoming().xp == 0 &&
                        incoming().coins <= 250 &&
                        incoming().level == 1 &&
@@ -181,11 +205,11 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().xp >= existing().xp &&
-                       (incoming().xp - existing().xp) <= 3000 &&
-                       (incoming().coins - existing().coins) <= 1500 &&
+                       (incoming().xp - existing().xp) <= 6000 &&
+                       (incoming().coins - existing().coins) <= 2000 &&
                        incoming().totalSpots >= existing().totalSpots &&
                        (incoming().totalSpots - existing().totalSpots) <= 1 &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['username', 'country', 'city', 'xp', 'coins', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'favoriteVehicle', 'activeTitle', 'activeFrame', 'activeBackground', 'unlockedCosmetics', 'unlockedAchievements', 'followingUids', 'dailyStreak', 'lastDailyClaimDay', 'lastSpotEpochMs', 'shareLocationDefault', 'publicGarage', 'flagCount', 'weeklyCaptureCount', 'weeklyCaptureWeekKey', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['username', 'country', 'city', 'xp', 'coins', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'favoriteVehicle', 'activeTitle', 'activeFrame', 'activeBackground', 'activeCardSkin', 'unlockedCosmetics', 'unlockedAchievements', 'followingUids', 'wishlistModels', 'dailyStreak', 'lastDailyClaimDay', 'spotStreak', 'lastSpotDay', 'streakFreezes', 'claimedBountyDay', 'crewId', 'crewTag', 'lastSpotEpochMs', 'shareLocationDefault', 'publicGarage', 'flagCount', 'weeklyCaptureCount', 'weeklyCaptureWeekKey', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(userId);
 
@@ -197,7 +221,7 @@ service cloud.firestore {
                          isValidId(sightingId) &&
                          incoming().userId == request.auth.uid &&
                          incoming().keys().hasAll(['userId', 'manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'photoBase64', 'perceptualHash', 'photoQualityScore', 'aiConfidenceModel', 'aiConfidenceGeneration', 'aiConfidenceVariant', 'visualEvidence', 'researchSources', 'userCorrected', 'locationCity', 'locationCountry', 'favorite', 'imported', 'xpAwarded', 'coinsAwarded', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'photoBase64', 'studioPhotoBase64', 'perceptualHash', 'photoQualityScore', 'aiConfidenceModel', 'aiConfidenceGeneration', 'aiConfidenceVariant', 'visualEvidence', 'researchSources', 'userCorrected', 'locationCity', 'locationCountry', 'favorite', 'imported', 'xpAwarded', 'coinsAwarded', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'paintColor', 'paintFinish', 'craftedFoil', 'photoBase64', 'studioPhotoBase64', 'perceptualHash', 'photoQualityScore', 'aiConfidenceModel', 'aiConfidenceGeneration', 'aiConfidenceVariant', 'visualEvidence', 'researchSources', 'userCorrected', 'locationCity', 'locationCountry', 'latitude', 'longitude', 'favorite', 'imported', 'xpAwarded', 'coinsAwarded', 'createdAt', 'updatedAt']) &&
                          isValidSighting(incoming());
 
         allow update: if isOwner(userId) &&
@@ -208,8 +232,9 @@ service cloud.firestore {
                          incoming().imported == existing().imported &&
                          incoming().createdAt == existing().createdAt &&
                          (
-                           incoming().diff(existing()).affectedKeys().hasOnly(['manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'studioPhotoBase64', 'userCorrected', 'favorite', 'updatedAt']) ||
-                           (existing().imported == true && incoming().diff(existing()).affectedKeys().hasOnly(['manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'studioPhotoBase64', 'aiConfidenceModel', 'aiConfidenceGeneration', 'aiConfidenceVariant', 'visualEvidence', 'researchSources', 'userCorrected', 'favorite', 'updatedAt']))
+                           incoming().diff(existing()).affectedKeys().hasOnly(['manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'paintColor', 'paintFinish', 'studioPhotoBase64', 'userCorrected', 'favorite', 'updatedAt']) ||
+                           (existing().imported == true && incoming().diff(existing()).affectedKeys().hasOnly(['manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'paintColor', 'paintFinish', 'studioPhotoBase64', 'aiConfidenceModel', 'aiConfidenceGeneration', 'aiConfidenceVariant', 'visualEvidence', 'researchSources', 'userCorrected', 'favorite', 'updatedAt'])) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['rarity', 'craftedFoil', 'updatedAt']) && incoming().craftedFoil == true && existing().get('craftedFoil', false) == false && incoming().rarity in ['Uncommon', 'Rare', 'Epic'])
                          );
 
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(sightingId);
@@ -271,7 +296,7 @@ service cloud.firestore {
                        isValidId(userId) &&
                        incoming().userId == request.auth.uid &&
                        incoming().keys().hasAll(['userId', 'username', 'country', 'city', 'xp', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'activeTitle', 'activeFrame', 'favoriteVehicle', 'publicGarage', 'followersCount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'username', 'country', 'city', 'xp', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'activeTitle', 'activeFrame', 'favoriteVehicle', 'publicGarage', 'followersCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'country', 'city', 'xp', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'activeTitle', 'activeFrame', 'activeCardSkin', 'crewTag', 'favoriteVehicle', 'publicGarage', 'followersCount', 'createdAt', 'updatedAt']) &&
                        isValidPublicProfile(incoming());
 
       allow update: if isSignedIn() &&
@@ -280,7 +305,7 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        (
-                         (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'country', 'city', 'xp', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'activeTitle', 'activeFrame', 'favoriteVehicle', 'publicGarage', 'updatedAt'])) ||
+                         (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'country', 'city', 'xp', 'level', 'totalSpots', 'rareSpots', 'legendarySpots', 'activeTitle', 'activeFrame', 'activeCardSkin', 'crewTag', 'favoriteVehicle', 'publicGarage', 'updatedAt'])) ||
                          (existing().publicGarage == true && incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'updatedAt']) && (incoming().followersCount - existing().followersCount) >= -1 && (incoming().followersCount - existing().followersCount) <= 1)
                        );
 
@@ -297,7 +322,7 @@ service cloud.firestore {
                        incoming().likesCount == 0 &&
                        incoming().commentsCount == 0 &&
                        incoming().keys().hasAll(['authorId', 'authorUsername', 'authorTitle', 'manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'photoBase64', 'perceptualHash', 'locationCity', 'locationCountry', 'likesCount', 'commentsCount', 'publicPost', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['authorId', 'authorUsername', 'authorTitle', 'manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'photoBase64', 'perceptualHash', 'locationCity', 'locationCountry', 'likesCount', 'commentsCount', 'publicPost', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorUsername', 'authorTitle', 'manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'rarity', 'paintColor', 'photoBase64', 'perceptualHash', 'locationCity', 'locationCountry', 'latitude', 'longitude', 'likesCount', 'commentsCount', 'publicPost', 'createdAt', 'updatedAt']) &&
                        isValidDiscoverPost(incoming());
 
       allow update: if isSignedIn() &&
@@ -306,7 +331,7 @@ service cloud.firestore {
                        incoming().authorId == existing().authorId &&
                        incoming().createdAt == existing().createdAt &&
                        (
-                         (existing().authorId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'publicPost', 'updatedAt'])) ||
+                         (existing().authorId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['manufacturer', 'model', 'generation', 'yearEstimate', 'trim', 'paintColor', 'publicPost', 'updatedAt'])) ||
                          (existing().publicPost == true && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) && (incoming().likesCount - existing().likesCount) >= -1 && (incoming().likesCount - existing().likesCount) <= 1) ||
                          (existing().publicPost == true && incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) && (incoming().commentsCount - existing().commentsCount) == 1)
                        );
@@ -340,6 +365,65 @@ service cloud.firestore {
                          isValidTimestamp(incoming().createdAt);
         allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) && existing().authorId == request.auth.uid;
       }
+    }
+
+    function isValidCrew(data) {
+      return data.crewId is string && data.crewId.size() >= 1 && data.crewId.size() <= 128 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 30 &&
+             data.tag is string && data.tag.size() >= 2 && data.tag.size() <= 5 &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.ownerUsername is string && data.ownerUsername.size() >= 2 && data.ownerUsername.size() <= 30 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 10 && data.memberUids[0] is string &&
+             data.weeklyValueUsd is int && data.weeklyValueUsd >= 0 && data.weeklyValueUsd <= 10000000000 &&
+             data.weeklySpots is int && data.weeklySpots >= 0 && data.weeklySpots <= 100000 &&
+             data.weekKey is string && data.weekKey.size() <= 20 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /crews/{crewId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(crewId) &&
+                       incoming().crewId == crewId &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       incoming().keys().hasAll(['crewId', 'name', 'tag', 'ownerUid', 'ownerUsername', 'memberUids', 'weeklyValueUsd', 'weeklySpots', 'weekKey', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['crewId', 'name', 'tag', 'ownerUid', 'ownerUsername', 'memberUids', 'weeklyValueUsd', 'weeklySpots', 'weekKey', 'createdAt', 'updatedAt']) &&
+                       isValidCrew(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(crewId) &&
+                       isValidCrew(incoming()) &&
+                       incoming().crewId == existing().crewId &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           request.auth.uid in existing().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['weeklyValueUsd', 'weeklySpots', 'weekKey', 'updatedAt'])
+                         ) ||
+                         (
+                           !(request.auth.uid in existing().memberUids) &&
+                           existing().memberUids.size() < 10 &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                         ) ||
+                         (
+                           (request.auth.uid in existing().memberUids) &&
+                           !(request.auth.uid in incoming().memberUids) &&
+                           existing().memberUids.size() > 1 &&
+                           incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                           existing().memberUids.hasAll(incoming().memberUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(crewId) && existing().ownerUid == request.auth.uid && existing().memberUids.size() <= 1;
     }
   }
 }

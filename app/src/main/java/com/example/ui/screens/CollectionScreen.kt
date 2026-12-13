@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Language
@@ -163,6 +165,10 @@ fun CollectionScreen(
     garageState: DataUiState<List<VehicleSighting>>,
     userInitial: String = "C",
     userCoins: Long = 0L,
+    wishlistModels: List<String> = emptyList(),
+    activeCardSkin: String = "skin_carbon",
+    spotterUsername: String = "Spotter",
+    spotterLevel: Long = 1L,
     developState: DevelopState = DevelopState(),
     identifyingImportedId: String? = null,
     researchState: EncyclopediaResearchState = EncyclopediaResearchState(),
@@ -175,12 +181,14 @@ fun CollectionScreen(
     onToggleFavorite: (VehicleSighting) -> Unit,
     onDeleteSighting: (String) -> Unit,
     onIdentifyImported: (VehicleSighting) -> Unit = {},
-    onResearchOnline: (String) -> Unit = {}
+    onResearchOnline: (String) -> Unit = {},
+    onToggleGrailWishlist: (String, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val garage = (garageState as? DataUiState.Success)?.data.orEmpty()
     val verifiedGarage = remember(garage) { garage.filter { !it.imported } }
     val importedCount = remember(garage) { garage.count { it.imported } }
+    val wishlistSet = remember(wishlistModels) { wishlistModels.toSet() }
 
     var mode by remember { mutableStateOf(CardexMode.SETS) }
     var showSearch by remember { mutableStateOf(false) }
@@ -352,6 +360,92 @@ fun CollectionScreen(
             }
         }
 
+        // Grail Car Wishlist Strip (max 5 targets, +150 XP / +75 C when spotted)
+        item {
+            val wishlistEntries = remember(wishlistModels) {
+                wishlistModels.mapNotNull { key ->
+                    AutomotiveCatalog.entries.firstOrNull { entry ->
+                        GameCatalog.canonicalVehicleKey(entry.manufacturer, entry.model) == key
+                    }
+                }
+            }
+            MachinedPanel(
+                cornerRadius = 18.dp,
+                borderColor = if (wishlistModels.isNotEmpty()) CrimsonRed.copy(alpha = 0.5f) else GraphiteBorder,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Default.Bookmark, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(15.dp))
+                            Text("GRAIL WISHLIST", style = MaterialTheme.typography.labelMedium, color = PureWhiteBright)
+                        }
+                        Text(
+                            text = "${wishlistModels.size}/${GameCatalog.MAX_GRAIL_WISHLIST}  •  +${GameCatalog.GRAIL_BONUS_XP} XP",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TitaniumSilver
+                        )
+                    }
+                    if (wishlistEntries.isEmpty() && wishlistModels.isEmpty()) {
+                        Text(
+                            text = "Tap any uncollected Ghost Card below to pin up to 5 Grail cars for +150 XP & +75 Coins when spotted.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TitaniumMuted
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            wishlistModels.forEach { rawKey ->
+                                val entry = wishlistEntries.firstOrNull {
+                                    GameCatalog.canonicalVehicleKey(it.manufacturer, it.model) == rawKey
+                                }
+                                val displayLabel = entry?.let { "${it.manufacturer} ${it.model}" }
+                                    ?: rawKey.replace("|", " ").uppercase()
+                                val makeArg = entry?.manufacturer ?: rawKey.substringBefore("|")
+                                val modelArg = entry?.model ?: rawKey.substringAfter("|", rawKey)
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = CarbonCard,
+                                    border = BorderStroke(1.dp, CrimsonRed.copy(alpha = 0.65f)),
+                                    modifier = Modifier.clickable {
+                                        if (entry != null) activeGhostCatalog = entry
+                                        else onToggleGrailWishlist(makeArg, modelArg)
+                                    }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(displayLabel, style = MaterialTheme.typography.labelSmall, color = PureWhiteBright)
+                                        Icon(
+                                            imageVector = Icons.Default.Bookmark,
+                                            contentDescription = "Remove from wishlist",
+                                            tint = CrimsonRed,
+                                            modifier = Modifier
+                                                .size(13.dp)
+                                                .clickable { onToggleGrailWishlist(makeArg, modelArg) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Search, Filter & Sort Controls
         item {
             Column(
@@ -457,6 +551,7 @@ fun CollectionScreen(
                             ownedCount = ownedEntries.size,
                             totalCount = setEntries.size,
                             entries = orderedEntries,
+                            activeCardSkin = activeCardSkin,
                             matchFinder = ::findMatchFor,
                             onOwnedClick = { activeDetail = it },
                             onGhostClick = { activeGhostCatalog = it }
@@ -479,6 +574,7 @@ fun CollectionScreen(
                         ownedCount = ownedEntries.size,
                         totalCount = entries.size,
                         entries = orderedEntries,
+                        activeCardSkin = activeCardSkin,
                         matchFinder = ::findMatchFor,
                         onOwnedClick = { activeDetail = it },
                         onGhostClick = { activeGhostCatalog = it }
@@ -506,6 +602,7 @@ fun CollectionScreen(
                                 CollectibleCarCard(
                                     sighting = matches.first(),
                                     duplicateCount = matches.size,
+                                    activeCardSkin = activeCardSkin,
                                     onClick = { activeDetail = matches.first() },
                                     modifier = Modifier.weight(1f)
                                 )
@@ -532,11 +629,17 @@ fun CollectionScreen(
     // Owned Vehicle Fullscreen Collectible Card Viewer
     val latestDetail = activeDetail?.let { cur -> garage.firstOrNull { it.id == cur.id } ?: cur }
     latestDetail?.let { item ->
+        val modelKey = GameCatalog.canonicalVehicleKey(item.manufacturer, item.displayModelTitle())
         CollectibleCardViewerOverlay(
             item = item,
             userCoins = userCoins,
             developState = developState,
             identifyingImportedId = identifyingImportedId,
+            activeCardSkin = activeCardSkin,
+            spotterUsername = spotterUsername,
+            spotterLevel = spotterLevel,
+            isWishlisted = modelKey in wishlistSet,
+            onToggleWishlist = { onToggleGrailWishlist(item.manufacturer, item.displayModelTitle()) },
             onDevelopCar = { onDevelopCar(item) },
             onDismissDevelopError = onDismissDevelopError,
             onToggleFavorite = { onToggleFavorite(item) },
@@ -634,24 +737,50 @@ fun CollectionScreen(
                     }
                 }
 
-                Button(
-                    onClick = {
-                        activeGhostCatalog = null
-                        onOpenCamera()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
+                val isGhostWishlisted = GameCatalog.canonicalVehicleKey(entry.manufacturer, entry.model) in wishlistSet
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (entry.category == CatalogCategory.BIKE) "SPOT THIS BIKE" else "SPOT THIS CAR",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                    OutlinedButton(
+                        onClick = { onToggleGrailWishlist(entry.manufacturer, entry.model) },
+                        border = BorderStroke(1.dp, if (isGhostWishlisted) CrimsonRed else GraphiteBorder),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.height(50.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isGhostWishlisted) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            contentDescription = "Pin to Grail Wishlist",
+                            tint = if (isGhostWishlisted) CrimsonRed else PureWhite,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (isGhostWishlisted) "GRAIL PINNED" else "PIN GRAIL",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isGhostWishlisted) CrimsonRed else PureWhite,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            activeGhostCatalog = null
+                            onOpenCamera()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                    ) {
+                        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (entry.category == CatalogCategory.BIKE) "SPOT THIS BIKE" else "SPOT THIS CAR",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -708,6 +837,7 @@ private fun CardexGroupSection(
     ownedCount: Int,
     totalCount: Int,
     entries: List<CarCatalogEntry>,
+    activeCardSkin: String,
     matchFinder: (CarCatalogEntry) -> List<VehicleSighting>,
     onOwnedClick: (VehicleSighting) -> Unit,
     onGhostClick: (CarCatalogEntry) -> Unit
@@ -755,6 +885,7 @@ private fun CardexGroupSection(
                     CollectibleCarCard(
                         sighting = matches.first(),
                         duplicateCount = matches.size,
+                        activeCardSkin = activeCardSkin,
                         onClick = { onOwnedClick(matches.first()) },
                         modifier = Modifier.width(124.dp)
                     )

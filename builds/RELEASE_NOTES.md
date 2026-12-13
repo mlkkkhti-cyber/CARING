@@ -4,6 +4,22 @@ Every code modification or fix increments `versionCode` and `versionName` in `ap
 
 ---
 
+## v1.6 (Build 7) — 2026-12-13
+**Title:** Paint Variants, Card Skins, Poster Export, Crafting, Map & Crew Wars  
+**APK:** `builds/CARING-v1.6-code7-debug.apk` *(debug-signed)*
+
+### Modifications
+- **OEM Paint & Color Variant Tracker:** AI detects paint color and finish (`Gloss`, `Metallic`, `Matte/Satin`, `PTS / Special`), awards `+25 XP` for rare OEM finishes, supports editing before save, and adds a **Rare Paint** Garage filter.
+- **Holographic Foils & Card Skins:** Added unlockable holographic card borders (`Crimson GT`, `Prism Holo`, `Midnight Blue`, `Le Mans Gold`) in the Paddock Shop, synced across player profiles and rendered on cards and full-screen viewers.
+- **Shareable Story Poster Export & `$ VALUE` Growth Chart:** Export crisp `1080x1920` story posters (`FileProvider` PNG) directly from any collectible card or catch confirmation, and inspect your cumulative Garage `$ VALUE` over `7D | 30D` on Garage and Profile.
+- **Grail Wishlist, Daily Bounty & Spotter Streaks:** Pin up to 5 target cars in Cardex (`+150 XP / +75 C` bonus when spotted), hunt a synchronized UTC Daily Global Bounty (`3x XP / 2x Coins`), and build Spotter Streaks (`1.15x`–`1.5x` XP) protected by Streak Freezes (`200 C`).
+- **Duplicate Crafting, Spotter Map & Crew Wars:** Merge 3+ duplicate models into a `+1 Rarity` Crafted Foil or salvage for Coins, explore geocoded catches on the interactive Rivals `MAP` radar, and form/join 10-member Clubs to compete on weekly `$ VALUE` in Crew Wars.
+
+### Notes
+- **AI Studio Portraits (`DEVELOP THIS`):** Kept powered by Firebase AI Logic (`gemini-nano-banana-2.1`) because `perchance.org/api-gen` is a Cloudflare-protected browser site without a native REST API.
+
+---
+
 ## v1.5 (Build 6) — 2026-12-13
 **Title:** Unified Shutter, Scan Reveal Flow & Consolidated Cardex  
 **APK:** `builds/CARING-v1.5-code6-debug.apk` *(debug-signed)*

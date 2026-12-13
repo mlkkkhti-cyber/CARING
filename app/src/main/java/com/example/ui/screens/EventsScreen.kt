@@ -46,7 +46,9 @@ import com.example.data.model.MissionDefinition
 import com.example.data.model.MissionState
 import com.example.data.model.PrivateUser
 import com.example.ui.components.CaringTopBar
+import com.example.ui.components.DailyBountyCard
 import com.example.ui.components.MachinedPanel
+import com.example.ui.components.StreakAndFreezeBanner
 import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.GraphiteBorder
@@ -95,6 +97,28 @@ fun EventsScreen(
                 onOpenMessages = onOpenMessages,
                 onOpenNotifications = onOpenNotifications,
                 onOpenProfile = onOpenProfile
+            )
+        }
+
+        if (user != null) {
+            item {
+                StreakAndFreezeBanner(
+                    spotStreak = user.spotStreak,
+                    streakFreezes = user.streakFreezes,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+        }
+
+        item {
+            val todayUtc = remember { GameCatalog.currentUtcDayKey() }
+            val bountyEntry = remember(todayUtc) { GameCatalog.dailyBountyEntry(todayUtc) }
+            DailyBountyCard(
+                bounty = bountyEntry,
+                claimedToday = user?.claimedBountyDay == todayUtc,
+                dayKey = todayUtc,
+                onHuntClick = onOpenCamera,
+                modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
 

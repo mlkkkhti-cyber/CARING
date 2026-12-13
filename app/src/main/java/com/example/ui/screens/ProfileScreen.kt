@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsCar
@@ -92,11 +93,13 @@ import com.example.ui.components.MachinedIconButton
 import com.example.ui.components.MachinedPanel
 import com.example.ui.components.MachinedStatTile
 import com.example.ui.components.ReleaseNotesSection
+import com.example.ui.components.ValueGrowthChartCard
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CarbonCard
 import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CarbonInnerTile
 import com.example.ui.theme.CrimsonRed
+import com.example.ui.theme.CyanTelemetry
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.GraphiteBorder
 import com.example.ui.theme.GraphiteSpecHighlight
@@ -127,6 +130,7 @@ fun ProfileScreen(
     onClose: () -> Unit,
     onToggleLowEndMode: (Boolean) -> Unit = {},
     onPurchaseOrEquipCosmetic: (String) -> Unit,
+    onPurchaseStreakFreeze: () -> Unit = {},
     onUpdateSettings: (String, String, String, String, Boolean, Boolean) -> Unit,
     onSubmitAppeal: (String, String) -> Unit,
     onSignOut: () -> Unit
@@ -179,8 +183,9 @@ fun ProfileScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         if (user != null) {
+                            val crewPrefix = if (user.crewTag.isNotBlank()) "[${user.crewTag}]  •  " else ""
                             Text(
-                                text = "${user.activeTitle.uppercase()}  •  ${user.coins} COINS",
+                                text = "$crewPrefix${user.activeTitle.uppercase()}  •  ${user.coins} COINS",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = CrimsonRed
                             )
@@ -297,7 +302,7 @@ fun ProfileScreen(
                                     ) {
                                         MachinedStatTile("${garage.size}", "CARDS", Modifier.weight(1f))
                                         MachinedStatTile(GameCatalog.formatCompactUsd(garageValueUsd), "VALUE", Modifier.weight(1f))
-                                        MachinedStatTile("${user.dailyStreak}D", "STREAK", Modifier.weight(1f))
+                                        MachinedStatTile("${user.spotStreak.coerceAtLeast(user.dailyStreak)}D", "STREAK", Modifier.weight(1f))
                                     }
 
                                     // Showcase strip
@@ -362,10 +367,23 @@ fun ProfileScreen(
                             }
                         }
 
+                        // Garage Value Growth Chart
+                        if (garage.isNotEmpty()) {
+                            item {
+                                ValueGrowthChartCard(
+                                    garage = garage,
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
+                            }
+                        }
+
                         // 3-Card Fanned Collector Showcase Spread (cloned from Profile screenshot!)
                         if (topShowcaseCars.isNotEmpty()) {
                             item {
-                                FannedShowcaseSpread(cars = topShowcaseCars)
+                                FannedShowcaseSpread(
+                                    cars = topShowcaseCars,
+                                    activeCardSkin = user.activeCardSkin
+                                )
                             }
                         }
 
@@ -652,7 +670,7 @@ fun ProfileScreen(
                                 ) {
                                     Column {
                                         Text("PADDOCK COSMETIC SHOP", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
-                                        Text("Spend earned Coins on Frames, Banners & Titles", style = MaterialTheme.typography.bodySmall, color = TitaniumMuted)
+                                        Text("Spend Coins on Card Skins, Frames, Banners & Streak Freezes", style = MaterialTheme.typography.bodySmall, color = TitaniumMuted)
                                     }
                                     Surface(shape = RoundedCornerShape(999.dp), color = CarbonInnerTile, border = BorderStroke(1.dp, GraphiteBorder)) {
                                         Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -665,11 +683,65 @@ fun ProfileScreen(
                             }
                         }
 
+                        // Streak Freeze Consumable Item
+                        item {
+                            val canBuyFreeze = user.streakFreezes < GameCatalog.MAX_STREAK_FREEZES &&
+                                user.coins >= GameCatalog.STREAK_FREEZE_COST_COINS
+                            MachinedPanel(
+                                cornerRadius = 16.dp,
+                                borderColor = CyanTelemetry.copy(alpha = 0.6f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AcUnit,
+                                        contentDescription = "Streak Freeze",
+                                        tint = CyanTelemetry
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Streak Freeze (${user.streakFreezes}/${GameCatalog.MAX_STREAK_FREEZES})",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = PureWhiteBright
+                                        )
+                                        Text(
+                                            text = "Auto-shields your Spotter Streak if you miss 1 day.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TitaniumMuted
+                                        )
+                                    }
+                                    Button(
+                                        onClick = onPurchaseStreakFreeze,
+                                        enabled = canBuyFreeze,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (user.streakFreezes >= GameCatalog.MAX_STREAK_FREEZES) CarbonElevated else PureWhiteBright,
+                                            contentColor = if (user.streakFreezes >= GameCatalog.MAX_STREAK_FREEZES) PureWhite else ObsidianBlack
+                                        ),
+                                        shape = RoundedCornerShape(999.dp),
+                                        modifier = Modifier.testTag("buy_streak_freeze_button")
+                                    ) {
+                                        if (user.streakFreezes >= GameCatalog.MAX_STREAK_FREEZES) {
+                                            Text("MAX", style = MaterialTheme.typography.labelSmall)
+                                        } else {
+                                            Text("${GameCatalog.STREAK_FREEZE_COST_COINS} C", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         items(GameCatalog.cosmetics, key = { it.id }) { item ->
                             val owned = item.id in user.unlockedCosmetics
                             val equipped = user.activeFrame == item.id ||
                                 user.activeBackground == item.id ||
-                                user.activeTitle == item.name
+                                user.activeTitle == item.name ||
+                                user.activeCardSkin == item.id
                             MachinedPanel(
                                 cornerRadius = 16.dp,
                                 borderColor = if (equipped) CrimsonRed else GraphiteBorder,
@@ -1093,7 +1165,10 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun FannedShowcaseSpread(cars: List<VehicleSighting>) {
+private fun FannedShowcaseSpread(
+    cars: List<VehicleSighting>,
+    activeCardSkin: String = "skin_carbon"
+) {
     val lowEndMode = com.example.ui.components.LocalLowEndMode.current
     Box(
         modifier = Modifier
@@ -1105,6 +1180,7 @@ private fun FannedShowcaseSpread(cars: List<VehicleSighting>) {
         if (cars.size >= 2) {
             CollectibleCarCard(
                 sighting = cars[1],
+                activeCardSkin = activeCardSkin,
                 onClick = {},
                 modifier = Modifier
                     .width(136.dp)
@@ -1115,6 +1191,7 @@ private fun FannedShowcaseSpread(cars: List<VehicleSighting>) {
         if (cars.size >= 3) {
             CollectibleCarCard(
                 sighting = cars[2],
+                activeCardSkin = activeCardSkin,
                 onClick = {},
                 modifier = Modifier
                     .width(136.dp)
@@ -1124,6 +1201,7 @@ private fun FannedShowcaseSpread(cars: List<VehicleSighting>) {
         }
         CollectibleCarCard(
             sighting = cars.first(),
+            activeCardSkin = activeCardSkin,
             onClick = {},
             modifier = Modifier
                 .width(152.dp)

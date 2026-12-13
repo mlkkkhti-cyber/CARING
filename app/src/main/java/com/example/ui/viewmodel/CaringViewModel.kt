@@ -10,6 +10,7 @@ import com.example.core.PhotoQualityReport
 import com.example.data.ai.OnlineSpecResearchResult
 import com.example.data.ai.VehicleRecognitionEngine
 import com.example.data.model.AlternativeIdentification
+import com.example.data.model.Crew
 import com.example.data.model.DetectedVehicleCandidate
 import com.example.data.model.DiscoverPost
 import com.example.data.model.GameCatalog
@@ -22,6 +23,7 @@ import com.example.data.model.RarityTier
 import com.example.data.model.RecognitionStage
 import com.example.data.model.VehicleSighting
 import com.example.data.repository.CaringRepository
+import com.example.data.repository.CraftAction
 import com.example.data.repository.SightingSubmissionOutcome
 import com.example.data.repository.SightingSubmissionRequest
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -124,6 +126,10 @@ class CaringViewModel(
     val discoverFeedState: StateFlow<DataUiState<List<DiscoverPost>>> =
         repository.observeDiscoverFeed()
             .toUiState("Failed to load discover feed")
+
+    val crewsState: StateFlow<DataUiState<List<Crew>>> =
+        repository.observeCrews()
+            .toUiState("Failed to load crews")
 
     private val _captureState = MutableStateFlow(CapturePipelineState())
     val captureState: StateFlow<CapturePipelineState> = _captureState.asStateFlow()
@@ -265,6 +271,8 @@ class CaringViewModel(
                     yearEstimate = lead.yearRange,
                     trim = lead.trim,
                     rarity = lead.rarity,
+                    paintColor = lead.paintColor,
+                    paintFinish = lead.paintFinish,
                     photoBase64 = compressedBase64,
                     perceptualHash = hash,
                     photoQualityScore = report.score,
@@ -506,10 +514,14 @@ class CaringViewModel(
         yearEstimate: String,
         trim: String,
         rarity: RarityTier,
+        paintColor: String = "",
+        paintFinish: String = "",
         userCorrected: Boolean,
         aiSuggestedName: String,
         locationCity: String,
         locationCountry: String,
+        latitude: Double? = null,
+        longitude: Double? = null,
         shareToDiscover: Boolean
     ) {
         val user = (privateUserState.value as? DataUiState.Success)?.data ?: run {
@@ -552,6 +564,8 @@ class CaringViewModel(
                     c.estimatedSpecs.takeIf { it.isNotBlank() }
                 )).joinToString(" • ")
             }.orEmpty()
+            val resolvedPaintColor = paintColor.trim().ifBlank { candidate?.paintColor.orEmpty() }
+            val resolvedPaintFinish = paintFinish.trim().ifBlank { candidate?.paintFinish.orEmpty() }
             val req = SightingSubmissionRequest(
                 manufacturer = cleanMake,
                 model = cleanModel,
@@ -559,6 +573,10 @@ class CaringViewModel(
                 yearEstimate = yearEstimate,
                 trim = cleanTrim,
                 rarity = rarity,
+                paintColor = resolvedPaintColor,
+                paintFinish = resolvedPaintFinish,
+                isRareOemPaint = candidate?.isRareOemPaint == true ||
+                    GameCatalog.isRareOemPaintSpec(resolvedPaintColor, resolvedPaintFinish),
                 photoBase64 = compressedBase64,
                 perceptualHash = state.perceptualHash.ifBlank { ImageProcessor.computePerceptualHash(bmp) },
                 photoQualityScore = state.qualityReport?.score ?: 75,
@@ -570,6 +588,8 @@ class CaringViewModel(
                 userCorrected = userCorrected,
                 locationCity = locationCity,
                 locationCountry = locationCountry,
+                latitude = latitude,
+                longitude = longitude,
                 shareToDiscover = shareToDiscover,
                 isNightCapture = isNight
             )
@@ -729,6 +749,66 @@ class CaringViewModel(
             repository.purchaseOrEquipCosmetic(user, itemId)
                 .onSuccess { _statusBanner.value = "Cosmetic equipped!" }
                 .onFailure { _statusBanner.value = it.localizedMessage ?: "Cannot equip item." }
+        }
+    }
+
+    fun purchaseStreakFreeze() {
+        val user = (privateUserState.value as? DataUiState.Success)?.data ?: return
+        viewModelScope.launch {
+            repository.purchaseStreakFreeze(user)
+                .onSuccess { count -> _statusBanner.value = "Streak Freeze acquired! ($count/${GameCatalog.MAX_STREAK_FREEZES} ready)" }
+                .onFailure { _statusBanner.value = it.localizedMessage ?: "Could not purchase Streak Freeze." }
+        }
+    }
+
+    fun toggleGrailWishlist(manufacturer: String, model: String) {
+        val user = (privateUserState.value as? DataUiState.Success)?.data ?: return
+        viewModelScope.launch {
+            repository.toggleGrailWishlist(user, manufacturer, model)
+                .onSuccess { added ->
+                    _statusBanner.value = if (added) {
+                        "Pinned $manufacturer $model to Grail Wishlist!"
+                    } else {
+                        "Removed $manufacturer $model from Grail Wishlist."
+                    }
+                }
+                .onFailure { _statusBanner.value = it.localizedMessage ?: "Could not update Grail Wishlist." }
+        }
+    }
+
+    fun craftDuplicateCards(duplicates: List<VehicleSighting>, action: CraftAction) {
+        val user = (privateUserState.value as? DataUiState.Success)?.data ?: return
+        viewModelScope.launch {
+            repository.craftDuplicateCards(user, duplicates, action)
+                .onSuccess { msg -> _statusBanner.value = msg }
+                .onFailure { _statusBanner.value = it.localizedMessage ?: "Crafting failed." }
+        }
+    }
+
+    fun createCrew(name: String, tag: String) {
+        val user = (privateUserState.value as? DataUiState.Success)?.data ?: return
+        viewModelScope.launch {
+            repository.createCrew(user, name, tag)
+                .onSuccess { crew -> _statusBanner.value = "Founded [${crew.tag}] ${crew.name}!" }
+                .onFailure { _statusBanner.value = it.localizedMessage ?: "Could not create crew." }
+        }
+    }
+
+    fun joinCrew(crew: Crew) {
+        val user = (privateUserState.value as? DataUiState.Success)?.data ?: return
+        viewModelScope.launch {
+            repository.joinCrew(user, crew)
+                .onSuccess { _statusBanner.value = "Joined [${crew.tag}] ${crew.name}!" }
+                .onFailure { _statusBanner.value = it.localizedMessage ?: "Could not join crew." }
+        }
+    }
+
+    fun leaveCrew(crew: Crew) {
+        val user = (privateUserState.value as? DataUiState.Success)?.data ?: return
+        viewModelScope.launch {
+            repository.leaveCrew(user, crew)
+                .onSuccess { _statusBanner.value = "Left [${crew.tag}] ${crew.name}." }
+                .onFailure { _statusBanner.value = it.localizedMessage ?: "Could not leave crew." }
         }
     }
 

@@ -204,6 +204,7 @@ fun CaringMainScaffold(
     val missionsState by viewModel.missionsState.collectAsStateWithLifecycle()
     val leaderboardState by viewModel.leaderboardState.collectAsStateWithLifecycle()
     val discoverState by viewModel.discoverFeedState.collectAsStateWithLifecycle()
+    val crewsState by viewModel.crewsState.collectAsStateWithLifecycle()
     val captureState by viewModel.captureState.collectAsStateWithLifecycle()
     val encyclopediaResearch by viewModel.encyclopediaResearch.collectAsStateWithLifecycle()
     val likedPostIds by viewModel.likedPostIds.collectAsStateWithLifecycle()
@@ -343,7 +344,9 @@ fun CaringMainScaffold(
                                     onDismissDevelopError = viewModel::clearDevelopError,
                                     onToggleFavorite = viewModel::toggleFavorite,
                                     onDeleteSighting = viewModel::deleteSighting,
-                                    onIdentifyImported = viewModel::identifyImportedSighting
+                                    onIdentifyImported = viewModel::identifyImportedSighting,
+                                    onToggleGrailWishlist = viewModel::toggleGrailWishlist,
+                                    onCraftDuplicates = viewModel::craftDuplicateCards
                                 )
                             }
                             composable(ROUTE_COLLECTION) {
@@ -351,6 +354,10 @@ fun CaringMainScaffold(
                                     garageState = garageState,
                                     userInitial = currentUser?.username ?: "C",
                                     userCoins = currentUser?.coins ?: 0L,
+                                    wishlistModels = currentUser?.wishlistModels.orEmpty(),
+                                    activeCardSkin = currentUser?.activeCardSkin ?: "skin_carbon",
+                                    spotterUsername = currentUser?.username ?: "Spotter",
+                                    spotterLevel = currentUser?.level ?: 1L,
                                     developState = developState,
                                     identifyingImportedId = identifyingImportedId,
                                     researchState = encyclopediaResearch,
@@ -363,6 +370,7 @@ fun CaringMainScaffold(
                                     onToggleFavorite = viewModel::toggleFavorite,
                                     onDeleteSighting = viewModel::deleteSighting,
                                     onIdentifyImported = viewModel::identifyImportedSighting,
+                                    onToggleGrailWishlist = viewModel::toggleGrailWishlist,
                                     onResearchOnline = viewModel::researchCatalogOnline
                                 )
                             }
@@ -383,6 +391,9 @@ fun CaringMainScaffold(
                                     weeklyCaptureLimit = GameCatalog.WEEKLY_CAPTURE_LIMIT,
                                     weeklyResetCountdown = GameCatalog.formatWeeklyResetCountdown(),
                                     todayQuestTitle = dailyTitle,
+                                    activeCardSkin = currentUser?.activeCardSkin ?: "skin_carbon",
+                                    wishlistModels = currentUser?.wishlistModels.orEmpty(),
+                                    spotterUsername = currentUser?.username ?: "Spotter",
                                     onBitmapCaptured = viewModel::setCapturedBitmap,
                                     onPhotoImported = { bmp ->
                                         viewModel.importUploadedPhotoToGarage(bmp) {
@@ -420,6 +431,8 @@ fun CaringMainScaffold(
                                     currentUser = currentUser,
                                     discoverState = discoverState,
                                     leaderboardState = leaderboardState,
+                                    garage = garage,
+                                    crewsState = crewsState,
                                     likedPostIds = likedPostIds,
                                     researchState = encyclopediaResearch,
                                     onOpenMessages = { activeOverlay = TopModalOverlay.Messages },
@@ -432,6 +445,9 @@ fun CaringMainScaffold(
                                     onAddComment = viewModel::addComment,
                                     onToggleFollow = viewModel::toggleFollowPlayer,
                                     onResearchOnline = viewModel::researchCatalogOnline,
+                                    onCreateCrew = viewModel::createCrew,
+                                    onJoinCrew = viewModel::joinCrew,
+                                    onLeaveCrew = viewModel::leaveCrew,
                                     onOpenCamera = { navigateToTab(ROUTE_CAMERA) }
                                 )
                             }
@@ -481,6 +497,7 @@ fun CaringMainScaffold(
                                 onClose = { activeOverlay = TopModalOverlay.None },
                                 onToggleLowEndMode = viewModel::setLowEndMode,
                                 onPurchaseOrEquipCosmetic = viewModel::purchaseOrEquipCosmetic,
+                                onPurchaseStreakFreeze = viewModel::purchaseStreakFreeze,
                                 onUpdateSettings = viewModel::updateProfileSettings,
                                 onSubmitAppeal = viewModel::submitAppeal,
                                 onSignOut = {

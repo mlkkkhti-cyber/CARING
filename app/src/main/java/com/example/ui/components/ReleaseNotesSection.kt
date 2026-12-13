@@ -40,6 +40,17 @@ data class AppReleaseEntry(
 
 private val appReleaseEntries = listOf(
     AppReleaseEntry(
+        versionName = "1.6",
+        versionCode = 7,
+        title = "Paint Variants, Card Skins, Poster Export, Crafting, Map & Crew Wars",
+        changes = listOf(
+            "Added OEM Paint & Color Variant detection (+25 XP for rare PTS/Matte/Carbon finishes), filterable in Garage and editable before saving.",
+            "Added Holographic Card Skins in the Paddock Shop, Shareable 1080x1920 Story Poster PNG export, and an interactive Garage \$ Value 7D/30D growth chart.",
+            "Added Grail Car Wishlist (up to 5 pinned targets with +150 XP / +75 C catch bonus), Daily Global Bounty targets (3x XP / 2x Coins), and Spotter Streaks with Streak Freezes.",
+            "Added Duplicate Card Crafting (merge 3+ copies into +1 rarity Foil or salvage for Coins), an interactive Spotter Territory Map in Rivals, and 10-member Crew Wars."
+        )
+    ),
+    AppReleaseEntry(
         versionName = "1.5",
         versionCode = 6,
         title = "Unified Shutter, Scan Reveal Flow & Consolidated Cardex",
