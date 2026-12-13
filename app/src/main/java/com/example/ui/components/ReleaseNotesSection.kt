@@ -40,6 +40,15 @@ data class AppReleaseEntry(
 
 private val appReleaseEntries = listOf(
     AppReleaseEntry(
+        versionName = "1.8",
+        versionCode = 9,
+        title = "One-Tap Automatic Update Check & Latest APK Download",
+        changes = listOf(
+            "Replaced the manual repository form in Profile Settings with a streamlined one-tap 'Check for Updates' button.",
+            "Automatically compares the latest GitHub Release (or builds/versions.json) against your installed build and launches the latest APK download immediately whenever a newer version is found."
+        )
+    ),
+    AppReleaseEntry(
         versionName = "1.7",
         versionCode = 8,
         title = "Auto-Scan Capture, Dual-Stage Crop AI & GitHub Direct Updates",

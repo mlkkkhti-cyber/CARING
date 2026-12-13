@@ -16,8 +16,22 @@ android {
     applicationId = "com.aistudio.caring.vxkmqp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 8
-    versionName = "1.7"
+    versionCode = 9
+    versionName = "1.8"
+
+    val envFile = rootProject.file(".env")
+    val envGithubRepo = if (envFile.exists()) {
+      envFile.readLines()
+        .firstOrNull { it.trim().startsWith("GITHUB_REPO=") }
+        ?.substringAfter("=")
+        ?.trim()
+        ?.trim('"', '\'')
+        .orEmpty()
+    } else ""
+    val resolvedGithubRepo = envGithubRepo.ifBlank {
+      (System.getenv("GITHUB_REPO") ?: "").trim().trim('"', '\'')
+    }
+    buildConfigField("String", "GITHUB_REPO", "\"$resolvedGithubRepo\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -76,6 +90,7 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("GITHUB_REPO")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }

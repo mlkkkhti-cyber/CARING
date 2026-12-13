@@ -4,6 +4,16 @@ Every code modification or fix increments `versionCode` and `versionName` in `ap
 
 ---
 
+## v1.8 (Build 9) — 2026-12-13
+**Title:** One-Tap Automatic Update Check & Latest APK Download  
+**APK:** `builds/CARING-v1.8-code9-debug.apk` *(debug-signed)*
+
+### Modifications
+- **One-Tap App Updates:** Replaced the manual repository input form in Profile Settings with a single **Check for Updates** button backed by `GITHUB_REPO` Secrets / one-time repo linking.
+- **Automatic Latest Verification & Download Launch:** Verifies whether your installed version is up to date; when a newer version exists on GitHub Releases or `builds/versions.json`, it automatically selects the newest APK asset and opens the download directly so Android prompts to install once downloaded.
+
+---
+
 ## v1.7 (Build 8) — 2026-12-13
 **Title:** Auto-Scan Capture, Dual-Stage Crop AI & GitHub Direct Updates  
 **APK:** `builds/CARING-v1.7-code8-debug.apk` *(debug-signed)*

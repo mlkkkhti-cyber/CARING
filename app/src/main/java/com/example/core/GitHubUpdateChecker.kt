@@ -85,17 +85,22 @@ object GitHubUpdateChecker {
         var apkUrl = ""
         var apkName = ""
         var apkSize: Long? = null
+        var bestAssetCode = -1
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val a = assets.optJSONObject(i) ?: continue
                 val aName = a.optString("name", "")
                 val dl = a.optString("browser_download_url", "")
                 if (aName.endsWith(".apk", ignoreCase = true) && dl.isNotBlank()) {
-                    apkName = aName
-                    apkUrl = dl
-                    val sz = a.optLong("size", -1L)
-                    if (sz > 0L) apkSize = sz
-                    break
+                    val candidateCode = Regex("code(\\d+)", RegexOption.IGNORE_CASE)
+                        .find(aName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+                    if (apkUrl.isBlank() || candidateCode > bestAssetCode) {
+                        bestAssetCode = candidateCode
+                        apkName = aName
+                        apkUrl = dl
+                        val sz = a.optLong("size", -1L)
+                        apkSize = if (sz > 0L) sz else null
+                    }
                 }
             }
         }
@@ -103,7 +108,7 @@ object GitHubUpdateChecker {
         val remoteVersion = tagName.ifBlank { name }.removePrefix("v").removePrefix("V")
         if (remoteVersion.isBlank()) return null
 
-        val codeFromAsset = Regex("code(\\d+)", RegexOption.IGNORE_CASE).find(apkName)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val codeFromAsset = bestAssetCode.takeIf { it > 0 }
         val isNewer = isRemoteNewer(currentVersionName, currentVersionCode, remoteVersion, codeFromAsset)
 
         return GitHubUpdateInfo(

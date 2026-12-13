@@ -65,6 +65,11 @@ class ExampleRobolectricTest {
         "body": "Faster crop scout",
         "assets": [
           {
+            "name": "CARING-v1.7-code8-debug.apk",
+            "browser_download_url": "https://github.com/octocat/CARING/releases/download/v1.8/CARING-v1.7-code8-debug.apk",
+            "size": 12000000
+          },
+          {
             "name": "CARING-v1.8-code9-debug.apk",
             "browser_download_url": "https://github.com/octocat/CARING/releases/download/v1.8/CARING-v1.8-code9-debug.apk",
             "size": 12345678

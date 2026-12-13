@@ -90,7 +90,11 @@ data class DevelopState(
 sealed interface GitHubUpdateUiState {
     data object Idle : GitHubUpdateUiState
     data object Checking : GitHubUpdateUiState
-    data class Ready(val info: GitHubUpdateInfo) : GitHubUpdateUiState
+    data class Ready(
+        val info: GitHubUpdateInfo,
+        val checkTimestampMs: Long = System.currentTimeMillis(),
+        val autoDownloadDispatched: Boolean = false
+    ) : GitHubUpdateUiState
     data class Error(val message: String) : GitHubUpdateUiState
 }
 
@@ -179,10 +183,14 @@ class CaringViewModel(
         )
 
     val githubRepo: StateFlow<String> = performancePreferences.githubRepoFlow
+        .map { saved ->
+            GitHubUpdateChecker.normalizeRepoSlug(saved)
+                .ifBlank { GitHubUpdateChecker.normalizeRepoSlug(BuildConfig.GITHUB_REPO) }
+        }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
-            initialValue = ""
+            initialValue = GitHubUpdateChecker.normalizeRepoSlug(BuildConfig.GITHUB_REPO)
         )
 
     private val _githubUpdateState = MutableStateFlow<GitHubUpdateUiState>(GitHubUpdateUiState.Idle)
@@ -241,8 +249,9 @@ class CaringViewModel(
     fun checkForGitHubUpdates(repoOverride: String? = null) {
         val raw = repoOverride ?: githubRepo.value
         val slug = GitHubUpdateChecker.normalizeRepoSlug(raw)
+            .ifBlank { GitHubUpdateChecker.normalizeRepoSlug(BuildConfig.GITHUB_REPO) }
         if (slug.isEmpty()) {
-            _githubUpdateState.value = GitHubUpdateUiState.Error("Enter a valid GitHub repo (e.g. owner/CARING).")
+            _githubUpdateState.value = GitHubUpdateUiState.Error("GitHub repository is not linked yet.")
             return
         }
         viewModelScope.launch {
@@ -253,12 +262,23 @@ class CaringViewModel(
                 currentVersionName = BuildConfig.VERSION_NAME,
                 currentVersionCode = BuildConfig.VERSION_CODE
             ).onSuccess { info ->
-                _githubUpdateState.value = GitHubUpdateUiState.Ready(info)
+                _githubUpdateState.value = GitHubUpdateUiState.Ready(
+                    info = info,
+                    checkTimestampMs = System.currentTimeMillis(),
+                    autoDownloadDispatched = false
+                )
             }.onFailure { err ->
                 _githubUpdateState.value = GitHubUpdateUiState.Error(
                     err.localizedMessage ?: "Unable to reach GitHub releases for $slug."
                 )
             }
+        }
+    }
+
+    fun markUpdateDownloadDispatched() {
+        _githubUpdateState.update { state ->
+            if (state is GitHubUpdateUiState.Ready) state.copy(autoDownloadDispatched = true)
+            else state
         }
     }
 

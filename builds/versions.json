@@ -1,9 +1,24 @@
 {
   "app": "CARING",
   "applicationId": "com.aistudio.caring.vxkmqp",
-  "latestVersion": "1.7",
-  "latestVersionCode": 8,
+  "latestVersion": "1.8",
+  "latestVersionCode": 9,
   "versions": [
+    {
+      "versionName": "1.8",
+      "versionCode": 9,
+      "date": "2026-12-13",
+      "title": "One-Tap Automatic Update Check & Latest APK Download",
+      "variant": "debug",
+      "apk": "CARING-v1.8-code9-debug.apk",
+      "modifications": [
+        "Replaced the manual GitHub repo text field and Save button in Settings with a single 'Check for Updates' button.",
+        "Automatically verifies if the installed version is the newest build, selects the highest build-code APK asset when a newer release exists, and launches the browser/Download Manager download immediately."
+      ],
+      "fixes": [
+        "Added optional GITHUB_REPO build configuration support via Secrets/.env with one-time repository link fallback."
+      ]
+    },
     {
       "versionName": "1.7",
       "versionCode": 8,

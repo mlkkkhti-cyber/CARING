@@ -32,18 +32,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.MonetizationOn
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingBag
@@ -55,6 +56,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -66,6 +68,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -141,8 +144,8 @@ fun ProfileScreen(
     onClose: () -> Unit,
     onToggleLowEndMode: (Boolean) -> Unit = {},
     onSelectDetectorMethod: (DetectorMethod) -> Unit = {},
-    onSaveGithubRepo: (String) -> Unit = {},
-    onCheckGithubUpdates: (String) -> Unit = {},
+    onCheckGithubUpdates: (String?) -> Unit = {},
+    onMarkUpdateDownloadDispatched: () -> Unit = {},
     onPurchaseOrEquipCosmetic: (String) -> Unit,
     onPurchaseStreakFreeze: () -> Unit = {},
     onUpdateSettings: (String, String, String, String, Boolean, Boolean) -> Unit,
@@ -156,6 +159,19 @@ fun ProfileScreen(
     var activeSection by remember(initialSection) { mutableStateOf(initialSection) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showAppealDialog by remember { mutableStateOf(false) }
+    var showRepoConfigDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(githubUpdateState) {
+        val ready = githubUpdateState as? GitHubUpdateUiState.Ready ?: return@LaunchedEffect
+        if (ready.info.isUpdateAvailable && !ready.autoDownloadDispatched) {
+            onMarkUpdateDownloadDispatched()
+            runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(ready.info.downloadUrl))
+                )
+            }
+        }
+    }
 
     val garageValueUsd = remember(garage) { GameCatalog.estimateGarageValueUsd(garage) }
     val myRank = remember(leaderboard, user) {
@@ -884,9 +900,8 @@ fun ProfileScreen(
                             }
                         }
 
-                        // GitHub Direct App Updates Card
+                        // One-Tap GitHub App Updates Card
                         item {
-                            var repoInput by remember(githubRepo) { mutableStateOf(githubRepo) }
                             MachinedPanel(
                                 cornerRadius = 20.dp,
                                 borderColor = CyanTelemetry.copy(alpha = 0.55f),
@@ -899,20 +914,33 @@ fun ProfileScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                                            .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(Icons.Default.CloudDownload, contentDescription = null, tint = CyanTelemetry, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(8.dp))
-                                            Text("GITHUB DIRECT UPDATES", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                            Text("APP UPDATES", style = MaterialTheme.typography.labelMedium, color = PureWhite)
                                         }
-                                        Text(
-                                            text = "v${BuildConfig.VERSION_NAME} (#${BuildConfig.VERSION_CODE})",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = TitaniumSilver
-                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = "v${BuildConfig.VERSION_NAME} (#${BuildConfig.VERSION_CODE})",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = TitaniumSilver
+                                            )
+                                            IconButton(
+                                                onClick = { showRepoConfigDialog = true },
+                                                modifier = Modifier.testTag("configure_github_repo_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Edit,
+                                                    contentDescription = "Change update repository",
+                                                    tint = TitaniumMuted,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                     HorizontalDivider(color = GraphiteBorder)
                                     Column(
@@ -920,64 +948,46 @@ fun ProfileScreen(
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Text(
-                                            text = "Check your GitHub Releases or builds/versions.json and download new APK updates directly.",
+                                            text = if (githubRepo.isNotBlank()) {
+                                                "Checks $githubRepo for the latest release, verifies if v${BuildConfig.VERSION_NAME} is the newest build, and opens the latest APK download automatically if an update is available."
+                                            } else {
+                                                "Checks GitHub for the latest release, verifies if v${BuildConfig.VERSION_NAME} is the newest build, and downloads the latest APK when an update is found."
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = TitaniumMuted
                                         )
-                                        OutlinedTextField(
-                                            value = repoInput,
-                                            onValueChange = { repoInput = it },
-                                            label = { Text("GitHub Repo (owner/CARING)") },
-                                            placeholder = { Text("owner/CARING") },
-                                            singleLine = true,
-                                            colors = OutlinedTextFieldDefaults.colors(
-                                                focusedTextColor = PureWhite,
-                                                unfocusedTextColor = PureWhite
+
+                                        Button(
+                                            onClick = {
+                                                if (githubRepo.isNotBlank()) {
+                                                    onCheckGithubUpdates(null)
+                                                } else {
+                                                    showRepoConfigDialog = true
+                                                }
+                                            },
+                                            enabled = githubUpdateState !is GitHubUpdateUiState.Checking,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = PureWhiteBright,
+                                                contentColor = ObsidianBlack
                                             ),
+                                            shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .testTag("github_repo_input")
-                                        )
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                .height(50.dp)
+                                                .testTag("check_github_updates_button")
                                         ) {
-                                            OutlinedButton(
-                                                onClick = { onSaveGithubRepo(repoInput) },
-                                                border = BorderStroke(1.dp, GraphiteBorder),
-                                                shape = RoundedCornerShape(12.dp),
-                                                modifier = Modifier
-                                                    .height(48.dp)
-                                                    .testTag("save_github_repo_button")
-                                            ) {
-                                                Text("SAVE", style = MaterialTheme.typography.labelSmall, color = PureWhite)
-                                            }
-                                            Button(
-                                                onClick = { onCheckGithubUpdates(repoInput) },
-                                                enabled = githubUpdateState !is GitHubUpdateUiState.Checking,
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = PureWhiteBright,
-                                                    contentColor = ObsidianBlack
-                                                ),
-                                                shape = RoundedCornerShape(12.dp),
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(48.dp)
-                                                    .testTag("check_github_updates_button")
-                                            ) {
-                                                if (githubUpdateState is GitHubUpdateUiState.Checking) {
-                                                    CircularProgressIndicator(
-                                                        color = ObsidianBlack,
-                                                        strokeWidth = 2.dp,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Text("CHECKING...", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                                } else {
-                                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                    Spacer(Modifier.width(6.dp))
-                                                    Text("CHECK GITHUB UPDATES", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                                }
+                                            if (githubUpdateState is GitHubUpdateUiState.Checking) {
+                                                CircularProgressIndicator(
+                                                    color = ObsidianBlack,
+                                                    strokeWidth = 2.dp,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("CHECKING LATEST VERSION...", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                            } else {
+                                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("CHECK FOR UPDATES", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                             }
                                         }
 
@@ -1014,7 +1024,11 @@ fun ProfileScreen(
                                                             verticalAlignment = Alignment.CenterVertically
                                                         ) {
                                                             Text(
-                                                                text = if (info.isUpdateAvailable) "UPDATE READY: v${info.remoteVersionName}" else "UP TO DATE: v${info.remoteVersionName}",
+                                                                text = if (info.isUpdateAvailable) {
+                                                                    "NEW VERSION FOUND: v${info.remoteVersionName}"
+                                                                } else {
+                                                                    "UP TO DATE (LATEST: v${info.remoteVersionName})"
+                                                                },
                                                                 style = MaterialTheme.typography.labelMedium,
                                                                 color = badgeColor,
                                                                 fontWeight = FontWeight.Bold
@@ -1035,33 +1049,40 @@ fun ProfileScreen(
                                                             maxLines = 6,
                                                             overflow = TextOverflow.Ellipsis
                                                         )
-                                                        Button(
-                                                            onClick = {
-                                                                runCatching {
-                                                                    context.startActivity(
-                                                                        Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl))
-                                                                    )
-                                                                }
-                                                            },
-                                                            colors = ButtonDefaults.buttonColors(
-                                                                containerColor = badgeColor,
-                                                                contentColor = PureWhiteBright
-                                                            ),
-                                                            shape = RoundedCornerShape(12.dp),
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .height(48.dp)
-                                                                .testTag("download_github_update_button")
-                                                        ) {
-                                                            Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                                            Spacer(Modifier.width(8.dp))
+                                                        if (info.isUpdateAvailable) {
                                                             Text(
-                                                                text = if (info.isUpdateAvailable) "DOWNLOAD APK (${info.assetName})" else "RE-DOWNLOAD (${info.assetName})",
+                                                                text = "Latest APK download started in your browser/Download Manager — tap the downloaded file to install.",
                                                                 style = MaterialTheme.typography.labelSmall,
-                                                                fontWeight = FontWeight.Bold,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis
+                                                                color = PureWhite
                                                             )
+                                                            Button(
+                                                                onClick = {
+                                                                    runCatching {
+                                                                        context.startActivity(
+                                                                            Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl))
+                                                                        )
+                                                                    }
+                                                                },
+                                                                colors = ButtonDefaults.buttonColors(
+                                                                    containerColor = CrimsonRed,
+                                                                    contentColor = PureWhiteBright
+                                                                ),
+                                                                shape = RoundedCornerShape(12.dp),
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .height(48.dp)
+                                                                    .testTag("download_github_update_button")
+                                                            ) {
+                                                                Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                                Spacer(Modifier.width(8.dp))
+                                                                Text(
+                                                                    text = "DOWNLOAD & INSTALL (${info.assetName})",
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
                                                         }
                                                         if (info.htmlUrl.isNotBlank() && info.htmlUrl != info.downloadUrl) {
                                                             TextButton(
@@ -1074,9 +1095,9 @@ fun ProfileScreen(
                                                                 },
                                                                 modifier = Modifier.align(Alignment.End)
                                                             ) {
-                                                                Icon(Icons.Default.OpenInNew, contentDescription = null, tint = TitaniumSilver, modifier = Modifier.size(14.dp))
+                                                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = TitaniumSilver, modifier = Modifier.size(14.dp))
                                                                 Spacer(Modifier.width(4.dp))
-                                                                Text("OPEN ON GITHUB", style = MaterialTheme.typography.labelSmall, color = TitaniumSilver)
+                                                                Text("VIEW RELEASE NOTES", style = MaterialTheme.typography.labelSmall, color = TitaniumSilver)
                                                             }
                                                         }
                                                     }
@@ -1456,6 +1477,51 @@ fun ProfileScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showAppealDialog = false }) { Text("Cancel", color = TitaniumSilver) }
+            }
+        )
+    }
+
+    // One-Time Link / Change GitHub Update Repository Dialog
+    if (showRepoConfigDialog) {
+        var repoDraft by remember(githubRepo) { mutableStateOf(githubRepo) }
+        AlertDialog(
+            onDismissRequest = { showRepoConfigDialog = false },
+            containerColor = CarbonElevated,
+            title = { Text("UPDATE REPOSITORY", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Enter your GitHub repository once (e.g. username/CARING). Future clicks on Check for Updates will run automatically.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TitaniumMuted
+                    )
+                    OutlinedTextField(
+                        value = repoDraft,
+                        onValueChange = { repoDraft = it },
+                        label = { Text("GitHub Repo (owner/CARING)") },
+                        placeholder = { Text("owner/CARING") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("github_repo_dialog_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showRepoConfigDialog = false
+                        onCheckGithubUpdates(repoDraft)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
+                    modifier = Modifier.testTag("github_repo_dialog_confirm")
+                ) {
+                    Text("CHECK NOW", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRepoConfigDialog = false }) { Text("Cancel", color = TitaniumSilver) }
             }
         )
     }
