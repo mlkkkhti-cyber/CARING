@@ -447,7 +447,12 @@ fun CollectionScreen(
                         } else {
                             Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Identify Car Label with AI (0 XP)", color = PureWhite)
+                            val label = if (item.manufacturer.equals("Imported", ignoreCase = true)) {
+                                "Identify Car Label with AI (0 XP)"
+                            } else {
+                                "Re-run AI Label Check (0 XP)"
+                            }
+                            Text(label, color = PureWhite)
                         }
                     }
                 }

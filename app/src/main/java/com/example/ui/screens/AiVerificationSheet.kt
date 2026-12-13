@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.data.ai.VehicleRecognitionEngine
 import com.example.data.model.AlternativeIdentification
 import com.example.data.model.RarityTier
 import com.example.ui.components.ConfidenceMeterRow
@@ -409,6 +410,20 @@ fun AiVerificationContent(
                             color = RarityLegendary
                         )
                     }
+                    if (candidate.estimatedSpecs.isNotBlank()) {
+                        Text(
+                            text = "Specs: ${candidate.estimatedSpecs}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TitaniumSilver
+                        )
+                    }
+                    if (candidate.disambiguationNote.isNotBlank()) {
+                        Text(
+                            text = "Distinction: ${candidate.disambiguationNote}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = EmeraldSuccess
+                        )
+                    }
                 } else {
                     OutlinedTextField(
                         value = manufacturer,
@@ -701,7 +716,9 @@ fun AiVerificationContent(
                         shareToDiscover
                     )
                 },
-                enabled = !state.isSubmitting && manufacturer.isNotBlank() && model.isNotBlank(),
+                enabled = !state.isSubmitting &&
+                    !VehicleRecognitionEngine.isGenericOrBlank(manufacturer) &&
+                    !VehicleRecognitionEngine.isGenericOrBlank(model),
                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
                 modifier = Modifier
                     .weight(0.6f)

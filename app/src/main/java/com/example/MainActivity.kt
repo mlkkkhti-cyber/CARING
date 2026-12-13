@@ -188,7 +188,7 @@ fun CaringMainScaffold(
     val encyclopediaResearch by viewModel.encyclopediaResearch.collectAsStateWithLifecycle()
     val likedPostIds by viewModel.likedPostIds.collectAsStateWithLifecycle()
     val identifyingImportedId by viewModel.identifyingImportedId.collectAsStateWithLifecycle()
-    val isImportingUpload by viewModel.isImportingUpload.collectAsStateWithLifecycle()
+    val importState by viewModel.importState.collectAsStateWithLifecycle()
     val banner by viewModel.statusBanner.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -320,7 +320,7 @@ fun CaringMainScaffold(
                             val defaultLoc = (userState as? DataUiState.Success)?.data?.shareLocationDefault ?: false
                             CameraSpotScreen(
                                 captureState = captureState,
-                                isImportingUpload = isImportingUpload,
+                                importState = importState,
                                 defaultShareLocation = defaultLoc,
                                 onBitmapCaptured = viewModel::setCapturedBitmap,
                                 onPhotoImported = { bmp ->
@@ -328,6 +328,7 @@ fun CaringMainScaffold(
                                         navigateToTab(ROUTE_COLLECTION)
                                     }
                                 },
+                                onDismissImportError = viewModel::clearImportError,
                                 onRotatePhoto = viewModel::rotateCapturedPhoto,
                                 onCropPhoto = viewModel::cropCapturedPhoto,
                                 onAnalyzePhoto = viewModel::analyzeCurrentPhoto,

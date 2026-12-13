@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.R
 import com.example.core.OperationType
 import com.example.core.handleFirestoreError
+import com.example.data.ai.VehicleRecognitionEngine
 import com.example.data.model.AiFeedback
 import com.example.data.model.AntiCheatAppeal
 import com.example.data.model.DiscoverPost
@@ -411,6 +412,11 @@ class CaringRepository(
         isDuplicateImage: Boolean
     ): Result<SightingSubmissionOutcome> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        if (VehicleRecognitionEngine.isGenericOrBlank(req.manufacturer) ||
+            VehicleRecognitionEngine.isGenericOrBlank(req.model)
+        ) {
+            return Result.failure(IllegalArgumentException("No car detected — a valid make and model are required."))
+        }
         val sightingId = "spot_${UUID.randomUUID().toString().replace("-", "").take(18)}"
         val path = "users/$uid/garage/$sightingId"
         return try {
@@ -602,31 +608,47 @@ class CaringRepository(
     }
 
     suspend fun importUploadedPhotoToGarage(
+        manufacturer: String,
+        model: String,
+        generation: String,
+        yearEstimate: String,
+        trim: String,
+        rarity: RarityTier,
         photoBase64: String,
         perceptualHash: String,
-        photoQualityScore: Int
+        photoQualityScore: Int,
+        aiConfidenceModel: Int,
+        aiConfidenceGeneration: Int,
+        aiConfidenceVariant: Int,
+        visualEvidence: String,
+        researchSources: String
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        if (VehicleRecognitionEngine.isGenericOrBlank(manufacturer) ||
+            VehicleRecognitionEngine.isGenericOrBlank(model)
+        ) {
+            return Result.failure(IllegalArgumentException("No car detected in uploaded image — not added to Garage."))
+        }
         val sightingId = "imp_${UUID.randomUUID().toString().replace("-", "").take(18)}"
         val path = "users/$uid/garage/$sightingId"
         return try {
             db.document(path).set(
                 mapOf(
                     "userId" to uid,
-                    "manufacturer" to "Imported",
-                    "model" to "Gallery Vehicle",
-                    "generation" to "Imported",
-                    "yearEstimate" to "N/A",
-                    "trim" to "Uploaded Photo",
-                    "rarity" to "Common",
+                    "manufacturer" to manufacturer.trim().take(60),
+                    "model" to model.trim().take(80),
+                    "generation" to generation.trim().take(60).ifBlank { "Unverified" },
+                    "yearEstimate" to yearEstimate.trim().take(30).ifBlank { "Unknown" },
+                    "trim" to trim.trim().take(80).ifBlank { "Standard" },
+                    "rarity" to rarity.label,
                     "photoBase64" to photoBase64.take(440_000),
                     "perceptualHash" to perceptualHash.take(64),
                     "photoQualityScore" to photoQualityScore.toLong().coerceIn(0, 100),
-                    "aiConfidenceModel" to 0L,
-                    "aiConfidenceGeneration" to 0L,
-                    "aiConfidenceVariant" to 0L,
-                    "visualEvidence" to "Imported from device gallery (no XP, achievements, or makes awarded).",
-                    "researchSources" to "",
+                    "aiConfidenceModel" to aiConfidenceModel.toLong().coerceIn(0, 100),
+                    "aiConfidenceGeneration" to aiConfidenceGeneration.toLong().coerceIn(0, 100),
+                    "aiConfidenceVariant" to aiConfidenceVariant.toLong().coerceIn(0, 100),
+                    "visualEvidence" to visualEvidence.ifBlank { "Detected from imported photo (0 XP • No achievements or makes)." }.take(800),
+                    "researchSources" to researchSources.take(800),
                     "userCorrected" to false,
                     "locationCity" to "",
                     "locationCountry" to "",

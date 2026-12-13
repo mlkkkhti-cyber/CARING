@@ -90,15 +90,17 @@ import com.example.ui.theme.PureWhite
 import com.example.ui.theme.TitaniumMuted
 import com.example.ui.theme.TitaniumSilver
 import com.example.ui.viewmodel.CapturePipelineState
+import com.example.ui.viewmodel.ImportDetectionState
 import java.io.File
 
 @Composable
 fun CameraSpotScreen(
     captureState: CapturePipelineState,
-    isImportingUpload: Boolean,
+    importState: ImportDetectionState,
     defaultShareLocation: Boolean,
     onBitmapCaptured: (android.graphics.Bitmap) -> Unit,
     onPhotoImported: (android.graphics.Bitmap) -> Unit,
+    onDismissImportError: () -> Unit,
     onRotatePhoto: () -> Unit,
     onCropPhoto: (Float) -> Unit,
     onAnalyzePhoto: () -> Unit,
@@ -138,7 +140,7 @@ fun CameraSpotScreen(
     }
 
     // Zero-permission Android Photo Picker (Google Play policy compliant):
-    // Uploaded gallery photos land directly in Garage labeled "Imported" with 0 XP / no achievements.
+    // Uploaded gallery photos now pass through CARING AI detection before entering Garage as "Imported" (0 XP).
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -442,7 +444,7 @@ fun CameraSpotScreen(
                 Text("Spot Vehicles Live or Upload", style = MaterialTheme.typography.headlineMedium, color = PureWhite)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Grant camera access to photograph cars in the wild for AI detection and XP, or upload an image directly to your Garage as Imported.",
+                    text = "Grant camera access to photograph cars for full XP & rewards, or upload a car photo for AI verification into your Garage as Imported (0 XP).",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TitaniumSilver
                 )
@@ -525,10 +527,12 @@ fun CameraSpotScreen(
         ) {
             OutlinedButton(
                 onClick = {
+                    onDismissImportError()
                     photoPickerLauncher.launch(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
                 },
+                enabled = !importState.isDetecting,
                 border = BorderStroke(1.dp, GraphiteBorder),
                 modifier = Modifier.testTag("gallery_pick_button")
             ) {
@@ -585,25 +589,91 @@ fun CameraSpotScreen(
             }
         }
 
-        if (isImportingUpload) {
+        if (importState.errorMessage != null && !importState.isDetecting) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = CarbonElevated,
+                border = BorderStroke(1.5.dp, CrimsonRed),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 112.dp)
+                    .testTag("import_detection_error_card")
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "No Car Detected — Not Added to Garage",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = CrimsonRed,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = importState.errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PureWhite
+                        )
+                    }
+                    IconButton(onClick = onDismissImportError) {
+                        Icon(Icons.Default.Close, contentDescription = "Dismiss upload alert", tint = TitaniumSilver)
+                    }
+                }
+            }
+        }
+
+        if (importState.isDetecting) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(ObsidianBlack.copy(alpha = 0.72f)),
+                    .background(ObsidianBlack.copy(alpha = 0.80f)),
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = CarbonElevated,
-                    border = BorderStroke(1.dp, GraphiteBorder)
+                    border = BorderStroke(1.dp, CrimsonRed),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp)
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier.padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        CircularProgressIndicator(color = CrimsonRed, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                        Text("Importing photo to Garage...", color = PureWhite, style = MaterialTheme.typography.titleMedium)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(color = CrimsonRed, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                            Text("CARING AI Detecting Uploaded Car...", color = PureWhite, style = MaterialTheme.typography.titleMedium)
+                        }
+                        val currentStep = importState.currentStage?.stepNumber ?: 1
+                        RecognitionStage.entries.forEach { stage ->
+                            val done = stage.stepNumber < currentStep
+                            val active = stage.stepNumber == currentStep
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = when {
+                                        done -> EmeraldSuccess
+                                        active -> CrimsonRed
+                                        else -> GraphiteBorder
+                                    },
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "${stage.stepNumber}. ${stage.label}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (done || active) PureWhite else TitaniumMuted
+                                )
+                            }
+                        }
                     }
                 }
             }

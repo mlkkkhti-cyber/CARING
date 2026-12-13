@@ -40,6 +40,17 @@ data class AppReleaseEntry(
 
 private val appReleaseEntries = listOf(
     AppReleaseEntry(
+        versionName = "1.2",
+        versionCode = 3,
+        title = "Strict Car Detection Gate & Smarter Multi-Stage AI",
+        changes = listOf(
+            "Uploaded gallery photos now run through full CARING AI detection before entering Garage — non-car images are blocked with a clear explanation instead of being saved.",
+            "Enforced strict automobile confirmation on both Camera sightings and Gallery uploads (placeholder/generic 'Unknown' or non-car outputs cannot enter Garage).",
+            "Upgraded AI engine with chain-of-thought subject gating (visualInventory + subjectCategory), higher-res 1536px scene analysis, and automatic Pass 2 full-resolution crop-zoom forensic refinement.",
+            "Added foreground hero salience ranking for multi-car shots, canonical manufacturer normalization, catalog rarity floor protection, trim disambiguation notes, and engine spec summaries."
+        )
+    ),
+    AppReleaseEntry(
         versionName = "1.1",
         versionCode = 2,
         title = "AI Detector Fix & Camera-vs-Imported Split",

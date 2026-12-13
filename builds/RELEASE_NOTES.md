@@ -4,6 +4,24 @@ Every code modification or fix increments `versionCode` and `versionName` in `ap
 
 ---
 
+## v1.2 (Build 3) — 2026-12-13
+**Title:** Strict Car Detection Gate & Smarter Multi-Stage AI  
+**APK:** `builds/CARING-v1.2-code3-debug.apk` *(debug-signed)*
+
+### Modifications
+- **AI Detection Required for Imported Photos:** Gallery uploads now pass through the full CARING AI multi-stage detector (with live 5-stage progress) before entering Garage. Detected cars save with their real make, model, generation, year, trim, and confidence while keeping `IMPORTED` status (`0 XP`, `0 Coins`, excluded from Makes, Dex %, Achievements, Missions, and Discover).
+- **Strict Non-Car Gate (Camera & Upload):** Photos with no automobile detected (people, objects, blank/blurry frames, non-cars, or unidentified placeholders) are blocked from entering the Garage with a clear explanation card.
+- **Smarter Multi-Stage AI Engine:**
+  - Added chain-of-thought subject gating (`visualInventory`, `subjectCategory`, `rejectionReason`) and `1536px` scene analysis.
+  - Added **Pass 2 Full-Res Crop-Zoom Forensic Refinement** that crops around the primary vehicle directly from the full-resolution image to inspect badges, exhausts, diffusers, calipers, and lights.
+  - Added **Foreground Hero Salience Ranking** so the main car is selected #1 even in crowded parking lots, plus canonical manufacturer normalization, catalog rarity floors, engine specs, and trim disambiguation notes.
+
+### Fixes
+- Fixed gallery uploads saving into Garage even when no car was present or detected.
+- Fixed generic `"Unknown"` placeholder responses and low-confidence guesses slipping past verification.
+
+---
+
 ## v1.1 (Build 2) — 2026-12-13
 **Title:** AI Detector Fix & Camera-vs-Imported Split  
 **APK:** `builds/CARING-v1.1-code2-debug.apk` *(debug-signed)*

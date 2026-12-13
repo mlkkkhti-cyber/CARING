@@ -104,18 +104,59 @@ object ImageProcessor {
     }
 
     fun cropNormalizedBox(source: Bitmap, ymin: Int, xmin: Int, ymax: Int, xmax: Int): Bitmap {
+        return cropNormalizedBoxPadded(source, ymin, xmin, ymax, xmax, padFraction = 0f)
+    }
+
+    fun cropNormalizedBoxPadded(
+        source: Bitmap,
+        ymin: Int,
+        xmin: Int,
+        ymax: Int,
+        xmax: Int,
+        padFraction: Float = 0.08f
+    ): Bitmap {
         if (source.width < 4 || source.height < 4) return source
-        val x1 = ((xmin.coerceIn(0, 990) / 1000f) * source.width).roundToInt()
-            .coerceIn(0, source.width - 2)
-        val y1 = ((ymin.coerceIn(0, 990) / 1000f) * source.height).roundToInt()
-            .coerceIn(0, source.height - 2)
-        val x2 = ((xmax.coerceIn(xmin + 10, 1000) / 1000f) * source.width).roundToInt()
-            .coerceIn(x1 + 1, source.width)
-        val y2 = ((ymax.coerceIn(ymin + 10, 1000) / 1000f) * source.height).roundToInt()
-            .coerceIn(y1 + 1, source.height)
+        val safeXmin = xmin.coerceIn(0, 990)
+        val safeYmin = ymin.coerceIn(0, 990)
+        val safeXmax = xmax.coerceIn(safeXmin + 10, 1000)
+        val safeYmax = ymax.coerceIn(safeYmin + 10, 1000)
+
+        val padX = ((safeXmax - safeXmin) * padFraction).roundToInt()
+        val padY = ((safeYmax - safeYmin) * padFraction).roundToInt()
+
+        val pXmin = (safeXmin - padX).coerceIn(0, 990)
+        val pYmin = (safeYmin - padY).coerceIn(0, 990)
+        val pXmax = (safeXmax + padX).coerceIn(pXmin + 10, 1000)
+        val pYmax = (safeYmax + padY).coerceIn(pYmin + 10, 1000)
+
+        val x1 = ((pXmin / 1000f) * source.width).roundToInt().coerceIn(0, source.width - 2)
+        val y1 = ((pYmin / 1000f) * source.height).roundToInt().coerceIn(0, source.height - 2)
+        val x2 = ((pXmax / 1000f) * source.width).roundToInt().coerceIn(x1 + 1, source.width)
+        val y2 = ((pYmax / 1000f) * source.height).roundToInt().coerceIn(y1 + 1, source.height)
         val w = (x2 - x1).coerceIn(1, source.width - x1)
         val h = (y2 - y1).coerceIn(1, source.height - y1)
         return Bitmap.createBitmap(source, x1, y1, w, h)
+    }
+
+    fun isUnusableBlankFrame(source: Bitmap): Boolean {
+        if (source.width < 32 || source.height < 32) return true
+        val sample = Bitmap.createScaledBitmap(source, 48, 48, true)
+        var edgeEnergy = 0.0
+        var flatCount = 0
+        val total = 48 * 48
+        var prevLum = luminance(sample.getPixel(0, 0))
+        for (y in 0 until 48) {
+            for (x in 0 until 48) {
+                val lum = luminance(sample.getPixel(x, y))
+                val diff = abs(lum - prevLum)
+                edgeEnergy += diff
+                if (diff < 2) flatCount++
+                prevLum = lum
+            }
+        }
+        val avgEdge = edgeEnergy / total
+        val flatRatio = flatCount.toDouble() / total
+        return avgEdge < 0.7 && flatRatio > 0.97
     }
 
     fun scaleForGemini(source: Bitmap, maxEdge: Int = 1280): Bitmap {

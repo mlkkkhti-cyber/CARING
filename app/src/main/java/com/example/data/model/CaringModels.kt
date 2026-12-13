@@ -196,9 +196,9 @@ data class AntiCheatAppeal(
 // --- AI Recognition Pipeline Domain Models ---
 
 enum class RecognitionStage(val stepNumber: Int, val label: String) {
-    PREPROCESSING(1, "Image Preprocessing & Quality Audit"),
-    DETECTION(2, "Multi-Vehicle Detection & Cue Extraction"),
-    IDENTIFICATION(3, "Generation, Trim & Confidence Analysis"),
+    PREPROCESSING(1, "Image Quality & Scene Audit"),
+    DETECTION(2, "Multi-Vehicle Detection & Subject Gate"),
+    IDENTIFICATION(3, "Forensic Crop-Zoom, Trim & Calibration"),
     WEB_RESEARCH(4, "Internet-Connected Spec & Reference Check"),
     COMPLETE(5, "Final Verification Ready")
 }
@@ -246,6 +246,8 @@ data class DetectedVehicleCandidate(
     val uncertaintyNotes: String,
     val badgeMismatchWarning: String,
     val alternatives: List<AlternativeIdentification>,
+    val disambiguationNote: String = "",
+    val estimatedSpecs: String = "",
     val webVerificationSummary: String = "",
     val webSearchQueries: List<String> = emptyList(),
     val webSources: List<GroundingSource> = emptyList()
@@ -254,7 +256,9 @@ data class DetectedVehicleCandidate(
 data class MultiVehicleAnalysis(
     val photoCondition: String,
     val isVehiclePresent: Boolean,
-    val vehicles: List<DetectedVehicleCandidate>
+    val vehicles: List<DetectedVehicleCandidate>,
+    val subjectCategory: String = "Automobile",
+    val rejectionReason: String = ""
 )
 
 // --- Game Catalog Definitions (Missions, Achievements, Cosmetics) ---

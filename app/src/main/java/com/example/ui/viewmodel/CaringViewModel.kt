@@ -66,6 +66,12 @@ data class EncyclopediaResearchState(
     val error: String? = null
 )
 
+data class ImportDetectionState(
+    val isDetecting: Boolean = false,
+    val currentStage: RecognitionStage? = null,
+    val errorMessage: String? = null
+)
+
 class CaringViewModel(
     private val repository: CaringRepository,
     private val aiEngine: VehicleRecognitionEngine,
@@ -125,8 +131,8 @@ class CaringViewModel(
     private val _identifyingImportedId = MutableStateFlow<String?>(null)
     val identifyingImportedId: StateFlow<String?> = _identifyingImportedId.asStateFlow()
 
-    private val _isImportingUpload = MutableStateFlow(false)
-    val isImportingUpload: StateFlow<Boolean> = _isImportingUpload.asStateFlow()
+    private val _importState = MutableStateFlow(ImportDetectionState())
+    val importState: StateFlow<ImportDetectionState> = _importState.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -138,6 +144,10 @@ class CaringViewModel(
 
     fun clearStatusBanner() {
         _statusBanner.value = null
+    }
+
+    fun clearImportError() {
+        _importState.update { it.copy(errorMessage = null) }
     }
 
     fun setCapturedBitmap(bitmap: Bitmap) {
@@ -172,28 +182,84 @@ class CaringViewModel(
 
     fun importUploadedPhotoToGarage(bitmap: Bitmap, onImported: () -> Unit) {
         viewModelScope.launch {
-            _isImportingUpload.value = true
+            _importState.value = ImportDetectionState(
+                isDetecting = true,
+                currentStage = RecognitionStage.PREPROCESSING,
+                errorMessage = null
+            )
             try {
+                if (ImageProcessor.isUnusableBlankFrame(bitmap)) {
+                    _importState.value = ImportDetectionState(
+                        isDetecting = false,
+                        errorMessage = "Uploaded image is blank or unreadable. Pick a clear photo of a car."
+                    )
+                    return@launch
+                }
+
                 val report = ImageProcessor.assessPhotoQuality(bitmap)
+                val result = aiEngine.analyzePhotograph(bitmap, report) { stage ->
+                    _importState.update { it.copy(currentStage = stage) }
+                }
+                val lead = result.vehicles.firstOrNull()
+                if (!VehicleRecognitionEngine.hasConfirmedCar(result) || lead == null) {
+                    val reason = result.rejectionReason.ifBlank {
+                        "No car detected in this image. Only photos containing a recognizable car can go into your Garage."
+                    }
+                    _importState.value = ImportDetectionState(
+                        isDetecting = false,
+                        currentStage = null,
+                        errorMessage = reason
+                    )
+                    return@launch
+                }
+
                 val hash = ImageProcessor.computePerceptualHash(bitmap)
                 val compressedBase64 = ImageProcessor.compressForFirestoreBase64(bitmap)
+                val evidenceText = (lead.visualEvidence + listOfNotNull(
+                    lead.disambiguationNote.takeIf { it.isNotBlank() },
+                    lead.estimatedSpecs.takeIf { it.isNotBlank() }
+                )).joinToString(" • ")
+
                 repository.importUploadedPhotoToGarage(
+                    manufacturer = lead.manufacturer,
+                    model = lead.model,
+                    generation = lead.generation,
+                    yearEstimate = lead.yearRange,
+                    trim = lead.trim,
+                    rarity = lead.rarity,
                     photoBase64 = compressedBase64,
                     perceptualHash = hash,
-                    photoQualityScore = report.score
+                    photoQualityScore = report.score,
+                    aiConfidenceModel = lead.modelConfidence,
+                    aiConfidenceGeneration = lead.generationConfidence,
+                    aiConfidenceVariant = lead.variantConfidence,
+                    visualEvidence = evidenceText,
+                    researchSources = lead.webSources.joinToString(", ") { "${it.title} (${it.url})" }
                 ).onSuccess {
                     _captureState.value = CapturePipelineState()
-                    _statusBanner.value = "Photo imported to Garage (0 XP • No achievements or makes awarded)."
+                    _importState.value = ImportDetectionState()
+                    _statusBanner.value = "Detected ${lead.manufacturer} ${lead.model} (${lead.generation}) — Saved to Garage as IMPORTED (0 XP)."
                     onImported()
                 }.onFailure { err ->
-                    _statusBanner.value = err.localizedMessage ?: "Failed to import image to Garage."
+                    _importState.value = ImportDetectionState(
+                        isDetecting = false,
+                        errorMessage = err.localizedMessage ?: "Failed to save detected car to Garage."
+                    )
                 }
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Imported car detection timed out", e)
+                _importState.value = ImportDetectionState(
+                    isDetecting = false,
+                    errorMessage = "Car detection timed out. Check your connection and try again."
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _statusBanner.value = e.localizedMessage ?: "Failed to import image."
-            } finally {
-                _isImportingUpload.value = false
+                Log.e(TAG, "Imported car detection failed", e)
+                _importState.value = ImportDetectionState(
+                    isDetecting = false,
+                    errorMessage = e.localizedMessage ?: "AI car detection failed."
+                )
             }
         }
     }
@@ -207,11 +273,18 @@ class CaringViewModel(
         viewModelScope.launch {
             _identifyingImportedId.value = sighting.id
             try {
-                val result = aiEngine.analyzePhotograph(bmp) { }
+                val report = ImageProcessor.assessPhotoQuality(bmp)
+                val result = aiEngine.analyzePhotograph(bmp, report) { }
                 val first = result.vehicles.firstOrNull()
-                if (!result.isVehiclePresent || first == null) {
-                    _statusBanner.value = "No vehicle clearly detected in imported image."
+                if (!VehicleRecognitionEngine.hasConfirmedCar(result) || first == null) {
+                    _statusBanner.value = result.rejectionReason.ifBlank {
+                        "No vehicle clearly detected in imported image."
+                    }
                 } else {
+                    val evidenceText = (first.visualEvidence + listOfNotNull(
+                        first.disambiguationNote.takeIf { it.isNotBlank() },
+                        first.estimatedSpecs.takeIf { it.isNotBlank() }
+                    )).joinToString(" • ")
                     repository.updateImportedSightingDetails(
                         sightingId = sighting.id,
                         manufacturer = first.manufacturer,
@@ -223,7 +296,7 @@ class CaringViewModel(
                         aiConfidenceModel = first.modelConfidence,
                         aiConfidenceGeneration = first.generationConfidence,
                         aiConfidenceVariant = first.variantConfidence,
-                        visualEvidence = first.visualEvidence.joinToString(" • "),
+                        visualEvidence = evidenceText,
                         researchSources = first.webSources.joinToString(", ") { "${it.title} (${it.url})" }
                     ).onSuccess {
                         _statusBanner.value = "Identified ${first.manufacturer} ${first.model} (Imported • 0 XP)."
@@ -245,6 +318,17 @@ class CaringViewModel(
     fun analyzeCurrentPhoto() {
         val bmp = _captureState.value.activeBitmap ?: return
         viewModelScope.launch {
+            if (ImageProcessor.isUnusableBlankFrame(bmp)) {
+                _captureState.update {
+                    it.copy(
+                        isAnalyzing = false,
+                        currentStage = null,
+                        analysis = null,
+                        errorMessage = "Photo appears blank or unreadable. Capture a clear photo of an automobile."
+                    )
+                }
+                return@launch
+            }
             _captureState.update {
                 it.copy(
                     isAnalyzing = true,
@@ -255,15 +339,18 @@ class CaringViewModel(
                 )
             }
             try {
-                val result = aiEngine.analyzePhotograph(bmp) { stage ->
+                val result = aiEngine.analyzePhotograph(bmp, _captureState.value.qualityReport) { stage ->
                     _captureState.update { it.copy(currentStage = stage) }
                 }
-                if (!result.isVehiclePresent || result.vehicles.isEmpty()) {
+                if (!VehicleRecognitionEngine.hasConfirmedCar(result)) {
                     _captureState.update {
                         it.copy(
                             isAnalyzing = false,
                             currentStage = null,
-                            errorMessage = "No vehicle clearly detected in frame. Try closer framing or better lighting."
+                            analysis = null,
+                            errorMessage = result.rejectionReason.ifBlank {
+                                "No car clearly detected in frame. Try closer framing or better lighting."
+                            }
                         )
                     }
                 } else {
@@ -389,6 +476,16 @@ class CaringViewModel(
         }
         val state = _captureState.value
         val bmp = state.activeBitmap ?: return
+        if (!VehicleRecognitionEngine.hasConfirmedCar(state.analysis)) {
+            _captureState.update { it.copy(errorMessage = "Cannot save sighting: no confirmed car detected.") }
+            return
+        }
+        val cleanMake = VehicleRecognitionEngine.normalizeManufacturer(manufacturer)
+        val cleanModel = model.trim()
+        if (VehicleRecognitionEngine.isGenericOrBlank(cleanMake) || VehicleRecognitionEngine.isGenericOrBlank(cleanModel)) {
+            _captureState.update { it.copy(errorMessage = "Enter a valid vehicle manufacturer and model.") }
+            return
+        }
         val candidate = state.analysis?.vehicles?.getOrNull(state.selectedVehicleIndex)
         val garage = (garageState.value as? DataUiState.Success)?.data.orEmpty()
         val missions = (missionsState.value as? DataUiState.Success)?.data.orEmpty()
@@ -397,9 +494,15 @@ class CaringViewModel(
             _captureState.update { it.copy(isSubmitting = true, errorMessage = null) }
             val compressedBase64 = ImageProcessor.compressForFirestoreBase64(bmp)
             val isNight = state.qualityReport?.lightingCondition?.contains("Night", true) == true
+            val evidenceText = candidate?.let { c ->
+                (c.visualEvidence + listOfNotNull(
+                    c.disambiguationNote.takeIf { it.isNotBlank() },
+                    c.estimatedSpecs.takeIf { it.isNotBlank() }
+                )).joinToString(" • ")
+            }.orEmpty()
             val req = SightingSubmissionRequest(
-                manufacturer = manufacturer,
-                model = model,
+                manufacturer = cleanMake,
+                model = cleanModel,
                 generation = generation,
                 yearEstimate = yearEstimate,
                 trim = trim,
@@ -410,7 +513,7 @@ class CaringViewModel(
                 aiConfidenceModel = candidate?.modelConfidence ?: 0,
                 aiConfidenceGeneration = candidate?.generationConfidence ?: 0,
                 aiConfidenceVariant = candidate?.variantConfidence ?: 0,
-                visualEvidence = candidate?.visualEvidence?.joinToString(" • ").orEmpty(),
+                visualEvidence = evidenceText,
                 researchSources = candidate?.webSources?.joinToString(", ") { "${it.title} (${it.url})" }.orEmpty(),
                 userCorrected = userCorrected,
                 locationCity = locationCity,

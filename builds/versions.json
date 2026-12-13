@@ -1,9 +1,27 @@
 {
   "app": "CARING",
   "applicationId": "com.aistudio.caring.vxkmqp",
-  "latestVersion": "1.1",
-  "latestVersionCode": 2,
+  "latestVersion": "1.2",
+  "latestVersionCode": 3,
   "versions": [
+    {
+      "versionName": "1.2",
+      "versionCode": 3,
+      "date": "2026-12-13",
+      "title": "Strict Car Detection Gate & Smarter Multi-Stage AI",
+      "variant": "debug",
+      "apk": "CARING-v1.2-code3-debug.apk",
+      "modifications": [
+        "Gallery photo uploads now run through CARING AI detection before entering Garage: detected cars save with full vehicle labels while keeping IMPORTED status (0 XP, 0 Coins, no achievements/makes).",
+        "Added strict non-car rejection across both Camera and Upload flows so blank frames, non-vehicle objects, and unidentified images cannot be added to Garage.",
+        "Upgraded VehicleRecognitionEngine with chain-of-thought subject gating (visualInventory + subjectCategory + rejectionReason), 1536px scene scaling, and full-res padded crop-zoom Pass 2 forensic refinement.",
+        "Added foreground hero salience sorting for multi-car scenes, canonical manufacturer normalization, catalog rarity floor calibration, engine spec summaries, and trim disambiguation explanations in AiVerificationSheet."
+      ],
+      "fixes": [
+        "Fixed gallery uploads blindly saving non-car photos into Garage without detection.",
+        "Fixed generic/Unknown placeholder detections or tiny background cars eclipsing the hero subject in busy scenes."
+      ]
+    },
     {
       "versionName": "1.1",
       "versionCode": 2,
