@@ -2,6 +2,7 @@ package com.example.data.ai
 
 import android.graphics.Bitmap
 import android.util.Log
+import com.example.core.DetectorMethod
 import com.example.core.ImageProcessor
 import com.example.core.PhotoQualityReport
 import com.example.data.catalog.AutomotiveCatalog
@@ -30,6 +31,9 @@ import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
@@ -37,6 +41,8 @@ import org.json.JSONObject
 import kotlin.math.abs
 
 private const val TAG = "VehicleRecognition"
+private const val SCOUT_TIMEOUT_MS = 10_000L
+private const val SPECIALIST_TIMEOUT_MS = 20_000L
 private const val PRIMARY_TIMEOUT_MS = 18_000L
 private const val FALLBACK_TIMEOUT_MS = 22_000L
 private const val REFINEMENT_TIMEOUT_MS = 9_000L
@@ -217,6 +223,33 @@ class VehicleRecognitionEngine {
         )
     )
 
+    private val scoutBoxSchema = Schema.obj(
+        properties = mapOf(
+            "ymin" to Schema.integer("Bounding box top 0-1000"),
+            "xmin" to Schema.integer("Bounding box left 0-1000"),
+            "ymax" to Schema.integer("Bounding box bottom 0-1000"),
+            "xmax" to Schema.integer("Bounding box right 0-1000"),
+            "roughLabel" to Schema.string("Brief rough subject label e.g. white sports coupe, dark SUV, red superbike")
+        )
+    )
+
+    private val scoutResponseSchema = Schema.obj(
+        properties = mapOf(
+            "visualInventory" to Schema.string("Literal description of primary objects visible"),
+            "subjectCategory" to Schema.enumeration(
+                values = listOf("Automobile", "Motorcycle_Or_Bike", "Horse", "Toy_Or_Diecast", "Non_Vehicle", "Unreadable_Blur"),
+                description = "Strict subject gate before identification"
+            ),
+            "photoCondition" to Schema.string("Angle, lighting, and clarity"),
+            "isVehiclePresent" to Schema.boolean("True only for real Automobile, Motorcycle_Or_Bike, or Horse"),
+            "rejectionReason" to Schema.string("Reason if no real subject present, else empty"),
+            "boxes" to Schema.array(
+                items = scoutBoxSchema,
+                description = "Tight 0-1000 bounding boxes for up to 3 distinct real subjects"
+            )
+        )
+    )
+
     private val systemPrompt = """
         You are CARING's master vehicle, superbike & spot-subject recognition specialist.
         Execute these steps strictly in order:
@@ -246,6 +279,44 @@ class VehicleRecognitionEngine {
         thinkingConfig = thinkingConfig {
             thinkingLevel = level
         }
+    }
+
+    private val specialistInstruction = """
+        You are CARING's dual-input tight-crop identification specialist.
+        You are given BOTH a high-resolution padded crop of ONE detected target AND full scene context.
+        Identify with surgical precision:
+        1. FULL PERFORMANCE MODEL NAMING: Include Competition/CSL/CS/Touring/GT3/GT3 RS/Type R/63 AMG directly in model. Group standard non-AMG Mercedes into Class ("CLS-Class", "C-Class", "E-Class", "S-Class", etc.) and put engine badge (e.g. "CLS 550") into trim.
+        2. READ MICRO-CUES: Inspect grille slats, headlights/DRLs, taillights, wheel spokes, brake calipers, exhaust count, badges, fairings, and paint sheen.
+        3. OEM PAINT & REALISTIC RARITY: Report exact paintColor & paintFinish (flag PTS/Matte/Carbon as isRareOemPaint = true). Calibrate rarity realistically (BMW M4 Competition = Rare; CLS 63 AMG / M4 CSL / 911 Turbo S = Epic; 911 GT3 / F40 = Legendary+).
+    """.trimIndent()
+
+    private val scoutBoxModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.5-flash-lite",
+            generationConfig = buildVisionConfig(ThinkingLevel.MINIMAL, scoutResponseSchema, maxTokens = 1024),
+            systemInstruction = content {
+                text(
+                    "Fast visual subject gate & bounding-box scout. Reject toys/die-cast, non-vehicles, and unreadable blur immediately. " +
+                        "Return tight 0..1000 bounding boxes for real cars, motorcycles/bicycles, or horses."
+                )
+            }
+        )
+    }
+
+    private val specialistCropModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.8-flash",
+            generationConfig = buildVisionConfig(ThinkingLevel.LOW, refinementSchema, maxTokens = 4096),
+            systemInstruction = content { text(specialistInstruction) }
+        )
+    }
+
+    private val specialistFallbackModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-4-hydrogen",
+            generationConfig = buildVisionConfig(ThinkingLevel.LOW, refinementSchema, maxTokens = 4096),
+            systemInstruction = content { text(specialistInstruction) }
+        )
     }
 
     private val primaryVisionModel by lazy {
@@ -349,6 +420,7 @@ class VehicleRecognitionEngine {
         bitmap: Bitmap,
         qualityHint: PhotoQualityReport? = null,
         lowEndMode: Boolean = false,
+        detectorMethod: DetectorMethod = DetectorMethod.CROP_ENSEMBLE_38,
         onStageChanged: (RecognitionStage) -> Unit
     ): MultiVehicleAnalysis {
         onStageChanged(RecognitionStage.PREPROCESSING)
@@ -363,6 +435,319 @@ class VehicleRecognitionEngine {
         }
 
         val quality = qualityHint ?: ImageProcessor.assessPhotoQuality(bitmap)
+        return when (detectorMethod) {
+            DetectorMethod.CROP_ENSEMBLE_38 -> analyzeWithCropEnsemble(bitmap, quality, lowEndMode, onStageChanged)
+            DetectorMethod.TURBO_LITE_35 -> analyzeSinglePass(
+                bitmap = bitmap,
+                quality = quality,
+                lowEndMode = lowEndMode,
+                primary = fallbackVisionModel,
+                fallback = primaryVisionModel,
+                allowZoomRefinement = false,
+                onStageChanged = onStageChanged
+            )
+            DetectorMethod.SINGLE_SHOT_HYDROGEN -> analyzeSinglePass(
+                bitmap = bitmap,
+                quality = quality,
+                lowEndMode = lowEndMode,
+                primary = primaryVisionModel,
+                fallback = fallbackVisionModel,
+                allowZoomRefinement = true,
+                onStageChanged = onStageChanged
+            )
+        }
+    }
+
+    internal data class ScoutBox(
+        val box: BoundingBoxNorm,
+        val roughLabel: String
+    )
+
+    internal data class ScoutGateResult(
+        val photoCondition: String,
+        val subjectCategory: String,
+        val isVehiclePresent: Boolean,
+        val rejectionReason: String,
+        val boxes: List<ScoutBox>
+    )
+
+    internal fun parseScoutResult(rawJson: String): ScoutGateResult {
+        val root = JSONObject(rawJson.trim())
+        val condition = root.optString("photoCondition", "Standard daylight capture").trim()
+        val category = root.optString("subjectCategory", "Automobile").trim().ifBlank { "Automobile" }
+        val present = root.optBoolean("isVehiclePresent", false)
+        val rejection = root.optString("rejectionReason", "").trim()
+        val arr = root.optJSONArray("boxes")
+        val boxes = mutableListOf<ScoutBox>()
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val ymin = o.optInt("ymin", 120).coerceIn(0, 990)
+                val xmin = o.optInt("xmin", 80).coerceIn(0, 990)
+                val ymax = o.optInt("ymax", 880).coerceIn(ymin + 15, 1000)
+                val xmax = o.optInt("xmax", 920).coerceIn(xmin + 15, 1000)
+                if ((xmax - xmin) < 25 || (ymax - ymin) < 25) continue
+                boxes += ScoutBox(
+                    box = BoundingBoxNorm(ymin = ymin, xmin = xmin, ymax = ymax, xmax = xmax),
+                    roughLabel = o.optString("roughLabel", "").trim()
+                )
+            }
+        }
+        val sortedBoxes = boxes.sortedByDescending { sb ->
+            val b = sb.box
+            val area = ((b.xmax - b.xmin) * (b.ymax - b.ymin)) / 1_000_000.0
+            val cx = (b.xmin + b.xmax) / 2000.0
+            val cy = (b.ymin + b.ymax) / 2000.0
+            val center = 1.0 - ((abs(cx - 0.5) + abs(cy - 0.55)) * 0.5).coerceIn(0.0, 0.5)
+            (area * 70.0) + (center * 30.0)
+        }
+        return ScoutGateResult(
+            photoCondition = condition,
+            subjectCategory = category,
+            isVehiclePresent = present,
+            rejectionReason = rejection,
+            boxes = sortedBoxes
+        )
+    }
+
+    private suspend fun analyzeWithCropEnsemble(
+        bitmap: Bitmap,
+        quality: PhotoQualityReport,
+        lowEndMode: Boolean,
+        onStageChanged: (RecognitionStage) -> Unit
+    ): MultiVehicleAnalysis {
+        onStageChanged(RecognitionStage.DETECTION)
+        val scoutResult = try {
+            val preview768 = ImageProcessor.scaleForGemini(bitmap, maxEdge = if (lowEndMode) 640 else 768)
+            val scoutJson = withTimeout(SCOUT_TIMEOUT_MS) {
+                val sb = StringBuilder()
+                scoutBoxModel.generateContentStream(
+                    content {
+                        image(preview768)
+                        text(
+                            "Quality=${quality.lightingCondition}/${quality.sharpnessLabel}. " +
+                                "Locate every real car, motorcycle/bicycle, or horse with tight 0..1000 boxes, or reject if non-vehicle/toy/blur."
+                        )
+                    }
+                ).collect { chunk ->
+                    sb.append(chunk.text.orEmpty())
+                }
+                sb.toString()
+            }
+            if (scoutJson.isBlank()) null else parseScoutResult(scoutJson)
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Stage 1 Scout timed out; falling back to single-pass detector", e)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) throw e
+            Log.w(TAG, "Stage 1 Scout hit transient error; falling back to single-pass", e)
+            null
+        }
+
+        if (scoutResult == null) {
+            return analyzeSinglePass(
+                bitmap = bitmap,
+                quality = quality,
+                lowEndMode = lowEndMode,
+                primary = primaryVisionModel,
+                fallback = fallbackVisionModel,
+                allowZoomRefinement = true,
+                onStageChanged = onStageChanged
+            )
+        }
+
+        val validCategory = isAcceptedSubjectCategory(scoutResult.subjectCategory)
+        if (!scoutResult.isVehiclePresent || !validCategory || scoutResult.boxes.isEmpty()) {
+            return finalizeAnalysis(
+                photoCondition = scoutResult.photoCondition,
+                subjectCategory = scoutResult.subjectCategory,
+                presentFlag = false,
+                rejection = scoutResult.rejectionReason,
+                rawCandidates = emptyList()
+            )
+        }
+
+        onStageChanged(RecognitionStage.IDENTIFICATION)
+        val targetBoxes = scoutResult.boxes.filterIndexed { idx, sb ->
+            if (idx == 0) true
+            else if (idx == 1) {
+                val area = ((sb.box.xmax - sb.box.xmin) / 1000f) * ((sb.box.ymax - sb.box.ymin) / 1000f)
+                area >= 0.08f
+            } else false
+        }
+
+        val sceneContext = ImageProcessor.scaleForGemini(bitmap, maxEdge = if (lowEndMode) 640 else 896)
+        val identified = coroutineScope {
+            targetBoxes.mapIndexed { idx, scoutBox ->
+                async {
+                    identifyBoxWithSpecialist(
+                        fullBitmap = bitmap,
+                        sceneContext = sceneContext,
+                        scoutBox = scoutBox,
+                        index = idx,
+                        category = scoutResult.subjectCategory,
+                        quality = quality,
+                        lowEndMode = lowEndMode
+                    )
+                }
+            }.awaitAll().filterNotNull()
+        }
+
+        if (identified.isEmpty()) {
+            return analyzeSinglePass(
+                bitmap = bitmap,
+                quality = quality,
+                lowEndMode = lowEndMode,
+                primary = primaryVisionModel,
+                fallback = fallbackVisionModel,
+                allowZoomRefinement = false,
+                onStageChanged = onStageChanged
+            )
+        }
+
+        val finalized = finalizeAnalysis(
+            photoCondition = scoutResult.photoCondition,
+            subjectCategory = scoutResult.subjectCategory,
+            presentFlag = true,
+            rejection = "",
+            rawCandidates = identified
+        )
+        onStageChanged(RecognitionStage.COMPLETE)
+        return finalized
+    }
+
+    private suspend fun identifyBoxWithSpecialist(
+        fullBitmap: Bitmap,
+        sceneContext: Bitmap,
+        scoutBox: ScoutBox,
+        index: Int,
+        category: String,
+        quality: PhotoQualityReport,
+        lowEndMode: Boolean
+    ): DetectedVehicleCandidate? {
+        val rawCrop = ImageProcessor.cropNormalizedBoxPadded(
+            fullBitmap,
+            scoutBox.box.ymin,
+            scoutBox.box.xmin,
+            scoutBox.box.ymax,
+            scoutBox.box.xmax,
+            padFraction = 0.10f
+        )
+        val cropEdge = when {
+            lowEndMode -> 900
+            index == 0 -> 1360
+            else -> 1024
+        }
+        val crispCrop = ImageProcessor.scaleForGemini(rawCrop, maxEdge = cropEdge)
+
+        val prompt = content {
+            image(crispCrop)
+            image(sceneContext)
+            text(
+                "Target #$index (rough scout hint: '${scoutBox.roughLabel.ifBlank { category }}', " +
+                    "category=$category, lighting=${quality.lightingCondition}, score=${quality.score}/100).\n" +
+                    "Image 1 is the tight high-resolution crop of the target; Image 2 is full scene context.\n" +
+                    "Identify exact manufacturer/breed, full model+variant name, chassis generation, yearRange, trim, " +
+                    "OEM paintColor & paintFinish, realistic rarity, specs, disambiguationNote, visualEvidence, and calibrated confidences."
+            )
+        }
+
+        val rawJson = try {
+            withTimeout(SPECIALIST_TIMEOUT_MS) {
+                val sb = StringBuilder()
+                specialistCropModel.generateContentStream(prompt).collect { chunk ->
+                    sb.append(chunk.text.orEmpty())
+                }
+                sb.toString()
+            }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Gemini 3.8 Flash specialist timed out; failing over to Hydrogen", e)
+            withTimeout(FALLBACK_TIMEOUT_MS) {
+                val sb = StringBuilder()
+                specialistFallbackModel.generateContentStream(prompt).collect { chunk ->
+                    sb.append(chunk.text.orEmpty())
+                }
+                sb.toString()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) throw e
+            Log.w(TAG, "Gemini 3.8 Flash specialist transient error; failing over to Hydrogen", e)
+            withTimeout(FALLBACK_TIMEOUT_MS) {
+                val sb = StringBuilder()
+                specialistFallbackModel.generateContentStream(prompt).collect { chunk ->
+                    sb.append(chunk.text.orEmpty())
+                }
+                sb.toString()
+            }
+        }
+
+        if (rawJson.isBlank()) return null
+        val obj = JSONObject(rawJson.trim())
+        if (!obj.optBoolean("confirmedAutomobile", true)) return null
+
+        val normMake = normalizeManufacturer(obj.optString("manufacturer", ""))
+        val rawModel = obj.optString("model", "").trim()
+        val rawTrim = obj.optString("trim", "Standard").trim().ifBlank { "Standard" }
+        val (normModel, normTrim) = normalizeModelAndTrim(normMake, rawModel, rawTrim, category)
+        if (isGenericOrBlank(normMake) || isGenericOrBlank(normModel)) return null
+
+        val makeConf = obj.optInt("manufacturerConfidence", 82).coerceIn(0, 100)
+        val modelConf = obj.optInt("modelConfidence", 78).coerceIn(0, 100)
+        if (makeConf < 35 || modelConf < 30) return null
+
+        val rawRarity = RarityTier.fromLabel(obj.optString("rarity", "Common"))
+        val calibratedRarity = applyCatalogRarityFloor(normMake, normModel, normTrim, rawRarity, category)
+        val paintColor = obj.optString("paintColor", "").trim()
+        val paintFinish = obj.optString("paintFinish", "").trim()
+        val rarePaint = obj.optBoolean("isRareOemPaint", false) ||
+            GameCatalog.isRareOemPaintSpec(paintColor, paintFinish)
+
+        return DetectedVehicleCandidate(
+            index = index,
+            box = scoutBox.box,
+            manufacturer = normMake,
+            model = normModel,
+            generation = obj.optString("generation", "Unverified").trim().ifBlank {
+                if (category.equals("Horse", true)) "Equine" else "Unverified"
+            },
+            faceliftStatus = obj.optString("faceliftStatus", "Unknown").trim().ifBlank { "Unknown" },
+            yearRange = obj.optString("yearRange", "Unknown").trim().ifBlank { "Unknown" },
+            trim = normTrim.ifBlank { "Standard" },
+            specialEdition = obj.optString("specialEdition", "Standard").trim().ifBlank { "Standard" },
+            bodyConfig = obj.optString("bodyConfig", "Coupe/Sedan").trim().ifBlank { "Coupe/Sedan" },
+            visibleModifications = obj.optString("visibleModifications", "Stock").trim().ifBlank { "Stock" },
+            rarity = calibratedRarity,
+            paintColor = paintColor,
+            paintFinish = paintFinish,
+            isRareOemPaint = rarePaint,
+            manufacturerConfidence = makeConf,
+            modelConfidence = modelConf,
+            generationConfidence = obj.optInt("generationConfidence", 72).coerceIn(0, 100),
+            variantConfidence = obj.optInt("variantConfidence", 70).coerceIn(0, 100),
+            visualEvidence = parseStringArray(obj, "visualEvidence"),
+            uncertaintyNotes = obj.optString("uncertaintyNotes", "").trim(),
+            badgeMismatchWarning = obj.optString("badgeMismatchWarning", "None").trim().ifBlank { "None" },
+            alternatives = parseAlternatives(obj),
+            disambiguationNote = obj.optString("disambiguationNote", "").trim(),
+            estimatedSpecs = obj.optString("estimatedSpecs", "").trim()
+        )
+    }
+
+    private suspend fun analyzeSinglePass(
+        bitmap: Bitmap,
+        quality: PhotoQualityReport,
+        lowEndMode: Boolean,
+        primary: GenerativeModel,
+        fallback: GenerativeModel,
+        allowZoomRefinement: Boolean,
+        onStageChanged: (RecognitionStage) -> Unit
+    ): MultiVehicleAnalysis {
         onStageChanged(RecognitionStage.DETECTION)
         val scaledScene = ImageProcessor.scaleForGemini(bitmap, maxEdge = if (lowEndMode) 960 else 1280)
 
@@ -382,7 +767,7 @@ class VehicleRecognitionEngine {
             )
         }
 
-        val jsonText = runWithFallback(primaryVisionModel, fallbackVisionModel) { model ->
+        val jsonText = runWithFallback(primary, fallback) { model ->
             val buffer = StringBuilder()
             var stageAdvanced = false
             model.generateContentStream(prompt).collect { chunk ->
@@ -410,7 +795,7 @@ class VehicleRecognitionEngine {
         onStageChanged(RecognitionStage.IDENTIFICATION)
         val hero = parsed.vehicles.first()
         val boxAreaRatio = ((hero.box.xmax - hero.box.xmin) / 1000f) * ((hero.box.ymax - hero.box.ymin) / 1000f)
-        val needsForensicZoom = boxAreaRatio < 0.35f || hero.modelConfidence < 80 || hero.variantConfidence < 76
+        val needsForensicZoom = allowZoomRefinement && (boxAreaRatio < 0.35f || hero.modelConfidence < 80 || hero.variantConfidence < 76)
 
         val refinedHero = if (needsForensicZoom) {
             val heroFullCrop = ImageProcessor.cropNormalizedBoxPadded(

@@ -4,6 +4,17 @@ Every code modification or fix increments `versionCode` and `versionName` in `ap
 
 ---
 
+## v1.7 (Build 8) — 2026-12-13
+**Title:** Auto-Scan Capture, Dual-Stage Crop AI & GitHub Direct Updates  
+**APK:** `builds/CARING-v1.7-code8-debug.apk` *(debug-signed)*
+
+### Modifications
+- **Instant Auto-Scan Shutter Flow:** Taking a photo immediately displays the live scanner effect directly over the captured image and transitions straight into the 3-step Catch UI without extra confirmation prompts (Studio controls appear only if a scan needs Retry/Adjust).
+- **Dual-Stage Bounding-Scout + Tight-Crop Specialist (`gemini-3.8-flash`):** Replaced the single-pass primary pipeline with a fast `gemini-3.5-flash-lite` bounding-box scout feeding high-resolution padded vehicle crops + scene context into `gemini-3.8-flash` (with selectable `Single-Pass Gemini 4 Hydrogen` and `Turbo Gemini 3.5 Flash-Lite` modes in Settings).
+- **GitHub Direct App Updates:** Added a GitHub Update Checker in Profile Settings that inspects GitHub Releases (`/releases/latest`) and `builds/versions.json`, displays release notes, and triggers direct `.apk` downloads via the system browser/download manager.
+
+---
+
 ## v1.6 (Build 7) — 2026-12-13
 **Title:** Paint Variants, Card Skins, Poster Export, Crafting, Map & Crew Wars  
 **APK:** `builds/CARING-v1.6-code7-debug.apk` *(debug-signed)*

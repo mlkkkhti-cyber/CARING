@@ -40,6 +40,16 @@ data class AppReleaseEntry(
 
 private val appReleaseEntries = listOf(
     AppReleaseEntry(
+        versionName = "1.7",
+        versionCode = 8,
+        title = "Auto-Scan Capture, Dual-Stage Crop AI & GitHub Direct Updates",
+        changes = listOf(
+            "Camera captures now trigger AI identification automatically with a full-screen scanning beam directly over your captured photo before launching straight into the Catch UI.",
+            "Introduced the Dual-Stage Crop + Gemini 3.8 Flash detector pipeline (fast Scout localization -> high-resolution padded crop + scene context specialist), plus selectable Single-Pass Gemini 4 Hydrogen and Turbo Gemini 3.5 Flash-Lite modes in Settings.",
+            "Added GitHub Direct Updates in Profile Settings to check your configured repository's GitHub Releases or builds/versions.json and download new APK updates directly."
+        )
+    ),
+    AppReleaseEntry(
         versionName = "1.6",
         versionCode = 7,
         title = "Paint Variants, Card Skins, Poster Export, Crafting, Map & Crew Wars",

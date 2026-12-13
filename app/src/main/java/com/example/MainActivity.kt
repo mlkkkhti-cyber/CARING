@@ -212,6 +212,9 @@ fun CaringMainScaffold(
     val importState by viewModel.importState.collectAsStateWithLifecycle()
     val developState by viewModel.developState.collectAsStateWithLifecycle()
     val lowEndMode by viewModel.lowEndMode.collectAsStateWithLifecycle()
+    val detectorMethod by viewModel.detectorMethod.collectAsStateWithLifecycle()
+    val githubRepo by viewModel.githubRepo.collectAsStateWithLifecycle()
+    val githubUpdateState by viewModel.githubUpdateState.collectAsStateWithLifecycle()
     val banner by viewModel.statusBanner.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -394,7 +397,7 @@ fun CaringMainScaffold(
                                     activeCardSkin = currentUser?.activeCardSkin ?: "skin_carbon",
                                     wishlistModels = currentUser?.wishlistModels.orEmpty(),
                                     spotterUsername = currentUser?.username ?: "Spotter",
-                                    onBitmapCaptured = viewModel::setCapturedBitmap,
+                                    onBitmapCaptured = { bmp -> viewModel.setCapturedBitmap(bmp, autoAnalyze = true) },
                                     onPhotoImported = { bmp ->
                                         viewModel.importUploadedPhotoToGarage(bmp) {
                                             navigateToTab(ROUTE_HOME)
@@ -493,9 +496,15 @@ fun CaringMainScaffold(
                                 leaderboard = leaderboard,
                                 userEmail = userEmail,
                                 lowEndMode = lowEndMode,
+                                detectorMethod = detectorMethod,
+                                githubRepo = githubRepo,
+                                githubUpdateState = githubUpdateState,
                                 initialSection = ov.section,
                                 onClose = { activeOverlay = TopModalOverlay.None },
                                 onToggleLowEndMode = viewModel::setLowEndMode,
+                                onSelectDetectorMethod = viewModel::setDetectorMethod,
+                                onSaveGithubRepo = viewModel::setGithubRepo,
+                                onCheckGithubUpdates = { repo -> viewModel.checkForGitHubUpdates(repo) },
                                 onPurchaseOrEquipCosmetic = viewModel::purchaseOrEquipCosmetic,
                                 onPurchaseStreakFreeze = viewModel::purchaseStreakFreeze,
                                 onUpdateSettings = viewModel::updateProfileSettings,

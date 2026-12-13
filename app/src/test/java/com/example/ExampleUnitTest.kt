@@ -1,5 +1,7 @@
 package com.example
 
+import com.example.core.DetectorMethod
+import com.example.core.GitHubUpdateChecker
 import com.example.core.ImageProcessor
 import com.example.data.ai.VehicleRecognitionEngine
 import com.example.data.catalog.AutomotiveCatalog
@@ -295,5 +297,25 @@ class ExampleUnitTest {
     )
     assertEquals(7, series.size)
     assertEquals(290_000L, series.last().cumulativeUsd)
+  }
+
+  @Test
+  fun githubUpdateCheckerNormalizesSlugsAndComparesSemver() {
+    assertEquals("octocat/CARING", GitHubUpdateChecker.normalizeRepoSlug("https://github.com/octocat/CARING.git"))
+    assertEquals("octocat/CARING", GitHubUpdateChecker.normalizeRepoSlug("octocat/CARING/"))
+    assertEquals("", GitHubUpdateChecker.normalizeRepoSlug("invalid-slug"))
+
+    assertTrue(GitHubUpdateChecker.isRemoteNewer("1.6", 7, "1.7", 8))
+    assertTrue(GitHubUpdateChecker.isRemoteNewer("1.6", 7, "1.6", 8))
+    assertFalse(GitHubUpdateChecker.isRemoteNewer("1.7", 8, "1.7", 8))
+    assertFalse(GitHubUpdateChecker.isRemoteNewer("1.7", 8, "1.6", 7))
+  }
+
+  @Test
+  fun detectorMethodFromIdFallsBackToCropEnsemble() {
+    assertEquals(DetectorMethod.CROP_ENSEMBLE_38, DetectorMethod.fromId(null))
+    assertEquals(DetectorMethod.CROP_ENSEMBLE_38, DetectorMethod.fromId("unknown_id"))
+    assertEquals(DetectorMethod.SINGLE_SHOT_HYDROGEN, DetectorMethod.fromId("single_shot_hydrogen"))
+    assertEquals(DetectorMethod.TURBO_LITE_35, DetectorMethod.fromId("turbo_lite_35"))
   }
 }

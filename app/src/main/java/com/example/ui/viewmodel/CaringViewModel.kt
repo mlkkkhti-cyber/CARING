@@ -4,6 +4,10 @@ import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
+import com.example.core.DetectorMethod
+import com.example.core.GitHubUpdateChecker
+import com.example.core.GitHubUpdateInfo
 import com.example.core.ImageProcessor
 import com.example.core.PerformancePreferences
 import com.example.core.PhotoQualityReport
@@ -28,6 +32,7 @@ import com.example.data.repository.SightingSubmissionOutcome
 import com.example.data.repository.SightingSubmissionRequest
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,6 +86,13 @@ data class DevelopState(
     val developingSightingId: String? = null,
     val errorMessage: String? = null
 )
+
+sealed interface GitHubUpdateUiState {
+    data object Idle : GitHubUpdateUiState
+    data object Checking : GitHubUpdateUiState
+    data class Ready(val info: GitHubUpdateInfo) : GitHubUpdateUiState
+    data class Error(val message: String) : GitHubUpdateUiState
+}
 
 class CaringViewModel(
     private val repository: CaringRepository,
@@ -159,6 +171,25 @@ class CaringViewModel(
             initialValue = false
         )
 
+    val detectorMethod: StateFlow<DetectorMethod> = performancePreferences.detectorMethodFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = DetectorMethod.CROP_ENSEMBLE_38
+        )
+
+    val githubRepo: StateFlow<String> = performancePreferences.githubRepoFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = ""
+        )
+
+    private val _githubUpdateState = MutableStateFlow<GitHubUpdateUiState>(GitHubUpdateUiState.Idle)
+    val githubUpdateState: StateFlow<GitHubUpdateUiState> = _githubUpdateState.asStateFlow()
+
+    private var analyzeJob: Job? = null
+
     init {
         viewModelScope.launch {
             repository.ensureUserInitialized(initialDisplayName).onFailure { err ->
@@ -193,7 +224,46 @@ class CaringViewModel(
         }
     }
 
-    fun setCapturedBitmap(bitmap: Bitmap) {
+    fun setDetectorMethod(method: DetectorMethod) {
+        viewModelScope.launch {
+            performancePreferences.setDetectorMethod(method)
+            _statusBanner.value = "AI Detector set to ${method.title}."
+        }
+    }
+
+    fun setGithubRepo(repoSlug: String) {
+        viewModelScope.launch {
+            val normalized = GitHubUpdateChecker.normalizeRepoSlug(repoSlug).ifBlank { repoSlug.trim() }
+            performancePreferences.setGithubRepo(normalized)
+        }
+    }
+
+    fun checkForGitHubUpdates(repoOverride: String? = null) {
+        val raw = repoOverride ?: githubRepo.value
+        val slug = GitHubUpdateChecker.normalizeRepoSlug(raw)
+        if (slug.isEmpty()) {
+            _githubUpdateState.value = GitHubUpdateUiState.Error("Enter a valid GitHub repo (e.g. owner/CARING).")
+            return
+        }
+        viewModelScope.launch {
+            performancePreferences.setGithubRepo(slug)
+            _githubUpdateState.value = GitHubUpdateUiState.Checking
+            GitHubUpdateChecker.checkForUpdates(
+                repoInput = slug,
+                currentVersionName = BuildConfig.VERSION_NAME,
+                currentVersionCode = BuildConfig.VERSION_CODE
+            ).onSuccess { info ->
+                _githubUpdateState.value = GitHubUpdateUiState.Ready(info)
+            }.onFailure { err ->
+                _githubUpdateState.value = GitHubUpdateUiState.Error(
+                    err.localizedMessage ?: "Unable to reach GitHub releases for $slug."
+                )
+            }
+        }
+    }
+
+    fun setCapturedBitmap(bitmap: Bitmap, autoAnalyze: Boolean = true) {
+        analyzeJob?.cancel()
         val report = ImageProcessor.assessPhotoQuality(bitmap)
         val hash = ImageProcessor.computePerceptualHash(bitmap)
         val existingGarage = (garageState.value as? DataUiState.Success)?.data.orEmpty().filter { !it.imported }
@@ -205,21 +275,27 @@ class CaringViewModel(
             activeBitmap = bitmap,
             qualityReport = report,
             perceptualHash = hash,
-            duplicateMatch = duplicate
+            duplicateMatch = duplicate,
+            isAnalyzing = autoAnalyze,
+            currentStage = if (autoAnalyze) RecognitionStage.PREPROCESSING else null
         )
+        if (autoAnalyze) {
+            analyzeCurrentPhoto()
+        }
     }
 
     fun rotateCapturedPhoto() {
         val bmp = _captureState.value.activeBitmap ?: return
-        setCapturedBitmap(ImageProcessor.rotateBitmap(bmp, 90f))
+        setCapturedBitmap(ImageProcessor.rotateBitmap(bmp, 90f), autoAnalyze = false)
     }
 
     fun cropCapturedPhoto(aspect: Float) {
         val bmp = _captureState.value.activeBitmap ?: return
-        setCapturedBitmap(ImageProcessor.cropCenterAspect(bmp, aspect))
+        setCapturedBitmap(ImageProcessor.cropCenterAspect(bmp, aspect), autoAnalyze = false)
     }
 
     fun clearCaptureSession() {
+        analyzeJob?.cancel()
         _captureState.value = CapturePipelineState()
     }
 
@@ -241,7 +317,12 @@ class CaringViewModel(
                 }
 
                 val report = ImageProcessor.assessPhotoQuality(bitmap)
-                val result = aiEngine.analyzePhotograph(bitmap, report, lowEndMode = lowEndMode.value) { stage ->
+                val result = aiEngine.analyzePhotograph(
+                    bitmap = bitmap,
+                    qualityHint = report,
+                    lowEndMode = lowEndMode.value,
+                    detectorMethod = detectorMethod.value
+                ) { stage ->
                     _importState.update { it.copy(currentStage = stage) }
                 }
                 val lead = result.vehicles.firstOrNull()
@@ -320,7 +401,12 @@ class CaringViewModel(
             _identifyingImportedId.value = sighting.id
             try {
                 val report = ImageProcessor.assessPhotoQuality(bmp)
-                val result = aiEngine.analyzePhotograph(bmp, report, lowEndMode = lowEndMode.value) { }
+                val result = aiEngine.analyzePhotograph(
+                    bitmap = bmp,
+                    qualityHint = report,
+                    lowEndMode = lowEndMode.value,
+                    detectorMethod = detectorMethod.value
+                ) { }
                 val first = result.vehicles.firstOrNull()
                 if (!VehicleRecognitionEngine.hasConfirmedCar(result) || first == null) {
                     _statusBanner.value = result.rejectionReason.ifBlank {
@@ -363,7 +449,8 @@ class CaringViewModel(
 
     fun analyzeCurrentPhoto() {
         val bmp = _captureState.value.activeBitmap ?: return
-        viewModelScope.launch {
+        analyzeJob?.cancel()
+        analyzeJob = viewModelScope.launch {
             if (ImageProcessor.isUnusableBlankFrame(bmp)) {
                 _captureState.update {
                     it.copy(
@@ -388,7 +475,8 @@ class CaringViewModel(
                 val result = aiEngine.analyzePhotograph(
                     bitmap = bmp,
                     qualityHint = _captureState.value.qualityReport,
-                    lowEndMode = lowEndMode.value
+                    lowEndMode = lowEndMode.value,
+                    detectorMethod = detectorMethod.value
                 ) { stage ->
                     _captureState.update { it.copy(currentStage = stage) }
                 }

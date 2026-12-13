@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -34,12 +35,16 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.MonetizationOn
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Verified
@@ -47,6 +52,7 @@ import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -79,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.BuildConfig
+import com.example.core.DetectorMethod
 import com.example.data.model.AchievementDefinition
 import com.example.data.model.GameCatalog
 import com.example.data.model.LeagueTier
@@ -110,6 +117,7 @@ import com.example.ui.theme.RarityLegendary
 import com.example.ui.theme.TitaniumMuted
 import com.example.ui.theme.TitaniumSilver
 import com.example.ui.viewmodel.DataUiState
+import com.example.ui.viewmodel.GitHubUpdateUiState
 
 enum class ProfileSectionTab(val label: String) {
     OVERVIEW("OVERVIEW"),
@@ -126,9 +134,15 @@ fun ProfileScreen(
     leaderboard: List<PublicProfile>,
     userEmail: String?,
     lowEndMode: Boolean = false,
+    detectorMethod: DetectorMethod = DetectorMethod.CROP_ENSEMBLE_38,
+    githubRepo: String = "",
+    githubUpdateState: GitHubUpdateUiState = GitHubUpdateUiState.Idle,
     initialSection: ProfileSectionTab = ProfileSectionTab.OVERVIEW,
     onClose: () -> Unit,
     onToggleLowEndMode: (Boolean) -> Unit = {},
+    onSelectDetectorMethod: (DetectorMethod) -> Unit = {},
+    onSaveGithubRepo: (String) -> Unit = {},
+    onCheckGithubUpdates: (String) -> Unit = {},
     onPurchaseOrEquipCosmetic: (String) -> Unit,
     onPurchaseStreakFreeze: () -> Unit = {},
     onUpdateSettings: (String, String, String, String, Boolean, Boolean) -> Unit,
@@ -792,6 +806,289 @@ fun ProfileScreen(
                     }
 
                     ProfileSectionTab.SETTINGS -> {
+                        // AI Detector Engine Selector
+                        item {
+                            MachinedPanel(
+                                cornerRadius = 20.dp,
+                                borderColor = CrimsonRed.copy(alpha = 0.65f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .testTag("detector_method_panel")
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.Memory, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("AI DETECTOR ENGINE", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                        }
+                                        Text(
+                                            text = "ACTIVE",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                            color = CrimsonRed,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    HorizontalDivider(color = GraphiteBorder)
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        DetectorMethod.entries.forEach { method ->
+                                            val selected = detectorMethod == method
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (selected) Color(0xFF20161B) else CarbonInnerTile,
+                                                border = BorderStroke(1.dp, if (selected) CrimsonRed else GraphiteBorder),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { onSelectDetectorMethod(method) }
+                                                    .testTag("detector_method_${method.id}")
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.CheckCircle,
+                                                        contentDescription = method.title,
+                                                        tint = if (selected) CrimsonRed else TitaniumMuted.copy(alpha = 0.35f),
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                        Text(
+                                                            text = method.title,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            color = if (selected) PureWhiteBright else PureWhite,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                        Text(
+                                                            text = method.subtitle,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = TitaniumMuted
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // GitHub Direct App Updates Card
+                        item {
+                            var repoInput by remember(githubRepo) { mutableStateOf(githubRepo) }
+                            MachinedPanel(
+                                cornerRadius = 20.dp,
+                                borderColor = CyanTelemetry.copy(alpha = 0.55f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .testTag("github_update_panel")
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.CloudDownload, contentDescription = null, tint = CyanTelemetry, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("GITHUB DIRECT UPDATES", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                        }
+                                        Text(
+                                            text = "v${BuildConfig.VERSION_NAME} (#${BuildConfig.VERSION_CODE})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TitaniumSilver
+                                        )
+                                    }
+                                    HorizontalDivider(color = GraphiteBorder)
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text(
+                                            text = "Check your GitHub Releases or builds/versions.json and download new APK updates directly.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TitaniumMuted
+                                        )
+                                        OutlinedTextField(
+                                            value = repoInput,
+                                            onValueChange = { repoInput = it },
+                                            label = { Text("GitHub Repo (owner/CARING)") },
+                                            placeholder = { Text("owner/CARING") },
+                                            singleLine = true,
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedTextColor = PureWhite,
+                                                unfocusedTextColor = PureWhite
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("github_repo_input")
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = { onSaveGithubRepo(repoInput) },
+                                                border = BorderStroke(1.dp, GraphiteBorder),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .height(48.dp)
+                                                    .testTag("save_github_repo_button")
+                                            ) {
+                                                Text("SAVE", style = MaterialTheme.typography.labelSmall, color = PureWhite)
+                                            }
+                                            Button(
+                                                onClick = { onCheckGithubUpdates(repoInput) },
+                                                enabled = githubUpdateState !is GitHubUpdateUiState.Checking,
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = PureWhiteBright,
+                                                    contentColor = ObsidianBlack
+                                                ),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(48.dp)
+                                                    .testTag("check_github_updates_button")
+                                            ) {
+                                                if (githubUpdateState is GitHubUpdateUiState.Checking) {
+                                                    CircularProgressIndicator(
+                                                        color = ObsidianBlack,
+                                                        strokeWidth = 2.dp,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("CHECKING...", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                } else {
+                                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text("CHECK GITHUB UPDATES", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+
+                                        when (val st = githubUpdateState) {
+                                            is GitHubUpdateUiState.Error -> {
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = CrimsonRed.copy(alpha = 0.14f),
+                                                    border = BorderStroke(1.dp, CrimsonRed)
+                                                ) {
+                                                    Text(
+                                                        text = st.message,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = PureWhite,
+                                                        modifier = Modifier.padding(12.dp)
+                                                    )
+                                                }
+                                            }
+                                            is GitHubUpdateUiState.Ready -> {
+                                                val info = st.info
+                                                val badgeColor = if (info.isUpdateAvailable) CrimsonRed else EmeraldSuccess
+                                                Surface(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = CarbonInnerTile,
+                                                    border = BorderStroke(1.dp, badgeColor)
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(14.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Text(
+                                                                text = if (info.isUpdateAvailable) "UPDATE READY: v${info.remoteVersionName}" else "UP TO DATE: v${info.remoteVersionName}",
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                color = badgeColor,
+                                                                fontWeight = FontWeight.Bold
+                                                            )
+                                                            Text(
+                                                                text = info.sourceLabel,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = TitaniumMuted
+                                                            )
+                                                        }
+                                                        if (info.releaseTitle.isNotBlank()) {
+                                                            Text(info.releaseTitle, style = MaterialTheme.typography.titleSmall, color = PureWhiteBright)
+                                                        }
+                                                        Text(
+                                                            text = info.releaseNotes,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = TitaniumSilver,
+                                                            maxLines = 6,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Button(
+                                                            onClick = {
+                                                                runCatching {
+                                                                    context.startActivity(
+                                                                        Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl))
+                                                                    )
+                                                                }
+                                                            },
+                                                            colors = ButtonDefaults.buttonColors(
+                                                                containerColor = badgeColor,
+                                                                contentColor = PureWhiteBright
+                                                            ),
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .height(48.dp)
+                                                                .testTag("download_github_update_button")
+                                                        ) {
+                                                            Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                            Spacer(Modifier.width(8.dp))
+                                                            Text(
+                                                                text = if (info.isUpdateAvailable) "DOWNLOAD APK (${info.assetName})" else "RE-DOWNLOAD (${info.assetName})",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                fontWeight = FontWeight.Bold,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                        if (info.htmlUrl.isNotBlank() && info.htmlUrl != info.downloadUrl) {
+                                                            TextButton(
+                                                                onClick = {
+                                                                    runCatching {
+                                                                        context.startActivity(
+                                                                            Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl))
+                                                                        )
+                                                                    }
+                                                                },
+                                                                modifier = Modifier.align(Alignment.End)
+                                                            ) {
+                                                                Icon(Icons.Default.OpenInNew, contentDescription = null, tint = TitaniumSilver, modifier = Modifier.size(14.dp))
+                                                                Spacer(Modifier.width(4.dp))
+                                                                Text("OPEN ON GITHUB", style = MaterialTheme.typography.labelSmall, color = TitaniumSilver)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            else -> Unit
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         // Performance & Low-End Mode Card + Weekly Quota Card
                         item {
                             MachinedPanel(

@@ -1,9 +1,25 @@
 {
   "app": "CARING",
   "applicationId": "com.aistudio.caring.vxkmqp",
-  "latestVersion": "1.6",
-  "latestVersionCode": 7,
+  "latestVersion": "1.7",
+  "latestVersionCode": 8,
   "versions": [
+    {
+      "versionName": "1.7",
+      "versionCode": 8,
+      "date": "2026-12-13",
+      "title": "Auto-Scan Capture, Dual-Stage Crop AI & GitHub Direct Updates",
+      "variant": "debug",
+      "apk": "CARING-v1.7-code8-debug.apk",
+      "modifications": [
+        "Camera captures now run AI identification automatically with a full-screen PhotoScanOverlay scanning beam over the photo before opening the 3-step Catch UI.",
+        "Added a new Dual-Stage Bounding-Scout + Tight-Crop Specialist detector powered by Gemini 3.5 Flash-Lite and Gemini 3.8 Flash, with selectable engine modes in Settings.",
+        "Added GitHub Direct Updates in Profile Settings querying GitHub Releases and builds/versions.json with direct APK download launch."
+      ],
+      "fixes": [
+        "Removed the extra confirmation prompt between taking a photo and running vehicle identification, keeping Retry/Rotate/Crop recovery available only when a scan fails."
+      ]
+    },
     {
       "versionName": "1.6",
       "versionCode": 7,

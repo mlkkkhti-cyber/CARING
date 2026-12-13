@@ -202,7 +202,15 @@ fun CameraSpotScreen(
         return
     }
 
-    // Machined Photography Studio & Pre-AI Quality Audit
+    if (captureState.isAnalyzing && captureState.activeBitmap != null) {
+        PhotoScanOverlay(
+            bitmap = captureState.activeBitmap,
+            statusLabel = "S C A N N I N G . . ."
+        )
+        return
+    }
+
+    // Recovery & Calibration Studio (shown only when auto-scan fails/rejects or user adjusts framing)
     if (captureState.activeBitmap != null) {
         val bmp = captureState.activeBitmap
         val imgBmp = remember(bmp) { bmp.asImageBitmap() }
@@ -314,16 +322,6 @@ fun CameraSpotScreen(
                 }
             }
 
-            if (captureState.isAnalyzing) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    PhotoScanOverlay(
-                        bitmap = bmp,
-                        statusLabel = "S C A N N I N G . . ."
-                    )
-                }
-                return
-            }
-
             if (captureState.errorMessage != null) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -351,7 +349,7 @@ fun CameraSpotScreen(
             ) {
                 Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CrimsonRed)
                 Spacer(Modifier.width(8.dp))
-                Text("IDENTIFY WITH CARING AI", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text("RETRY SCAN", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
         }
         return

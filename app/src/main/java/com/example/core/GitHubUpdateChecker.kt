@@ -1,0 +1,262 @@
+package com.example.core
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+
+data class GitHubUpdateInfo(
+    val repoSlug: String,
+    val remoteVersionName: String,
+    val remoteVersionCode: Int?,
+    val releaseTitle: String,
+    val releaseNotes: String,
+    val downloadUrl: String,
+    val htmlUrl: String,
+    val assetName: String,
+    val assetSizeBytes: Long?,
+    val isUpdateAvailable: Boolean,
+    val sourceLabel: String
+)
+
+object GitHubUpdateChecker {
+
+    private const val CONNECT_TIMEOUT_MS = 10_000
+    private const val READ_TIMEOUT_MS = 12_000
+
+    fun normalizeRepoSlug(raw: String): String {
+        val cleaned = raw.trim()
+            .removePrefix("https://github.com/")
+            .removePrefix("http://github.com/")
+            .removePrefix("github.com/")
+            .removeSuffix(".git")
+            .trim('/')
+        val parts = cleaned.split("/").filter { it.isNotBlank() }
+        if (parts.size < 2) return ""
+        val owner = parts[0]
+        val repo = parts[1]
+        val validRegex = Regex("^[A-Za-z0-9_.-]+$")
+        return if (validRegex.matches(owner) && validRegex.matches(repo)) "$owner/$repo" else ""
+    }
+
+    fun isRemoteNewer(
+        currentVersionName: String,
+        currentVersionCode: Int,
+        remoteVersionName: String,
+        remoteVersionCode: Int?
+    ): Boolean {
+        if (remoteVersionCode != null && remoteVersionCode > currentVersionCode) {
+            return true
+        }
+        val curParts = parseVersionNumbers(currentVersionName)
+        val remParts = parseVersionNumbers(remoteVersionName)
+        val maxLen = maxOf(curParts.size, remParts.size)
+        for (i in 0 until maxLen) {
+            val c = curParts.getOrElse(i) { 0 }
+            val r = remParts.getOrElse(i) { 0 }
+            if (r > c) return true
+            if (r < c) return false
+        }
+        return false
+    }
+
+    private fun parseVersionNumbers(version: String): List<Int> {
+        val clean = version.trim().removePrefix("v").removePrefix("V")
+        return Regex("\\d+").findAll(clean).mapNotNull { it.value.toIntOrNull() }.toList()
+    }
+
+    internal fun parseGitHubReleaseJson(
+        repoSlug: String,
+        rawJson: String,
+        currentVersionName: String,
+        currentVersionCode: Int
+    ): GitHubUpdateInfo? {
+        val obj = JSONObject(rawJson.trim())
+        val tagName = obj.optString("tag_name", "").trim()
+        val name = obj.optString("name", tagName).trim().ifBlank { tagName }
+        val htmlUrl = obj.optString("html_url", "https://github.com/$repoSlug/releases").trim()
+        val body = obj.optString("body", "").trim()
+        val assets = obj.optJSONArray("assets")
+
+        var apkUrl = ""
+        var apkName = ""
+        var apkSize: Long? = null
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val a = assets.optJSONObject(i) ?: continue
+                val aName = a.optString("name", "")
+                val dl = a.optString("browser_download_url", "")
+                if (aName.endsWith(".apk", ignoreCase = true) && dl.isNotBlank()) {
+                    apkName = aName
+                    apkUrl = dl
+                    val sz = a.optLong("size", -1L)
+                    if (sz > 0L) apkSize = sz
+                    break
+                }
+            }
+        }
+
+        val remoteVersion = tagName.ifBlank { name }.removePrefix("v").removePrefix("V")
+        if (remoteVersion.isBlank()) return null
+
+        val codeFromAsset = Regex("code(\\d+)", RegexOption.IGNORE_CASE).find(apkName)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val isNewer = isRemoteNewer(currentVersionName, currentVersionCode, remoteVersion, codeFromAsset)
+
+        return GitHubUpdateInfo(
+            repoSlug = repoSlug,
+            remoteVersionName = remoteVersion,
+            remoteVersionCode = codeFromAsset,
+            releaseTitle = name,
+            releaseNotes = body.ifBlank { "Published on GitHub Releases." },
+            downloadUrl = apkUrl.ifBlank { htmlUrl },
+            htmlUrl = htmlUrl,
+            assetName = apkName.ifBlank { "GitHub Release Page" },
+            assetSizeBytes = apkSize,
+            isUpdateAvailable = isNewer,
+            sourceLabel = "GitHub Releases"
+        )
+    }
+
+    internal fun parseVersionsJson(
+        repoSlug: String,
+        branch: String,
+        rawJson: String,
+        currentVersionName: String,
+        currentVersionCode: Int
+    ): GitHubUpdateInfo? {
+        val obj = JSONObject(rawJson.trim())
+        val latestName = obj.optString("latestVersion", "").trim()
+        val latestCode = obj.optInt("latestVersionCode", -1).takeIf { it > 0 }
+        val versionsArr = obj.optJSONArray("versions")
+        val topEntry = versionsArr?.optJSONObject(0)
+        val title = topEntry?.optString("title", "CARING v$latestName")?.trim().orEmpty()
+        val apkFile = topEntry?.optString("apk", "")?.trim().orEmpty()
+        val modsArr = topEntry?.optJSONArray("modifications")
+        val notes = buildString {
+            if (modsArr != null) {
+                for (i in 0 until modsArr.length()) {
+                    val line = modsArr.optString(i).trim()
+                    if (line.isNotBlank()) {
+                        if (isNotEmpty()) append('\n')
+                        append("• ").append(line)
+                    }
+                }
+            }
+        }.ifBlank { "Archived APK on GitHub ($branch branch)." }
+
+        if (latestName.isBlank()) return null
+
+        val rawApkUrl = if (apkFile.isNotBlank()) {
+            "https://github.com/$repoSlug/raw/$branch/builds/$apkFile"
+        } else {
+            "https://github.com/$repoSlug/tree/$branch/builds"
+        }
+        val isNewer = isRemoteNewer(currentVersionName, currentVersionCode, latestName, latestCode)
+
+        return GitHubUpdateInfo(
+            repoSlug = repoSlug,
+            remoteVersionName = latestName,
+            remoteVersionCode = latestCode,
+            releaseTitle = title,
+            releaseNotes = notes,
+            downloadUrl = rawApkUrl,
+            htmlUrl = "https://github.com/$repoSlug/tree/$branch/builds",
+            assetName = apkFile.ifBlank { "builds/ archive" },
+            assetSizeBytes = null,
+            isUpdateAvailable = isNewer,
+            sourceLabel = "GitHub builds/ ($branch)"
+        )
+    }
+
+    suspend fun checkForUpdates(
+        repoInput: String,
+        currentVersionName: String,
+        currentVersionCode: Int
+    ): Result<GitHubUpdateInfo> = withContext(Dispatchers.IO) {
+        val slug = normalizeRepoSlug(repoInput)
+        if (slug.isEmpty()) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Enter a valid GitHub repository like owner/CARING.")
+            )
+        }
+
+        // 1. Try official GitHub Releases (/releases/latest, then /releases?per_page=1)
+        val releaseEndpoints = listOf(
+            "https://api.github.com/repos/$slug/releases/latest",
+            "https://api.github.com/repos/$slug/releases?per_page=1"
+        )
+        var lastError: String? = null
+        for (url in releaseEndpoints) {
+            val res = httpGet(url, accept = "application/vnd.github+json")
+            if (res.isSuccess) {
+                val body = res.getOrThrow()
+                val parsed = if (body.trimStart().startsWith("[")) {
+                    val arr = JSONArray(body.trim())
+                    val first = arr.optJSONObject(0)
+                    first?.let {
+                        parseGitHubReleaseJson(slug, it.toString(), currentVersionName, currentVersionCode)
+                    }
+                } else {
+                    parseGitHubReleaseJson(slug, body, currentVersionName, currentVersionCode)
+                }
+                if (parsed != null) {
+                    return@withContext Result.success(parsed)
+                }
+            } else {
+                lastError = res.exceptionOrNull()?.message
+            }
+        }
+
+        // 2. Fallback to repo's builds/versions.json (main or master branch)
+        for (branch in listOf("main", "master")) {
+            val versionsUrl = "https://raw.githubusercontent.com/$slug/$branch/builds/versions.json"
+            val res = httpGet(versionsUrl, accept = "application/json")
+            if (res.isSuccess) {
+                val parsed = parseVersionsJson(slug, branch, res.getOrThrow(), currentVersionName, currentVersionCode)
+                if (parsed != null) {
+                    return@withContext Result.success(parsed)
+                }
+            } else if (lastError == null) {
+                lastError = res.exceptionOrNull()?.message
+            }
+        }
+
+        Result.failure(
+            IllegalStateException(
+                lastError ?: "No GitHub Releases or builds/versions.json found in $slug. Make sure the repository is public and has a Release or builds/ APK."
+            )
+        )
+    }
+
+    private fun httpGet(urlString: String, accept: String): Result<String> {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                setRequestProperty("Accept", accept)
+                setRequestProperty("User-Agent", "CARING-Android-Updater")
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.let { s ->
+                BufferedReader(InputStreamReader(s)).use { it.readText() }
+            }.orEmpty()
+            if (code in 200..299) {
+                Result.success(text)
+            } else {
+                val hint = if (code == 404) "Repository or release not found (HTTP 404)" else "GitHub returned HTTP $code"
+                Result.failure(IllegalStateException(hint))
+            }
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException("Network error contacting GitHub: ${e.localizedMessage ?: "unreachable"}", e))
+        } finally {
+            conn?.disconnect()
+        }
+    }
+}

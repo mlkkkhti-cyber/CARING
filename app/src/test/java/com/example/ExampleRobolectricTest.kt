@@ -4,7 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
+import com.example.core.GitHubUpdateChecker
 import com.example.core.ImageProcessor
+import com.example.data.ai.VehicleRecognitionEngine
 import com.example.data.model.GameCatalog
 import com.example.data.model.RarityTier
 import org.junit.Assert.assertEquals
@@ -51,5 +53,67 @@ class ExampleRobolectricTest {
     assertEquals(RarityTier.ULTRA_RARE, RarityTier.fromLabel("Ultra Rare"))
     assertEquals(1L, GameCatalog.calculateLevel(0L))
     assertTrue(GameCatalog.calculateLevel(5000L) > GameCatalog.calculateLevel(500L))
+  }
+
+  @Test
+  fun `github update checker parses releases and versions json`() {
+    val releaseJson = """
+      {
+        "tag_name": "v1.8",
+        "name": "CARING v1.8",
+        "html_url": "https://github.com/octocat/CARING/releases/tag/v1.8",
+        "body": "Faster crop scout",
+        "assets": [
+          {
+            "name": "CARING-v1.8-code9-debug.apk",
+            "browser_download_url": "https://github.com/octocat/CARING/releases/download/v1.8/CARING-v1.8-code9-debug.apk",
+            "size": 12345678
+          }
+        ]
+      }
+    """.trimIndent()
+    val parsedRelease = GitHubUpdateChecker.parseGitHubReleaseJson("octocat/CARING", releaseJson, "1.7", 8)
+    assertTrue(parsedRelease != null && parsedRelease.isUpdateAvailable)
+    assertEquals("1.8", parsedRelease?.remoteVersionName)
+    assertEquals(9, parsedRelease?.remoteVersionCode)
+    assertEquals("CARING-v1.8-code9-debug.apk", parsedRelease?.assetName)
+
+    val versionsJson = """
+      {
+        "latestVersion": "1.9",
+        "latestVersionCode": 10,
+        "versions": [
+          {
+            "title": "Build 10",
+            "apk": "CARING-v1.9-code10-debug.apk",
+            "modifications": ["Line A", "Line B"]
+          }
+        ]
+      }
+    """.trimIndent()
+    val parsedFallback = GitHubUpdateChecker.parseVersionsJson("octocat/CARING", "main", versionsJson, "1.7", 8)
+    assertTrue(parsedFallback != null && parsedFallback.isUpdateAvailable)
+    assertEquals("https://github.com/octocat/CARING/raw/main/builds/CARING-v1.9-code10-debug.apk", parsedFallback?.downloadUrl)
+  }
+
+  @Test
+  fun `scout box parser sorts foreground hero vehicle first`() {
+    val engine = VehicleRecognitionEngine()
+    val scoutJson = """
+      {
+        "photoCondition": "Clear daylight",
+        "subjectCategory": "Automobile",
+        "isVehiclePresent": true,
+        "rejectionReason": "",
+        "boxes": [
+          { "ymin": 40, "xmin": 50, "ymax": 190, "xmax": 210, "roughLabel": "distant hatchback" },
+          { "ymin": 160, "xmin": 140, "ymax": 860, "xmax": 900, "roughLabel": "silver coupe" }
+        ]
+      }
+    """.trimIndent()
+    val parsed = engine.parseScoutResult(scoutJson)
+    assertTrue(parsed.isVehiclePresent)
+    assertEquals(2, parsed.boxes.size)
+    assertEquals("silver coupe", parsed.boxes.first().roughLabel)
   }
 }
