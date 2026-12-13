@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Garage
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Garage
@@ -72,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.catalog.CatalogCategory
 import com.example.data.model.LeagueTier
 import com.example.data.model.RarityTier
 import com.example.data.model.VehicleSighting
@@ -380,6 +382,9 @@ fun CaringTopBar(
 fun CaringBottomDock(
     currentRoute: String?,
     onNavigate: (String) -> Unit,
+    isShutterArmed: Boolean = false,
+    isShutterEnabled: Boolean = true,
+    onCenterClick: () -> Unit = { onNavigate(ROUTE_CAMERA) },
     modifier: Modifier = Modifier
 ) {
     val lowEndMode = LocalLowEndMode.current
@@ -455,13 +460,28 @@ fun CaringBottomDock(
             }
         }
 
-        // Elevated center machined circular Spotter emblem button
+        // Elevated center machined circular Spotter / Shutter emblem button
         val cameraSelected = currentRoute == ROUTE_CAMERA
         val emblemScale by animateFloatAsState(
             targetValue = if (cameraSelected && !lowEndMode) 1.06f else 1f,
             animationSpec = if (lowEndMode) snap() else spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
             label = "cameraBtnScale"
         )
+        val centerFill = when {
+            isShutterArmed && isShutterEnabled -> Brush.radialGradient(
+                listOf(CrimsonRed, Color(0xFFB31B26))
+            )
+            isShutterArmed && !isShutterEnabled -> Brush.linearGradient(
+                listOf(Color(0xFF3A3E48), Color(0xFF282B33))
+            )
+            lowEndMode -> Brush.linearGradient(listOf(Color(0xFFE8EAEE), Color(0xFFD0D4DC)))
+            else -> Brush.radialGradient(
+                listOf(
+                    if (cameraSelected) PureWhiteBright else Color(0xFFECEEF2),
+                    Color(0xFFC4C8D0)
+                )
+            )
+        }
         Box(
             modifier = Modifier
                 .offset(y = (-6).dp)
@@ -471,31 +491,24 @@ fun CaringBottomDock(
                 }
                 .size(66.dp)
                 .clip(CircleShape)
-                .background(
-                    if (lowEndMode) {
-                        Brush.linearGradient(listOf(Color(0xFFE8EAEE), Color(0xFFD0D4DC)))
-                    } else {
-                        Brush.radialGradient(
-                            listOf(
-                                if (cameraSelected) PureWhiteBright else Color(0xFFECEEF2),
-                                Color(0xFFC4C8D0)
-                            )
-                        )
-                    }
-                )
+                .background(centerFill)
                 .border(
                     width = if (cameraSelected) 3.dp else 2.dp,
-                    color = if (cameraSelected) CrimsonRed else Color(0xFF424754),
+                    color = when {
+                        isShutterArmed && isShutterEnabled -> PureWhiteBright
+                        cameraSelected -> CrimsonRed
+                        else -> Color(0xFF424754)
+                    },
                     shape = CircleShape
                 )
-                .clickable { onNavigate(ROUTE_CAMERA) }
+                .clickable(enabled = !isShutterArmed || isShutterEnabled) { onCenterClick() }
                 .testTag("nav_camera"),
             contentAlignment = Alignment.Center
         ) {
             CaringApexEmblem(
                 modifier = Modifier.size(32.dp),
-                tint = ObsidianBlack,
-                sparkColor = CrimsonRed
+                tint = if (isShutterArmed) PureWhiteBright else ObsidianBlack,
+                sparkColor = if (isShutterArmed && isShutterEnabled) ObsidianBlack else CrimsonRed
             )
         }
     }
@@ -775,7 +788,7 @@ fun CollectibleCarCard(
             ) {
                 Base64VehicleImage(
                     base64 = displayPhoto,
-                    contentDescription = "${sighting.manufacturer} ${sighting.model}",
+                    contentDescription = "${sighting.manufacturer} ${sighting.displayModelTitle()}",
                     modifier = Modifier.fillMaxSize()
                 )
                 // Serial / AI Quality Pill (Top Left)
@@ -885,7 +898,7 @@ fun CollectibleCarCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = sighting.model.ifBlank { "Vehicle" },
+                    text = sighting.displayModelTitle().ifBlank { "Vehicle" },
                     style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp),
                     color = PureWhiteBright,
                     fontWeight = FontWeight.Bold,
@@ -924,6 +937,7 @@ fun GhostCarCard(
     manufacturer: String,
     model: String,
     rarity: RarityTier,
+    category: CatalogCategory = CatalogCategory.CAR,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -944,7 +958,7 @@ fun GhostCarCard(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.DirectionsCar,
+                    imageVector = if (category == CatalogCategory.BIKE) Icons.Default.TwoWheeler else Icons.Default.DirectionsCar,
                     contentDescription = "$manufacturer $model uncollected",
                     tint = Color(0xFF282C35),
                     modifier = Modifier.size(44.dp)

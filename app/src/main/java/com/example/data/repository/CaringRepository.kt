@@ -583,7 +583,6 @@ class CaringRepository(
 
             if (!flagged) {
                 val isGermanPerf = req.manufacturer.lowercase() in listOf("mercedes-benz", "bmw", "audi", "porsche")
-                val uniqueMakesCount = updatedGaragePreview.map { it.manufacturer.lowercase() }.distinct().size.toLong()
                 currentMissions.forEach { m ->
                     if (!m.completed) {
                         val nextProgress = when (m.missionKey) {
@@ -591,8 +590,6 @@ class CaringRepository(
                             "daily_high_res" -> if (req.photoQualityScore >= 80) m.progress + 1L else m.progress
                             "weekly_german_trio" -> if (isGermanPerf) m.progress + 1L else m.progress
                             "weekly_rare_hunter" -> if (req.rarity.isRareOrAbove) m.progress + 1L else m.progress
-                            "seasonal_2026_apex" -> uniqueMakesCount
-                            "event_night_meet" -> if (req.isNightCapture) m.progress + 1L else m.progress
                             else -> m.progress
                         }.coerceAtMost(m.target)
                         if (nextProgress != m.progress) {

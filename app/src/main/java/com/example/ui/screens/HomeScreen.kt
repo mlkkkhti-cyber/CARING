@@ -74,7 +74,6 @@ import com.example.data.model.GameCatalog
 import com.example.data.model.MissionState
 import com.example.data.model.PrivateUser
 import com.example.data.model.RarityTier
-import com.example.data.model.RecognitionStage
 import com.example.data.model.VehicleSighting
 import com.example.ui.components.CaringApexEmblem
 import com.example.ui.components.CaringTopBar
@@ -85,6 +84,7 @@ import com.example.ui.components.LocalLowEndMode
 import com.example.ui.components.MachinedIconButton
 import com.example.ui.components.MachinedPanel
 import com.example.ui.components.MachinedStatTile
+import com.example.ui.components.PhotoScanOverlay
 import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CarbonInnerTile
 import com.example.ui.theme.CrimsonRed
@@ -701,7 +701,7 @@ fun HomeScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "No Car Detected — Not Added to Garage",
+                            text = "Not Detected — Not Added to Garage",
                             style = MaterialTheme.typography.titleSmall,
                             color = CrimsonRed,
                             fontWeight = FontWeight.Bold
@@ -716,53 +716,10 @@ fun HomeScreen(
         }
 
         if (importState.isDetecting) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(ObsidianBlack.copy(alpha = 0.82f)),
-                contentAlignment = Alignment.Center
-            ) {
-                MachinedPanel(
-                    cornerRadius = 20.dp,
-                    borderColor = CrimsonRed,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp)
-                ) {
-                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            CircularProgressIndicator(color = CrimsonRed, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                            Text("CARING AI Detecting Uploaded Car...", color = PureWhite, style = MaterialTheme.typography.titleMedium)
-                        }
-                        val currentStep = importState.currentStage?.stepNumber ?: 1
-                        RecognitionStage.entries.forEach { stage ->
-                            val done = stage.stepNumber < currentStep
-                            val active = stage.stepNumber == currentStep
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = when {
-                                        done -> EmeraldSuccess
-                                        active -> CrimsonRed
-                                        else -> GraphiteBorder
-                                    },
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = "${stage.stepNumber}. ${stage.label}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (done || active) PureWhite else TitaniumMuted
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            PhotoScanOverlay(
+                bitmap = importState.pendingBitmap,
+                statusLabel = "S C A N N I N G . . ."
+            )
         }
     }
 

@@ -4,6 +4,22 @@ Every code modification or fix increments `versionCode` and `versionName` in `ap
 
 ---
 
+## v1.5 (Build 6) — 2026-12-13
+**Title:** Unified Shutter, Scan Reveal Flow & Consolidated Cardex  
+**APK:** `builds/CARING-v1.5-code6-debug.apk` *(debug-signed)*
+
+### Modifications
+- **Unified Center Dock Shutter:** The center Apex button in the floating bottom dock now navigates to the Spotter Camera and triggers capture directly on the live viewfinder, eliminating the redundant in-viewfinder shutter button.
+- **Photo Scan Overlay & Faster Detection:** Replaced verbose multi-stage scanning checklists with a clean live scan beam effect over your captured or uploaded photo while tightening AI timeouts, resolution scaling, and framing passes for quicker identification.
+- **Multi-Step Catch Reveal Flow:** Rebuilt the verification experience into a 3-step collectible reveal (`Rarity -> Discovery & XP Flip Card -> Collectible Card`) with a slide-up Edit & Telemetry sheet, `SAVE CAR`, and `DISCARD THIS CATCH`.
+- **Consolidated Cardex & Realistic Rarity:** Merged year/generation duplicates into canonical models (`M3`, `M4`, `M5`, `911 Turbo`, `Skyline GT-R`, `Supra`, `NSX`, `GT`, `CLS-Class`) while keeping dedicated performance trims distinct (`M4 Competition` calibrated as `Rare`, `CLS 63 AMG` / `C 63 AMG` calibrated as `Epic`), expanded makes/models and superbike catching, and removed Weekly Show, Special Paddock Events, and Winter Event while preserving the `250/week` capture quota.
+
+### Fixes
+- Provisioned Firebase App Check and hardened token auto-refresh.
+- Fixed Cardex exact variant matching so spotting a base model no longer checks off Competition/AMG trims.
+
+---
+
 ## v1.4 (Build 5) — 2026-12-13
 **Title:** Collectible Card Viewer, AI Studio Develop, Weekly Cap & Low-End Mode  
 **APK:** `builds/CARING-v1.4-code5-debug.apk` *(debug-signed)*

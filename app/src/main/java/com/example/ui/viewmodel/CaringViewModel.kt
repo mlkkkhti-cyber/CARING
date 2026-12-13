@@ -71,6 +71,7 @@ data class EncyclopediaResearchState(
 data class ImportDetectionState(
     val isDetecting: Boolean = false,
     val currentStage: RecognitionStage? = null,
+    val pendingBitmap: Bitmap? = null,
     val errorMessage: String? = null
 )
 
@@ -221,13 +222,14 @@ class CaringViewModel(
             _importState.value = ImportDetectionState(
                 isDetecting = true,
                 currentStage = RecognitionStage.PREPROCESSING,
+                pendingBitmap = bitmap,
                 errorMessage = null
             )
             try {
                 if (ImageProcessor.isUnusableBlankFrame(bitmap)) {
                     _importState.value = ImportDetectionState(
                         isDetecting = false,
-                        errorMessage = "Uploaded image is blank or unreadable. Pick a clear photo of a car."
+                        errorMessage = "Uploaded image is blank or unreadable. Pick a clearer photo."
                     )
                     return@launch
                 }
@@ -239,7 +241,7 @@ class CaringViewModel(
                 val lead = result.vehicles.firstOrNull()
                 if (!VehicleRecognitionEngine.hasConfirmedCar(result) || lead == null) {
                     val reason = result.rejectionReason.ifBlank {
-                        "No car detected in this image. Only photos containing a recognizable car can go into your Garage."
+                        "No car or bike detected in this image. Only photos containing a recognizable subject can go into your Garage."
                     }
                     _importState.value = ImportDetectionState(
                         isDetecting = false,
@@ -360,7 +362,7 @@ class CaringViewModel(
                         isAnalyzing = false,
                         currentStage = null,
                         analysis = null,
-                        errorMessage = "Photo appears blank or unreadable. Capture a clear photo of an automobile."
+                        errorMessage = "Photo appears blank or unreadable. Capture a clear photo."
                     )
                 }
                 return@launch
@@ -389,7 +391,7 @@ class CaringViewModel(
                             currentStage = null,
                             analysis = null,
                             errorMessage = result.rejectionReason.ifBlank {
-                                "No car clearly detected in frame. Try closer framing or better lighting."
+                                "Nothing clearly detected in frame. Try closer framing or better lighting."
                             }
                         )
                     }
@@ -521,9 +523,9 @@ class CaringViewModel(
             return
         }
         val cleanMake = VehicleRecognitionEngine.normalizeManufacturer(manufacturer)
-        val cleanModel = model.trim()
+        val (cleanModel, cleanTrim) = VehicleRecognitionEngine.normalizeModelAndTrim(cleanMake, model, trim)
         if (VehicleRecognitionEngine.isGenericOrBlank(cleanMake) || VehicleRecognitionEngine.isGenericOrBlank(cleanModel)) {
-            _captureState.update { it.copy(errorMessage = "Enter a valid vehicle manufacturer and model.") }
+            _captureState.update { it.copy(errorMessage = "Enter a valid manufacturer and model.") }
             return
         }
         if (GameCatalog.effectiveWeeklyCaptureCount(user) >= GameCatalog.WEEKLY_CAPTURE_LIMIT) {
@@ -555,7 +557,7 @@ class CaringViewModel(
                 model = cleanModel,
                 generation = generation,
                 yearEstimate = yearEstimate,
-                trim = trim,
+                trim = cleanTrim,
                 rarity = rarity,
                 photoBase64 = compressedBase64,
                 perceptualHash = state.perceptualHash.ifBlank { ImageProcessor.computePerceptualHash(bmp) },
@@ -677,7 +679,7 @@ class CaringViewModel(
                     costCoins = cost
                 ).onSuccess {
                     _developState.value = DevelopState()
-                    _statusBanner.value = "Developed ${sighting.manufacturer} ${sighting.model} Studio Card! (-$cost Coins)"
+                    _statusBanner.value = "Developed ${sighting.manufacturer} ${sighting.displayModelTitle()} Studio Card! (-$cost Coins)"
                 }.onFailure { err ->
                     _developState.value = DevelopState(
                         errorMessage = err.localizedMessage ?: "Failed to save studio artwork. Your coins were not deducted."

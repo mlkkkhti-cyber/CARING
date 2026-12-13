@@ -7,12 +7,14 @@ import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -27,12 +29,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Language
@@ -43,10 +47,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -55,6 +61,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,20 +81,30 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.data.ai.VehicleRecognitionEngine
+import com.example.data.catalog.AutomotiveCatalog
+import com.example.data.catalog.CatalogCategory
 import com.example.data.model.AlternativeIdentification
 import com.example.data.model.RarityTier
+import com.example.data.model.VehicleSighting
+import com.example.ui.components.BlurredPhotoBackdrop
+import com.example.ui.components.CatchCollectiblePreviewCard
 import com.example.ui.components.ConfidenceMeterRow
-import com.example.ui.components.RarityPill
+import com.example.ui.components.DiscoveryAndXpFlipCard
+import com.example.ui.components.MachinedIconButton
+import com.example.ui.components.RarityRevealCard
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CarbonCard
 import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.GraphiteBorder
+import com.example.ui.theme.GraphiteSpecHighlight
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
+import com.example.ui.theme.PureWhiteBright
 import com.example.ui.theme.RarityLegendary
 import com.example.ui.theme.TitaniumMuted
 import com.example.ui.theme.TitaniumSilver
@@ -99,10 +116,20 @@ import kotlinx.coroutines.tasks.await
 import java.util.Locale
 import kotlin.coroutines.resume
 
+private enum class CatchRevealStep {
+    RARITY,
+    PROGRESS,
+    FINAL_CARD
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiVerificationContent(
     state: CapturePipelineState,
     defaultShareLocation: Boolean,
+    userLevel: Long = 1L,
+    userXp: Long = 0L,
+    verifiedGarage: List<VehicleSighting> = emptyList(),
     onSelectVehicle: (Int) -> Unit,
     onRunOnlineResearch: (Int) -> Unit,
     onApplyAlternative: (AlternativeIdentification) -> Unit,
@@ -130,7 +157,13 @@ fun AiVerificationContent(
     val candidate = vehicles.getOrNull(state.selectedVehicleIndex) ?: vehicles.first()
     val bmp = state.activeBitmap
 
-    var editMode by remember(candidate.index, candidate.manufacturer, candidate.model) { mutableStateOf(false) }
+    var revealStep by remember(analysis) { mutableStateOf(CatchRevealStep.RARITY) }
+    var rarityRevealed by remember(analysis) { mutableStateOf(false) }
+    var flippedToXp by remember(analysis) { mutableStateOf(false) }
+
+    var showEditSheet by remember { mutableStateOf(false) }
+    var showReportDialog by remember { mutableStateOf(false) }
+
     var manufacturer by remember(candidate.index, candidate.manufacturer) { mutableStateOf(candidate.manufacturer) }
     var model by remember(candidate.index, candidate.model) { mutableStateOf(candidate.model) }
     var generation by remember(candidate.index, candidate.generation) { mutableStateOf(candidate.generation) }
@@ -142,7 +175,6 @@ fun AiVerificationContent(
     var includeLocation by remember { mutableStateOf(defaultShareLocation) }
     var locationCity by remember { mutableStateOf("") }
     var locationCountry by remember { mutableStateOf("") }
-    var showReportDialog by remember { mutableStateOf(false) }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -178,12 +210,12 @@ fun AiVerificationContent(
                 modifier = Modifier.size(64.dp)
             )
             Text(
-                text = if (outcome.flaggedSuspicious) "Sighting Logged (Review Flag)" else "Sighting Verified!",
+                text = if (outcome.flaggedSuspicious) "Sighting Logged (Review Flag)" else "Sighting Saved!",
                 style = MaterialTheme.typography.displaySmall,
                 color = PureWhite
             )
             Text(
-                text = "$manufacturer $model ($generation)",
+                text = "$manufacturer $model",
                 style = MaterialTheme.typography.titleLarge,
                 color = CrimsonRed
             )
@@ -234,354 +266,550 @@ fun AiVerificationContent(
                     onNavigateToGarage()
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
-                modifier = Modifier.fillMaxWidth().height(50.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
             ) {
                 Text("View in Personal Garage", fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
                 onClick = onDoneReset,
                 border = BorderStroke(1.dp, GraphiteBorder),
-                modifier = Modifier.fillMaxWidth().height(48.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
             ) {
-                Text("Spot Another Car", color = PureWhite)
+                Text("Spot Another", color = PureWhite)
             }
         }
         return
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBlack)
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // Photo with Multi-Vehicle Detection Bounding Boxes
-        if (bmp != null) {
-            val imgBitmap = remember(bmp) { bmp.asImageBitmap() }
-            val aspect = (bmp.width.toFloat() / bmp.height.toFloat()).coerceIn(0.65f, 1.8f)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(aspect)
-                    .clip(RoundedCornerShape(16.dp))
-            ) {
-                Image(
-                    bitmap = imgBitmap,
-                    contentDescription = "Analyzed car photograph",
-                    contentScale = ContentScale.FillBounds,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    vehicles.forEachIndexed { idx, v ->
-                        val selected = idx == state.selectedVehicleIndex
-                        val boxColor = if (selected) CrimsonRed else Color(0xFF38BDF8)
-                        val left = (v.box.xmin / 1000f) * size.width
-                        val top = (v.box.ymin / 1000f) * size.height
-                        val right = (v.box.xmax / 1000f) * size.width
-                        val bottom = (v.box.ymax / 1000f) * size.height
-                        drawRect(
-                            color = boxColor,
-                            topLeft = Offset(left, top),
-                            size = Size((right - left).coerceAtLeast(16f), (bottom - top).coerceAtLeast(16f)),
-                            style = Stroke(width = if (selected) 6f else 3f)
+    BackHandler(enabled = !showEditSheet && !showReportDialog) {
+        when (revealStep) {
+            CatchRevealStep.FINAL_CARD -> revealStep = CatchRevealStep.PROGRESS
+            CatchRevealStep.PROGRESS -> revealStep = CatchRevealStep.RARITY
+            CatchRevealStep.RARITY -> onDoneReset()
+        }
+    }
+
+    val previewSighting = remember(manufacturer, model, trim, rarity) {
+        VehicleSighting(manufacturer = manufacturer, model = model, trim = trim, rarity = rarity.label)
+    }
+    val displayTitle = previewSighting.displayModelTitle().ifBlank { model }
+    val isNewModel = remember(verifiedGarage, manufacturer, displayTitle) {
+        verifiedGarage.none {
+            it.manufacturer.equals(manufacturer, true) &&
+                (it.displayModelTitle().equals(displayTitle, true) || it.model.equals(model, true))
+        }
+    }
+    val suspiciousOrDup = state.duplicateMatch != null || state.qualityReport?.suspiciousFlatOrSynthetic == true
+    val estXp = if (suspiciousOrDup) 0L else rarity.baseXp + if (isNewModel) 50L else 0L
+    val estCoins = if (suspiciousOrDup) 0L else rarity.baseCoins
+
+    val setInfo = remember(manufacturer, verifiedGarage, isNewModel) {
+        val (setName, makes) = when (manufacturer) {
+            in setOf("BMW", "Mercedes-Benz", "Audi", "Porsche", "Volkswagen", "Cupra") ->
+                "GERMAN AUTOBAHN" to setOf("BMW", "Mercedes-Benz", "Audi", "Porsche", "Volkswagen", "Cupra")
+            in setOf("Ferrari", "Lamborghini", "Maserati", "Pagani", "Alfa Romeo", "Lancia", "Fiat") ->
+                "ITALIAN EXOTICS" to setOf("Ferrari", "Lamborghini", "Maserati", "Pagani", "Alfa Romeo", "Lancia", "Fiat")
+            in setOf("Nissan", "Toyota", "Honda", "Subaru", "Mazda", "Mitsubishi", "Lexus", "Suzuki") ->
+                "JDM LEGENDS" to setOf("Nissan", "Toyota", "Honda", "Subaru", "Mazda", "Mitsubishi", "Lexus", "Suzuki")
+            in setOf("Ford", "Shelby", "Chevrolet", "Pontiac", "Dodge", "Cadillac", "Jeep") ->
+                "AMERICAN MUSCLE & TRACK" to setOf("Ford", "Shelby", "Chevrolet", "Pontiac", "Dodge", "Cadillac", "Jeep")
+            in setOf("McLaren", "Aston Martin", "Bentley", "Rolls-Royce", "Jaguar", "Lotus", "Land Rover", "Mini") ->
+                "BRITISH HERITAGE" to setOf("McLaren", "Aston Martin", "Bentley", "Rolls-Royce", "Jaguar", "Lotus", "Land Rover", "Mini")
+            else -> null to emptySet()
+        }
+        if (setName == null) {
+            val bikeMatch = AutomotiveCatalog.entries.any {
+                it.category == CatalogCategory.BIKE && it.manufacturer.equals(manufacturer, true)
+            }
+            if (bikeMatch) {
+                val bikeEntries = AutomotiveCatalog.entries.filter { it.category == CatalogCategory.BIKE }
+                val ownedCount = bikeEntries.count { entry ->
+                    verifiedGarage.any {
+                        it.manufacturer.equals(entry.manufacturer, true) &&
+                            it.displayModelTitle().equals(entry.model, true)
+                    }
+                } + if (isNewModel) 1 else 0
+                Triple("SUPERBIKES & CYCLING", ownedCount.coerceAtMost(bikeEntries.size), bikeEntries.size)
+            } else {
+                Triple<String?, Int, Int>(null, 0, 0)
+            }
+        } else {
+            val setEntries = AutomotiveCatalog.entries.filter {
+                it.category == CatalogCategory.CAR && it.manufacturer in makes
+            }
+            val ownedCount = setEntries.count { entry ->
+                verifiedGarage.any {
+                    it.manufacturer.equals(entry.manufacturer, true) &&
+                        it.displayModelTitle().equals(entry.model, true)
+                }
+            } + if (isNewModel) 1 else 0
+            Triple(setName, ownedCount.coerceAtMost(setEntries.size), setEntries.size)
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        BlurredPhotoBackdrop(bitmap = bmp)
+
+        // Top-right Dismiss button across all reveal steps
+        MachinedIconButton(
+            onClick = onDoneReset,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(16.dp)
+                .testTag("catch_close_button")
+        ) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Discard catch",
+                tint = PureWhite,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        when (revealStep) {
+            CatchRevealStep.RARITY -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    RarityRevealCard(
+                        rarity = rarity,
+                        revealed = rarityRevealed,
+                        onTap = {
+                            if (!rarityRevealed) {
+                                rarityRevealed = true
+                            } else {
+                                revealStep = CatchRevealStep.PROGRESS
+                            }
+                        }
+                    )
+                }
+            }
+
+            CatchRevealStep.PROGRESS -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    DiscoveryAndXpFlipCard(
+                        rarity = rarity,
+                        isNewModel = isNewModel,
+                        setLabel = setInfo.first,
+                        setProgress = setInfo.second,
+                        setTotal = setInfo.third,
+                        userLevel = userLevel,
+                        userXp = userXp,
+                        estimatedXpGain = estXp,
+                        estimatedCoinsGain = estCoins,
+                        flippedToXp = flippedToXp,
+                        onFlip = { flippedToXp = !flippedToXp }
+                    )
+                    Spacer(Modifier.height(22.dp))
+                    Button(
+                        onClick = { revealStep = CatchRevealStep.FINAL_CARD },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PureWhiteBright,
+                            contentColor = ObsidianBlack
+                        ),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .widthIn(max = 320.dp)
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("reveal_continue_button")
+                    ) {
+                        Text(
+                            text = "CONTINUE",
+                            style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 2.sp),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            CatchRevealStep.FINAL_CARD -> {
+                val subtitle = listOf(
+                    trim.takeIf { it.isNotBlank() && !it.equals("Standard", true) && !displayTitle.contains(it, true) },
+                    generation.takeIf { it.isNotBlank() && !it.equals("Unverified", true) && !it.equals("Equine", true) }
+                ).filterNotNull().joinToString(" • ")
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 24.dp, end = 24.dp, top = 64.dp, bottom = 118.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    if (vehicles.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .widthIn(max = 320.dp)
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            vehicles.forEachIndexed { idx, v ->
+                                FilterChip(
+                                    selected = idx == state.selectedVehicleIndex,
+                                    onClick = { onSelectVehicle(idx) },
+                                    label = { Text("#${idx + 1}: ${v.manufacturer} ${v.model}") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = CrimsonRed,
+                                        selectedLabelColor = PureWhite
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    if (state.duplicateMatch != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = AmberWarning.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, AmberWarning),
+                            modifier = Modifier
+                                .widthIn(max = 316.dp)
+                                .fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Duplicate Alert: matches '${state.duplicateMatch.manufacturer} ${state.duplicateMatch.model}' already in Garage (0 XP).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PureWhite,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    CatchCollectiblePreviewCard(
+                        bitmap = bmp,
+                        manufacturer = manufacturer,
+                        modelTitle = displayTitle,
+                        subtitle = subtitle,
+                        rarity = rarity,
+                        qualityScore = state.qualityReport?.score ?: 85,
+                        locationCity = if (includeLocation) locationCity else "",
+                        badgeLabel = if (isNewModel) "NEW MODEL" else null
+                    )
+
+                    if (state.errorMessage != null) {
+                        Text(
+                            text = state.errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CrimsonRed
+                        )
+                    }
+
+                    val wasCorrected = manufacturer != candidate.manufacturer ||
+                        model != candidate.model ||
+                        generation != candidate.generation ||
+                        yearEstimate != candidate.yearRange ||
+                        trim != candidate.trim
+
+                    Row(
+                        modifier = Modifier
+                            .widthIn(max = 316.dp)
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Circular brushed-metal [Edit] modal button
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF23262E))
+                                .border(1.2.dp, GraphiteSpecHighlight, CircleShape)
+                                .clickable { showEditSheet = true }
+                                .testTag("edit_catch_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit catch details",
+                                tint = PureWhiteBright,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        // Primary SAVE CAR pill button
+                        Button(
+                            onClick = {
+                                onSubmitSighting(
+                                    manufacturer,
+                                    model,
+                                    generation,
+                                    yearEstimate,
+                                    trim,
+                                    rarity,
+                                    wasCorrected,
+                                    "${candidate.manufacturer} ${candidate.model} (${candidate.generation})",
+                                    if (includeLocation) locationCity else "",
+                                    if (includeLocation) locationCountry else "",
+                                    shareToDiscover
+                                )
+                            },
+                            enabled = !state.isSubmitting &&
+                                !VehicleRecognitionEngine.isGenericOrBlank(manufacturer) &&
+                                !VehicleRecognitionEngine.isGenericOrBlank(model),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PureWhiteBright,
+                                contentColor = ObsidianBlack
+                            ),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp)
+                                .testTag("submit_sighting_button")
+                        ) {
+                            if (state.isSubmitting) {
+                                CircularProgressIndicator(
+                                    color = ObsidianBlack,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = "SAVE CAR",
+                                    style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.8.sp),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    TextButton(
+                        onClick = onDoneReset,
+                        modifier = Modifier.testTag("discard_catch_button")
+                    ) {
+                        Text(
+                            text = "DISCARD THIS CATCH",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
+                            color = TitaniumSilver
                         )
                     }
                 }
             }
         }
+    }
 
-        // Multi-vehicle switcher when > 1 vehicle detected
-        if (vehicles.size > 1) {
-            Text(
-                text = "Multiple Vehicles Detected (${vehicles.size}) — Select one to verify:",
-                style = MaterialTheme.typography.labelMedium,
-                color = PureWhite
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                vehicles.forEachIndexed { idx, v ->
-                    FilterChip(
-                        selected = idx == state.selectedVehicleIndex,
-                        onClick = { onSelectVehicle(idx) },
-                        label = { Text("#${idx + 1}: ${v.manufacturer} ${v.model}") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = CrimsonRed,
-                            selectedLabelColor = PureWhite
-                        )
-                    )
-                }
-            }
-        }
-
-        // Condition & Duplicate / Mismatch Alerts
-        Text(
-            text = "Capture Assessment: ${analysis.photoCondition}",
-            style = MaterialTheme.typography.labelSmall,
-            color = TitaniumMuted
-        )
-
-        if (state.duplicateMatch != null) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = AmberWarning.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, AmberWarning)
-            ) {
-                Text(
-                    text = "Duplicate Alert: Visually matches '${state.duplicateMatch.manufacturer} ${state.duplicateMatch.model}' already in your garage. Submitting will withhold XP/Coins.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = PureWhite,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        }
-
-        if (candidate.badgeMismatchWarning.isNotBlank() &&
-            !candidate.badgeMismatchWarning.equals("None", true)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = CrimsonRed.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, CrimsonRed)
-            ) {
-                Text(
-                    text = "Badge vs Hardware Alert: ${candidate.badgeMismatchWarning}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = PureWhite,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        }
-
-        // Primary AI Identification Dossier Card
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = CarbonCard,
-            border = BorderStroke(1.dp, GraphiteBorder),
-            modifier = Modifier.fillMaxWidth()
+    if (showEditSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showEditSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = CarbonCard
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 18.dp, end = 18.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RarityPill(rarity = rarity)
-                    Row {
-                        TextButton(onClick = { editMode = !editMode }) {
-                            Icon(Icons.Default.Edit, contentDescription = null, tint = TitaniumSilver, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (editMode) "Done Editing" else "Correct AI", color = TitaniumSilver)
-                        }
-                        TextButton(onClick = { showReportDialog = true }) {
-                            Icon(Icons.Default.Flag, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
-                        }
+                    Text(
+                        text = "EDIT & VERIFY TELEMETRY",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = PureWhiteBright,
+                        fontWeight = FontWeight.Bold
+                    )
+                    TextButton(onClick = { showReportDialog = true }) {
+                        Icon(Icons.Default.Flag, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Report AI", color = CrimsonRed)
                     }
                 }
 
-                if (!editMode) {
-                    Text(
-                        text = "$manufacturer $model",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = PureWhite
-                    )
-                    Text(
-                        text = "Generation: $generation (${candidate.faceliftStatus})  •  Est. Years: $yearEstimate",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TitaniumSilver
-                    )
-                    Text(
-                        text = "Trim: $trim  •  Edition: ${candidate.specialEdition}  •  Body: ${candidate.bodyConfig}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TitaniumSilver
-                    )
-                    if (!candidate.visibleModifications.equals("Stock", true) && candidate.visibleModifications.isNotBlank()) {
-                        Text(
-                            text = "Visible Mods: ${candidate.visibleModifications}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = RarityLegendary
-                        )
-                    }
-                    if (candidate.estimatedSpecs.isNotBlank()) {
-                        Text(
-                            text = "Specs: ${candidate.estimatedSpecs}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TitaniumSilver
-                        )
-                    }
-                    if (candidate.disambiguationNote.isNotBlank()) {
-                        Text(
-                            text = "Distinction: ${candidate.disambiguationNote}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = EmeraldSuccess
-                        )
-                    }
-                } else {
-                    OutlinedTextField(
-                        value = manufacturer,
-                        onValueChange = { manufacturer = it },
-                        label = { Text("Manufacturer") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
-                    )
-                    OutlinedTextField(
-                        value = model,
-                        onValueChange = { model = it },
-                        label = { Text("Model") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = generation,
-                            onValueChange = { generation = it },
-                            label = { Text("Generation") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
-                        )
-                        OutlinedTextField(
-                            value = yearEstimate,
-                            onValueChange = { yearEstimate = it },
-                            label = { Text("Years") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
-                        )
-                    }
-                    OutlinedTextField(
-                        value = trim,
-                        onValueChange = { trim = it },
-                        label = { Text("Trim / Performance Version") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
-                    )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                // Bounding box preview
+                if (bmp != null) {
+                    val imgBitmap = remember(bmp) { bmp.asImageBitmap() }
+                    val aspect = (bmp.width.toFloat() / bmp.height.toFloat()).coerceIn(0.8f, 1.8f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(aspect)
+                            .clip(RoundedCornerShape(14.dp))
                     ) {
-                        RarityTier.entries.forEach { tier ->
-                            FilterChip(
-                                selected = rarity == tier,
-                                onClick = { rarity = tier },
-                                label = { Text(tier.label) },
-                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = CrimsonRed, selectedLabelColor = PureWhite)
-                            )
+                        Image(
+                            bitmap = imgBitmap,
+                            contentDescription = "Detected bounding box preview",
+                            contentScale = ContentScale.FillBounds,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            vehicles.forEachIndexed { idx, v ->
+                                val selected = idx == state.selectedVehicleIndex
+                                val boxColor = if (selected) CrimsonRed else Color(0xFF38BDF8)
+                                val left = (v.box.xmin / 1000f) * size.width
+                                val top = (v.box.ymin / 1000f) * size.height
+                                val right = (v.box.xmax / 1000f) * size.width
+                                val bottom = (v.box.ymax / 1000f) * size.height
+                                drawRect(
+                                    color = boxColor,
+                                    topLeft = Offset(left, top),
+                                    size = Size((right - left).coerceAtLeast(16f), (bottom - top).coerceAtLeast(16f)),
+                                    style = Stroke(width = if (selected) 5f else 3f)
+                                )
+                            }
                         }
                     }
                 }
 
-                Spacer(Modifier.height(4.dp))
+                if (candidate.badgeMismatchWarning.isNotBlank() &&
+                    !candidate.badgeMismatchWarning.equals("None", true)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = CrimsonRed.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, CrimsonRed)
+                    ) {
+                        Text(
+                            text = "Badge vs Hardware Alert: ${candidate.badgeMismatchWarning}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PureWhite,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = manufacturer,
+                    onValueChange = { manufacturer = it },
+                    label = { Text("Manufacturer / Breed") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
+                )
+                OutlinedTextField(
+                    value = model,
+                    onValueChange = { model = it },
+                    label = { Text("Model") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = generation,
+                        onValueChange = { generation = it },
+                        label = { Text("Generation") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
+                    )
+                    OutlinedTextField(
+                        value = yearEstimate,
+                        onValueChange = { yearEstimate = it },
+                        label = { Text("Years") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
+                    )
+                }
+                OutlinedTextField(
+                    value = trim,
+                    onValueChange = { trim = it },
+                    label = { Text("Trim / Variant") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
+                )
+
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    RarityTier.entries.forEach { tier ->
+                        FilterChip(
+                            selected = rarity == tier,
+                            onClick = { rarity = tier },
+                            label = { Text(tier.label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = CrimsonRed,
+                                selectedLabelColor = PureWhite
+                            )
+                        )
+                    }
+                }
+
                 ConfidenceMeterRow("Manufacturer Confidence", candidate.manufacturerConfidence)
                 ConfidenceMeterRow("Model Confidence", candidate.modelConfidence)
                 ConfidenceMeterRow("Generation Confidence", candidate.generationConfidence)
                 ConfidenceMeterRow("Variant / Trim Confidence", candidate.variantConfidence)
 
-                if (candidate.uncertaintyNotes.isNotBlank()) {
-                    Text(
-                        text = "Assessment Notes: ${candidate.uncertaintyNotes}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TitaniumMuted
-                    )
+                if (candidate.estimatedSpecs.isNotBlank()) {
+                    Text("Specs: ${candidate.estimatedSpecs}", style = MaterialTheme.typography.bodySmall, color = TitaniumSilver)
                 }
-            }
-        }
-
-        // Visual Evidence
-        if (candidate.visualEvidence.isNotEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = CarbonCard,
-                border = BorderStroke(1.dp, GraphiteBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Visual Evidence Observed", style = MaterialTheme.typography.titleMedium, color = PureWhite)
+                if (candidate.disambiguationNote.isNotBlank()) {
+                    Text("Distinction: ${candidate.disambiguationNote}", style = MaterialTheme.typography.bodySmall, color = EmeraldSuccess)
+                }
+                if (candidate.visualEvidence.isNotEmpty()) {
+                    Text("Visual Evidence:", style = MaterialTheme.typography.labelMedium, color = PureWhite)
                     candidate.visualEvidence.forEach { cue ->
-                        Text("• $cue", style = MaterialTheme.typography.bodyMedium, color = TitaniumSilver)
+                        Text("• $cue", style = MaterialTheme.typography.bodySmall, color = TitaniumSilver)
                     }
                 }
-            }
-        }
 
-        // Internet-Connected Research Citations (Google Search Grounding)
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = CarbonElevated,
-            border = BorderStroke(1.dp, GraphiteBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                // On-demand Google Search Grounding
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = CarbonElevated,
+                    border = BorderStroke(1.dp, GraphiteBorder),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Language, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Online Spec Verification", style = MaterialTheme.typography.titleMedium, color = PureWhite)
-                    }
-                    if (state.isResearchingOnline) {
-                        CircularProgressIndicator(color = CrimsonRed, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                    } else {
-                        TextButton(onClick = { onRunOnlineResearch(state.selectedVehicleIndex) }) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Verify Online", color = CrimsonRed)
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Language, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Online Spec Lookup", style = MaterialTheme.typography.labelLarge, color = PureWhite)
+                            }
+                            if (state.isResearchingOnline) {
+                                CircularProgressIndicator(color = CrimsonRed, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                            } else {
+                                TextButton(onClick = { onRunOnlineResearch(state.selectedVehicleIndex) }) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Verify Online", color = CrimsonRed)
+                                }
+                            }
+                        }
+                        if (candidate.webVerificationSummary.isNotBlank()) {
+                            Text(candidate.webVerificationSummary, style = MaterialTheme.typography.bodySmall, color = TitaniumSilver)
+                        }
+                        candidate.webSources.forEach { src ->
+                            Text(
+                                text = "↗ ${src.title}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CrimsonRed,
+                                modifier = Modifier.clickable {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.url))) }
+                                }
+                            )
                         }
                     }
                 }
-                if (candidate.webVerificationSummary.isNotBlank()) {
-                    Text(candidate.webVerificationSummary, style = MaterialTheme.typography.bodyMedium, color = TitaniumSilver)
-                } else {
-                    Text(
-                        text = "Tap 'Verify Online' to cross-reference official specs and facelift distinctions via Google Search.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TitaniumMuted
-                    )
-                }
-                if (candidate.webSearchQueries.isNotEmpty()) {
-                    Text(
-                        text = "Queries: ${candidate.webSearchQueries.joinToString(" • ")}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TitaniumMuted
-                    )
-                }
-                candidate.webSources.forEach { src ->
-                    Text(
-                        text = "↗ ${src.title}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CrimsonRed,
-                        modifier = Modifier.clickable {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.url))) }
-                        }
-                    )
-                }
-            }
-        }
 
-        // Alternative Identifications
-        if (candidate.alternatives.isNotEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = CarbonCard,
-                border = BorderStroke(1.dp, GraphiteBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Alternative Possibilities (Tap to Select)", style = MaterialTheme.typography.titleMedium, color = PureWhite)
+                if (candidate.alternatives.isNotEmpty()) {
+                    Text("Alternatives (Tap to Apply):", style = MaterialTheme.typography.labelMedium, color = PureWhite)
                     candidate.alternatives.forEach { alt ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -597,7 +825,7 @@ fun AiVerificationContent(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("${alt.manufacturer} ${alt.model} (${alt.generation})", style = MaterialTheme.typography.titleMedium, color = PureWhite)
+                                    Text("${alt.manufacturer} ${alt.model}", style = MaterialTheme.typography.titleSmall, color = PureWhite)
                                     Text("${alt.trim} • ${alt.yearRange} — ${alt.reason}", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
                                 }
                                 Text("${alt.confidence}%", style = MaterialTheme.typography.labelMedium, color = RarityLegendary)
@@ -605,132 +833,87 @@ fun AiVerificationContent(
                         }
                     }
                 }
-            }
-        }
 
-        // Location & Community Sharing Options
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = CarbonCard,
-            border = BorderStroke(1.dp, GraphiteBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                // Location & Discover switches
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = CarbonElevated,
+                    border = BorderStroke(1.dp, GraphiteBorder),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text("Attach Spot Location", style = MaterialTheme.typography.titleMedium, color = PureWhite)
-                            Text(
-                                text = if (includeLocation && locationCity.isNotBlank()) "$locationCity, $locationCountry" else "Optional • Requires permission",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TitaniumMuted
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Default.LocationOn, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text("Attach Spot Location", style = MaterialTheme.typography.labelLarge, color = PureWhite)
+                                    Text(
+                                        text = if (includeLocation && locationCity.isNotBlank()) "$locationCity, $locationCountry" else "Optional • Requires permission",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TitaniumMuted
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = includeLocation,
+                                onCheckedChange = { checked ->
+                                    if (!checked) {
+                                        includeLocation = false
+                                        locationCity = ""
+                                        locationCountry = ""
+                                    } else {
+                                        val granted = ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (granted) {
+                                            includeLocation = true
+                                            scope.launch {
+                                                val (c, co) = resolveCityCountry(context)
+                                                locationCity = c
+                                                locationCountry = co
+                                            }
+                                        } else {
+                                            locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                        }
+                                    }
+                                },
+                                colors = SwitchDefaults.colors(checkedTrackColor = CrimsonRed)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Share to Discover Feed", style = MaterialTheme.typography.labelLarge, color = PureWhite)
+                                Text("Let other enthusiasts like & comment", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                            }
+                            Switch(
+                                checked = shareToDiscover,
+                                onCheckedChange = { shareToDiscover = it },
+                                colors = SwitchDefaults.colors(checkedTrackColor = CrimsonRed)
                             )
                         }
                     }
-                    Switch(
-                        checked = includeLocation,
-                        onCheckedChange = { checked ->
-                            if (!checked) {
-                                includeLocation = false
-                                locationCity = ""
-                                locationCountry = ""
-                            } else {
-                                val granted = ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (granted) {
-                                    includeLocation = true
-                                    scope.launch {
-                                        val (c, co) = resolveCityCountry(context)
-                                        locationCity = c
-                                        locationCountry = co
-                                    }
-                                } else {
-                                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-                                }
-                            }
-                        },
-                        colors = SwitchDefaults.colors(checkedTrackColor = CrimsonRed)
-                    )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Button(
+                    onClick = { showEditSheet = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
                 ) {
-                    Column {
-                        Text("Share to Discover Feed", style = MaterialTheme.typography.titleMedium, color = PureWhite)
-                        Text("Let other enthusiasts like & comment", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
-                    }
-                    Switch(
-                        checked = shareToDiscover,
-                        onCheckedChange = { shareToDiscover = it },
-                        colors = SwitchDefaults.colors(checkedTrackColor = CrimsonRed)
-                    )
-                }
-            }
-        }
-
-        if (state.errorMessage != null) {
-            Text(state.errorMessage, style = MaterialTheme.typography.bodyMedium, color = CrimsonRed)
-        }
-
-        val wasCorrected = manufacturer != candidate.manufacturer ||
-            model != candidate.model ||
-            generation != candidate.generation ||
-            yearEstimate != candidate.yearRange ||
-            trim != candidate.trim
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            OutlinedButton(
-                onClick = onDoneReset,
-                border = BorderStroke(1.dp, GraphiteBorder),
-                modifier = Modifier.weight(0.4f).height(52.dp)
-            ) {
-                Text("Retake", color = PureWhite)
-            }
-            Button(
-                onClick = {
-                    onSubmitSighting(
-                        manufacturer,
-                        model,
-                        generation,
-                        yearEstimate,
-                        trim,
-                        rarity,
-                        wasCorrected,
-                        "${candidate.manufacturer} ${candidate.model} (${candidate.generation})",
-                        if (includeLocation) locationCity else "",
-                        if (includeLocation) locationCountry else "",
-                        shareToDiscover
-                    )
-                },
-                enabled = !state.isSubmitting &&
-                    !VehicleRecognitionEngine.isGenericOrBlank(manufacturer) &&
-                    !VehicleRecognitionEngine.isGenericOrBlank(model),
-                colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
-                modifier = Modifier
-                    .weight(0.6f)
-                    .height(52.dp)
-                    .testTag("submit_sighting_button")
-            ) {
-                if (state.isSubmitting) {
-                    CircularProgressIndicator(color = PureWhite, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                } else {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Submit Sighting", fontWeight = FontWeight.Bold)
+                    Text("DONE", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -746,14 +929,14 @@ fun AiVerificationContent(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Your verified correction is logged for controlled model evaluation (never blindly treated as global ground truth).",
+                        "Your verified correction is logged for controlled model evaluation.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TitaniumMuted
                     )
                     OutlinedTextField(
                         value = expectedCar,
                         onValueChange = { expectedCar = it },
-                        label = { Text("Actual Vehicle") },
+                        label = { Text("Actual Subject") },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
                     )
@@ -795,8 +978,7 @@ private suspend fun resolveCityCountry(context: Context): Pair<String, String> {
         val loc = client.lastLocation.await() ?: return "" to ""
         val geocoder = Geocoder(context, Locale.getDefault())
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            var res = "" to ""
-            val addr = suspendCancellableCoroutine { cont ->
+            suspendCancellableCoroutine { cont ->
                 geocoder.getFromLocation(loc.latitude, loc.longitude, 1) { list ->
                     val first = list.firstOrNull()
                     if (cont.isActive) {
@@ -806,8 +988,6 @@ private suspend fun resolveCityCountry(context: Context): Pair<String, String> {
                     }
                 }
             }
-            res = addr
-            res
         } else {
             @Suppress("DEPRECATION")
             val first = geocoder.getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()

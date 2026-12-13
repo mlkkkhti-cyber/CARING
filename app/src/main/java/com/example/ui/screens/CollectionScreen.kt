@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.catalog.AutomotiveCatalog
 import com.example.data.catalog.CarCatalogEntry
+import com.example.data.catalog.CatalogCategory
 import com.example.data.model.GameCatalog
 import com.example.data.model.RarityTier
 import com.example.data.model.VehicleSighting
@@ -100,23 +101,59 @@ private data class CuratedCarSet(
 
 private val CURATED_SETS = listOf(
     CuratedCarSet("GERMAN AUTOBAHN") {
-        it.manufacturer in setOf("BMW", "Mercedes-Benz", "Audi", "Porsche", "Volkswagen")
+        it.category == CatalogCategory.CAR &&
+            it.manufacturer in setOf("BMW", "Mercedes-Benz", "Audi", "Porsche", "Volkswagen", "Cupra")
     },
     CuratedCarSet("ITALIAN EXOTICS") {
-        it.manufacturer in setOf("Ferrari", "Lamborghini", "Maserati", "Pagani", "Alfa Romeo", "Fiat")
+        it.category == CatalogCategory.CAR &&
+            it.manufacturer in setOf("Ferrari", "Lamborghini", "Maserati", "Pagani", "Alfa Romeo", "Lancia", "Fiat")
     },
     CuratedCarSet("JDM LEGENDS") {
-        it.manufacturer in setOf("Nissan", "Toyota", "Honda", "Subaru", "Mazda", "Mitsubishi", "Lexus")
+        it.category == CatalogCategory.CAR &&
+            it.manufacturer in setOf("Nissan", "Toyota", "Honda", "Subaru", "Mazda", "Mitsubishi", "Lexus", "Suzuki")
+    },
+    CuratedCarSet("AMERICAN MUSCLE & TRACK") {
+        it.category == CatalogCategory.CAR &&
+            it.manufacturer in setOf("Ford", "Shelby", "Chevrolet", "Pontiac", "Dodge", "Cadillac", "Jeep")
+    },
+    CuratedCarSet("BRITISH HERITAGE") {
+        it.category == CatalogCategory.CAR &&
+            it.manufacturer in setOf("McLaren", "Aston Martin", "Bentley", "Rolls-Royce", "Jaguar", "Lotus", "Land Rover", "Mini")
+    },
+    CuratedCarSet("FRENCH & NORDIC") {
+        it.category == CatalogCategory.CAR &&
+            it.manufacturer in setOf("Bugatti", "Koenigsegg", "Renault", "Peugeot", "Alpine", "Volvo", "Polestar", "Rimac")
+    },
+    CuratedCarSet("90S GOLDEN ERA") {
+        it.category == CatalogCategory.CAR && (
+            "199" in it.productionYears ||
+                listOf("R32", "R33", "R34", "E36", "E39", "FD3S", "A80", "NA1", "W201", "F40", "F50", "XJ220", "964")
+                    .any { code -> it.generation.contains(code, ignoreCase = true) }
+            )
+    },
+    CuratedCarSet("ELECTRIC & HYBRID APEX") {
+        it.category == CatalogCategory.CAR && (
+            it.manufacturer in setOf("Tesla", "Rivian", "Lucid", "Rimac", "Polestar", "BYD", "Xiaomi") ||
+                it.engineSpec.contains("EV", ignoreCase = true) ||
+                it.engineSpec.contains("Hybrid", ignoreCase = true) ||
+                it.engineSpec.contains("PHEV", ignoreCase = true)
+            )
+    },
+    CuratedCarSet("KOREAN & NEXT-GEN") {
+        it.category == CatalogCategory.CAR &&
+            it.manufacturer in setOf("Hyundai", "Genesis", "Kia", "BYD", "Xiaomi")
+    },
+    CuratedCarSet("OFF-ROAD & RALLY") {
+        it.category == CatalogCategory.CAR && listOf(
+            "4x4", "Dakar", "Raptor", "Defender", "Wrangler", "G-Class", "G 63", "STI",
+            "Evolution", "Delta", "Stratos", "Quattro", "037", "Cosworth", "Bronco", "LM002"
+        ).any { kw -> it.model.contains(kw, ignoreCase = true) || it.trims.any { t -> t.contains(kw, true) } }
+    },
+    CuratedCarSet("SUPERBIKES & CYCLING") {
+        it.category == CatalogCategory.BIKE
     },
     CuratedCarSet("HYPERCAR APEX") {
         it.rarity == RarityTier.ULTRA_RARE || it.rarity == RarityTier.MYTHIC
-    },
-    CuratedCarSet("GLOBAL ICONS") {
-        it.manufacturer !in setOf(
-            "BMW", "Mercedes-Benz", "Audi", "Porsche", "Volkswagen",
-            "Ferrari", "Lamborghini", "Maserati", "Pagani", "Alfa Romeo", "Fiat",
-            "Nissan", "Toyota", "Honda", "Subaru", "Mazda", "Mitsubishi", "Lexus"
-        )
     }
 )
 
@@ -156,27 +193,37 @@ fun CollectionScreen(
     var activeDetail by remember { mutableStateOf<VehicleSighting?>(null) }
     var activeGhostCatalog by remember { mutableStateOf<CarCatalogEntry?>(null) }
 
-    // Map catalog entries to verified sightings when the user caught matching Make + Model
-    val matchedByKey = remember(verifiedGarage) {
-        val map = mutableMapOf<String, MutableList<VehicleSighting>>()
+    // Precompute catalog ID -> verified sightings map cleanly inside remember for O(1) lookups during scroll
+    val matchedByCatalogId = remember(verifiedGarage) {
+        fun canonicalModelKey(raw: String): String =
+            raw.replace(Regex("\\s*\\([^)]*\\)"), "")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .lowercase()
+
+        val byExactKey = mutableMapOf<String, MutableList<VehicleSighting>>()
         verifiedGarage.forEach { s ->
-            val k = "${s.manufacturer.lowercase()}|${s.model.lowercase()}"
-            map.getOrPut(k) { mutableListOf() }.add(s)
+            val makeKey = s.manufacturer.trim().lowercase()
+            val titleKey = canonicalModelKey(s.displayModelTitle())
+            if (titleKey.isNotEmpty()) {
+                byExactKey.getOrPut("$makeKey|$titleKey") { mutableListOf() }.add(s)
+            }
+            val rawModelKey = canonicalModelKey(s.model)
+            if (rawModelKey.isNotEmpty() && rawModelKey != titleKey) {
+                byExactKey.getOrPut("$makeKey|$rawModelKey") { mutableListOf() }.add(s)
+            }
         }
-        map
+        AutomotiveCatalog.entries.associate { entry ->
+            val key = "${entry.manufacturer.trim().lowercase()}|${canonicalModelKey(entry.model)}"
+            entry.id to byExactKey[key].orEmpty()
+        }
     }
 
-    fun findMatchFor(entry: CarCatalogEntry): List<VehicleSighting> {
-        val exact = matchedByKey["${entry.manufacturer.lowercase()}|${entry.model.lowercase()}"]
-        if (!exact.isNullOrEmpty()) return exact
-        return verifiedGarage.filter {
-            it.manufacturer.equals(entry.manufacturer, true) &&
-                (it.model.contains(entry.model, true) || entry.model.contains(it.model, true))
-        }
-    }
+    fun findMatchFor(entry: CarCatalogEntry): List<VehicleSighting> =
+        matchedByCatalogId[entry.id].orEmpty()
 
-    val collectedCatalogCount = remember(verifiedGarage) {
-        AutomotiveCatalog.entries.count { entry -> findMatchFor(entry).isNotEmpty() }
+    val collectedCatalogCount = remember(matchedByCatalogId) {
+        matchedByCatalogId.values.count { it.isNotEmpty() }
     }
     val collectedMakesCount = remember(verifiedGarage) {
         verifiedGarage.map { it.manufacturer.lowercase() }.distinct().size
@@ -467,6 +514,7 @@ fun CollectionScreen(
                                     manufacturer = entry.manufacturer,
                                     model = entry.model,
                                     rarity = entry.rarity,
+                                    category = entry.category,
                                     onClick = { activeGhostCatalog = entry },
                                     modifier = Modifier.weight(1f)
                                 )
@@ -599,7 +647,11 @@ fun CollectionScreen(
                 ) {
                     Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("SPOT THIS CAR", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (entry.category == CatalogCategory.BIKE) "SPOT THIS BIKE" else "SPOT THIS CAR",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -711,6 +763,7 @@ private fun CardexGroupSection(
                         manufacturer = entry.manufacturer,
                         model = entry.model,
                         rarity = entry.rarity,
+                        category = entry.category,
                         onClick = { onGhostClick(entry) },
                         modifier = Modifier.width(124.dp)
                     )

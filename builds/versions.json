@@ -1,9 +1,26 @@
 {
   "app": "CARING",
   "applicationId": "com.aistudio.caring.vxkmqp",
-  "latestVersion": "1.4",
-  "latestVersionCode": 5,
+  "latestVersion": "1.5",
+  "latestVersionCode": 6,
   "versions": [
+    {
+      "versionName": "1.5",
+      "versionCode": 6,
+      "date": "2026-12-13",
+      "title": "Unified Shutter, Scan Reveal Flow & Consolidated Cardex",
+      "variant": "debug",
+      "apk": "CARING-v1.5-code6-debug.apk",
+      "modifications": [
+        "Unified the center dock Apex button as both the Spotter navigation trigger and live camera shutter, removing the extra in-viewfinder shutter button.",
+        "Added a live photo scan beam effect during AI detection and tuned timeouts, image scaling, and framing stages for faster recognition.",
+        "Redesigned the post-scan reveal flow with a multi-step rarity reveal, flippable discovery and XP card, collectible preview card, and slide-up Edit & Telemetry sheet.",
+        "Consolidated year and generation duplicates across makes into canonical Cardex entries with exact variant matching, realistic rarity calibration (including M4 Competition as Rare and AMG/performance trims), superbike catching, and streamlined Events keeping the 250/week capture quota."
+      ],
+      "fixes": [
+        "Fixed Firebase App Check verification setup, Cardex substring matching (preventing base models from checking off Competition/AMG trims), and reduced verbose scanning text."
+      ]
+    },
     {
       "versionName": "1.4",
       "versionCode": 5,

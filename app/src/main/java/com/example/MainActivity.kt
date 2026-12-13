@@ -48,6 +48,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -242,6 +243,16 @@ fun CaringMainScaffold(
     val leaderboard = (leaderboardState as? DataUiState.Success)?.data.orEmpty()
     val discoverPosts = (discoverState as? DataUiState.Success)?.data.orEmpty()
 
+    var cameraShutterTrigger by remember { mutableIntStateOf(0) }
+    val weeklyCaptureCount = GameCatalog.effectiveWeeklyCaptureCount(currentUser)
+    val isLiveCameraShutter = currentRoute == ROUTE_CAMERA &&
+        activeOverlay is TopModalOverlay.None &&
+        captureState.activeBitmap == null &&
+        captureState.analysis == null &&
+        !importState.isDetecting &&
+        !captureState.isAnalyzing
+    val isShutterEnabled = weeklyCaptureCount < GameCatalog.WEEKLY_CAPTURE_LIMIT
+
     CompositionLocalProvider(LocalLowEndMode provides lowEndMode) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useRail = maxWidth >= 600.dp
@@ -257,7 +268,13 @@ fun CaringMainScaffold(
                                 val selected = currentRoute == tab.route
                                 NavigationRailItem(
                                     selected = selected,
-                                    onClick = { navigateToTab(tab.route) },
+                                    onClick = {
+                                        if (tab.route == ROUTE_CAMERA && isLiveCameraShutter) {
+                                            if (isShutterEnabled) cameraShutterTrigger++
+                                        } else {
+                                            navigateToTab(tab.route)
+                                        }
+                                    },
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -352,14 +369,17 @@ fun CaringMainScaffold(
                             composable(ROUTE_CAMERA) {
                                 val defaultLoc = currentUser?.shareLocationDefault ?: false
                                 val dailyTitle = GameCatalog.missions.firstOrNull { it.cadence == "Daily" }?.title ?: "Daily Reconnaissance"
-                                val weeklyCount = GameCatalog.effectiveWeeklyCaptureCount(currentUser)
                                 CameraSpotScreen(
                                     captureState = captureState,
                                     importState = importState,
+                                    shutterTrigger = cameraShutterTrigger,
                                     defaultShareLocation = defaultLoc,
                                     totalSpots = currentUser?.totalSpots ?: 0L,
                                     userCoins = currentUser?.coins ?: 0L,
-                                    weeklyCaptureCount = weeklyCount,
+                                    userLevel = currentUser?.level ?: 1L,
+                                    userXp = currentUser?.xp ?: 0L,
+                                    garage = garage,
+                                    weeklyCaptureCount = weeklyCaptureCount,
                                     weeklyCaptureLimit = GameCatalog.WEEKLY_CAPTURE_LIMIT,
                                     weeklyResetCountdown = GameCatalog.formatWeeklyResetCountdown(),
                                     todayQuestTitle = dailyTitle,
@@ -421,6 +441,15 @@ fun CaringMainScaffold(
                             CaringBottomDock(
                                 currentRoute = currentRoute,
                                 onNavigate = ::navigateToTab,
+                                isShutterArmed = isLiveCameraShutter,
+                                isShutterEnabled = isShutterEnabled,
+                                onCenterClick = {
+                                    if (isLiveCameraShutter) {
+                                        if (isShutterEnabled) cameraShutterTrigger++
+                                    } else {
+                                        navigateToTab(ROUTE_CAMERA)
+                                    }
+                                },
                                 modifier = Modifier.align(Alignment.BottomCenter)
                             )
                         }

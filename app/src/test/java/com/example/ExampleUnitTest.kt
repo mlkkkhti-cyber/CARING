@@ -46,17 +46,30 @@ class ExampleUnitTest {
 
   @Test
   fun catalogHasRichManufacturersAndDistinguishesTrims() {
-    assertTrue(AutomotiveCatalog.entries.size >= 45)
+    assertTrue(AutomotiveCatalog.entries.size >= 100)
     assertTrue(AutomotiveCatalog.allManufacturers.contains("Mercedes-Benz"))
     assertTrue(AutomotiveCatalog.allManufacturers.contains("Porsche"))
     val cls63 = AutomotiveCatalog.entries.first { it.id == "mb_c218_cls63" }
-    val cls350 = AutomotiveCatalog.entries.first { it.id == "mb_c218_cls350" }
-    assertTrue(cls63.rarity.sortWeight > cls350.rarity.sortWeight)
+    val clsClass = AutomotiveCatalog.entries.first { it.id == "mb_c218_cls350" }
+    assertEquals("CLS-Class", clsClass.model)
+    assertTrue(cls63.rarity.sortWeight > clsClass.rarity.sortWeight)
+
+    val m4Comp = AutomotiveCatalog.entries.first { it.id == "bmw_m4_comp" }
+    assertEquals("M4 Competition", m4Comp.model)
+    assertEquals(RarityTier.RARE, m4Comp.rarity)
+
+    // Consolidated year/generation models appear once per canonical model
+    assertEquals(1, AutomotiveCatalog.entries.count { it.manufacturer == "BMW" && it.model == "M3" })
+    assertEquals(1, AutomotiveCatalog.entries.count { it.manufacturer == "BMW" && it.model == "M4" })
+    assertEquals(1, AutomotiveCatalog.entries.count { it.manufacturer == "Nissan" && it.model == "Skyline GT-R" })
+    assertEquals(1, AutomotiveCatalog.entries.count { it.manufacturer == "Toyota" && it.model == "Supra" })
+    assertEquals(1, AutomotiveCatalog.entries.count { it.manufacturer == "Honda" && it.model == "NSX" })
+    assertEquals(1, AutomotiveCatalog.entries.count { it.manufacturer == "Ford" && it.model == "GT" })
   }
 
   @Test
   fun gameCatalogMissionsAchievementsAndXpCurveAreValid() {
-    assertEquals(6, GameCatalog.missions.size)
+    assertEquals(4, GameCatalog.missions.size)
     assertEquals(9, GameCatalog.achievements.size)
     assertTrue(GameCatalog.xpForLevel(5) > GameCatalog.xpForLevel(2))
     assertEquals(1L, GameCatalog.calculateLevel(0L))
@@ -191,5 +204,46 @@ class ExampleUnitTest {
     assertEquals(mondayMidnightMs, GameCatalog.nextMondayResetEpochMs(sundayLateMs, tz))
     assertEquals("0M", GameCatalog.formatWeeklyResetCountdown(sundayLateMs, tz))
     assertEquals("7D 0H", GameCatalog.formatWeeklyResetCountdown(mondayMidnightMs, tz))
+  }
+
+  @Test
+  fun modelNormalizationAndMultiSubjectCategoriesWorkProperly() {
+    val (m4CompModel, _) = VehicleRecognitionEngine.normalizeModelAndTrim("BMW", "M4", "Competition")
+    assertEquals("M4 Competition", m4CompModel)
+
+    val (m3Merged, _) = VehicleRecognitionEngine.normalizeModelAndTrim("BMW", "M3 (E46)", "Standard")
+    assertEquals("M3", m3Merged)
+
+    val (clsModel, clsTrim) = VehicleRecognitionEngine.normalizeModelAndTrim("Mercedes-Benz", "CLS 550", "Standard")
+    assertEquals("CLS-Class", clsModel)
+    assertEquals("CLS 550", clsTrim)
+
+    val (skylineModel, _) = VehicleRecognitionEngine.normalizeModelAndTrim("Nissan", "Skyline GT-R (R34)", "V-Spec")
+    assertEquals("Skyline GT-R", skylineModel)
+
+    val engine = VehicleRecognitionEngine()
+    val bikeAnalysis = engine.finalizeAnalysis(
+      photoCondition = "Daylight",
+      subjectCategory = "Motorcycle_Or_Bike",
+      presentFlag = true,
+      rejection = "",
+      rawCandidates = listOf(
+        sampleCandidate(manufacturer = "Ducati", model = "Panigale V4 S", rarity = RarityTier.RARE)
+      )
+    )
+    assertTrue(VehicleRecognitionEngine.hasConfirmedCar(bikeAnalysis))
+    assertEquals("Ducati", bikeAnalysis.vehicles.first().manufacturer)
+
+    val horseAnalysis = engine.finalizeAnalysis(
+      photoCondition = "Outdoor",
+      subjectCategory = "Horse",
+      presentFlag = true,
+      rejection = "",
+      rawCandidates = listOf(
+        sampleCandidate(manufacturer = "Arabian", model = "Bay Arabian", rarity = RarityTier.RARE)
+      )
+    )
+    assertTrue(VehicleRecognitionEngine.hasConfirmedCar(horseAnalysis))
+    assertEquals("Arabian", horseAnalysis.vehicles.first().manufacturer)
   }
 }

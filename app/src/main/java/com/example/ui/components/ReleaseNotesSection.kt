@@ -40,6 +40,17 @@ data class AppReleaseEntry(
 
 private val appReleaseEntries = listOf(
     AppReleaseEntry(
+        versionName = "1.5",
+        versionCode = 6,
+        title = "Unified Shutter, Scan Reveal Flow & Consolidated Cardex",
+        changes = listOf(
+            "Unified the center dock Apex button as both the Spotter navigation trigger and live camera shutter, removing the extra in-viewfinder shutter button.",
+            "Added a live photo scan effect during AI detection and tuned timeouts and framing stages for noticeably faster recognition.",
+            "Redesigned the post-scan flow with a multi-step rarity reveal, flippable discovery and XP card, collectible preview card, and slide-up Edit & Telemetry sheet.",
+            "Consolidated year and generation duplicates across makes into single Cardex entries with exact variant matching, realistic rarity calibration (such as M4 Competition as Rare), superbike catching, and streamlined Events with the 250/week capture quota."
+        )
+    ),
+    AppReleaseEntry(
         versionName = "1.4",
         versionCode = 5,
         title = "Collectible Card Viewer, AI Studio Develop, Weekly Cap & Low-End Mode",

@@ -57,6 +57,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -85,17 +86,15 @@ import com.example.core.ImageProcessor
 import com.example.data.model.AlternativeIdentification
 import com.example.data.model.GameCatalog
 import com.example.data.model.RarityTier
-import com.example.data.model.RecognitionStage
+import com.example.data.model.VehicleSighting
 import com.example.ui.components.LocalLowEndMode
 import com.example.ui.components.MachinedIconButton
 import com.example.ui.components.MachinedPanel
+import com.example.ui.components.PhotoScanOverlay
 import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.CarbonCard
 import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CrimsonRed
-import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.GraphiteBorder
-import com.example.ui.theme.GraphiteSpecHighlight
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.PureWhiteBright
@@ -109,9 +108,13 @@ import java.io.File
 fun CameraSpotScreen(
     captureState: CapturePipelineState,
     importState: ImportDetectionState,
+    shutterTrigger: Int = 0,
     defaultShareLocation: Boolean,
     totalSpots: Long = 0L,
     userCoins: Long = 0L,
+    userLevel: Long = 1L,
+    userXp: Long = 0L,
+    garage: List<VehicleSighting> = emptyList(),
     weeklyCaptureCount: Long = 0L,
     weeklyCaptureLimit: Long = GameCatalog.WEEKLY_CAPTURE_LIMIT,
     weeklyResetCountdown: String = GameCatalog.formatWeeklyResetCountdown(),
@@ -175,6 +178,9 @@ fun CameraSpotScreen(
         AiVerificationContent(
             state = captureState,
             defaultShareLocation = defaultShareLocation,
+            userLevel = userLevel,
+            userXp = userXp,
+            verifiedGarage = garage.filter { !it.imported },
             onSelectVehicle = onSelectVehicle,
             onRunOnlineResearch = onRunOnlineResearch,
             onApplyAlternative = onApplyAlternative,
@@ -299,38 +305,13 @@ fun CameraSpotScreen(
             }
 
             if (captureState.isAnalyzing) {
-                MachinedPanel(cornerRadius = 18.dp, borderColor = CrimsonRed, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(color = CrimsonRed, strokeWidth = 2.5.dp, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Text("CARING AI TELEMETRY...", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
-                        }
-                        val currentStep = captureState.currentStage?.stepNumber ?: 1
-                        RecognitionStage.entries.forEach { stage ->
-                            val done = stage.stepNumber < currentStep
-                            val active = stage.stepNumber == currentStep
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = when {
-                                        done -> EmeraldSuccess
-                                        active -> CrimsonRed
-                                        else -> GraphiteBorder
-                                    },
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = "${stage.stepNumber}. ${stage.label}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (done || active) PureWhite else TitaniumMuted
-                                )
-                            }
-                        }
-                    }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    PhotoScanOverlay(
+                        bitmap = bmp,
+                        statusLabel = "S C A N N I N G . . ."
+                    )
                 }
+                return
             }
 
             if (captureState.errorMessage != null) {
@@ -366,12 +347,48 @@ fun CameraSpotScreen(
         return
     }
 
-    // Minimalist Machined Viewfinder (Cloned from Revlo Camera Viewfinder + CARING HUD)
+    // Minimalist Machined Viewfinder (Center dock Apex button acts as Shutter)
     var flashOn by remember { mutableStateOf(false) }
     var useFrontCamera by remember { mutableStateOf(false) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var cameraError by remember { mutableStateOf<String?>(null) }
     var lensToggleCount by remember { mutableIntStateOf(0) }
+    var lastHandledTrigger by remember { mutableIntStateOf(shutterTrigger) }
+
+    LaunchedEffect(shutterTrigger) {
+        if (shutterTrigger > lastHandledTrigger) {
+            lastHandledTrigger = shutterTrigger
+            if (weeklyLimitReached) return@LaunchedEffect
+            if (!hasCameraPermission) {
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                return@LaunchedEffect
+            }
+            val capture = imageCapture
+            if (capture == null) {
+                cameraError = "Camera initializing — please tap again."
+                return@LaunchedEffect
+            }
+            val outFile = File(context.cacheDir, "caring_spot_${System.currentTimeMillis()}.jpg")
+            val opts = ImageCapture.OutputFileOptions.Builder(outFile).build()
+            capture.takePicture(
+                opts,
+                ContextCompat.getMainExecutor(context),
+                object : ImageCapture.OnImageSavedCallback {
+                    override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                        ImageProcessor.decodeAndOrientFromFile(
+                            file = outFile,
+                            maxDimLimit = if (lowEndMode) 1280 else 2048
+                        )?.let(onBitmapCaptured)
+                    }
+
+                    override fun onError(exception: ImageCaptureException) {
+                        Log.e("CameraSpot", "Capture error", exception)
+                        cameraError = "Capture failed: ${exception.localizedMessage}"
+                    }
+                }
+            )
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -635,12 +652,12 @@ fun CameraSpotScreen(
             }
         }
 
-        // Bottom Controls Bar Floating Above the Navigation Dock
+        // Bottom Controls Bar Floating Above the Navigation Dock (Center dock Apex button fires shutter)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .padding(start = 28.dp, end = 28.dp, bottom = 104.dp),
+                .padding(start = 28.dp, end = 28.dp, bottom = 110.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -657,44 +674,15 @@ fun CameraSpotScreen(
                 Icon(Icons.Default.PhotoLibrary, contentDescription = "Upload photo for AI detection", tint = PureWhite, modifier = Modifier.size(20.dp))
             }
 
-            // Tactile Shutter Trigger (locked if 250/wk quota reached)
-            if (hasCameraPermission) {
-                Box(
-                    modifier = Modifier
-                        .size(66.dp)
-                        .clip(CircleShape)
-                        .background(ObsidianBlack.copy(alpha = 0.45f))
-                        .border(2.5.dp, if (weeklyLimitReached) TitaniumMuted else PureWhiteBright, CircleShape)
-                        .padding(6.dp)
-                        .clip(CircleShape)
-                        .background(if (weeklyLimitReached) GraphiteBorder else CrimsonRed)
-                        .clickable(enabled = !weeklyLimitReached) {
-                            val capture = imageCapture ?: return@clickable
-                            val outFile = File(context.cacheDir, "caring_spot_${System.currentTimeMillis()}.jpg")
-                            val opts = ImageCapture.OutputFileOptions.Builder(outFile).build()
-                            capture.takePicture(
-                                opts,
-                                ContextCompat.getMainExecutor(context),
-                                object : ImageCapture.OnImageSavedCallback {
-                                    override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                                        ImageProcessor.decodeAndOrientFromFile(
-                                            file = outFile,
-                                            maxDimLimit = if (lowEndMode) 1280 else 2048
-                                        )?.let(onBitmapCaptured)
-                                    }
-
-                                    override fun onError(exception: ImageCaptureException) {
-                                        Log.e("CameraSpot", "Capture error", exception)
-                                        cameraError = "Capture failed: ${exception.localizedMessage}"
-                                    }
-                                }
-                            )
-                        }
-                        .testTag("camera_shutter_button")
-                )
-            } else {
-                Spacer(Modifier.width(66.dp))
-            }
+            Text(
+                text = when {
+                    weeklyLimitReached -> "QUOTA REACHED"
+                    hasCameraPermission -> "TAP CENTER TO SNAP"
+                    else -> "CAMERA DISABLED"
+                },
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
+                color = if (weeklyLimitReached) CrimsonRed else TitaniumSilver
+            )
 
             // Flash Toggle Square
             MachinedIconButton(onClick = { flashOn = !flashOn }) {
@@ -725,7 +713,7 @@ fun CameraSpotScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "No Car Detected — Not Added to Garage",
+                            text = "Not Detected — Not Added to Garage",
                             style = MaterialTheme.typography.titleSmall,
                             color = CrimsonRed,
                             fontWeight = FontWeight.Bold
@@ -740,53 +728,10 @@ fun CameraSpotScreen(
         }
 
         if (importState.isDetecting) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(ObsidianBlack.copy(alpha = 0.82f)),
-                contentAlignment = Alignment.Center
-            ) {
-                MachinedPanel(
-                    cornerRadius = 20.dp,
-                    borderColor = CrimsonRed,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp)
-                ) {
-                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            CircularProgressIndicator(color = CrimsonRed, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                            Text("CARING AI Detecting Uploaded Car...", color = PureWhite, style = MaterialTheme.typography.titleMedium)
-                        }
-                        val currentStep = importState.currentStage?.stepNumber ?: 1
-                        RecognitionStage.entries.forEach { stage ->
-                            val done = stage.stepNumber < currentStep
-                            val active = stage.stepNumber == currentStep
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = when {
-                                        done -> EmeraldSuccess
-                                        active -> CrimsonRed
-                                        else -> GraphiteBorder
-                                    },
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = "${stage.stepNumber}. ${stage.label}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (done || active) PureWhite else TitaniumMuted
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            PhotoScanOverlay(
+                bitmap = importState.pendingBitmap,
+                statusLabel = "S C A N N I N G . . ."
+            )
         }
     }
 }

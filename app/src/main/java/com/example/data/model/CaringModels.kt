@@ -168,7 +168,90 @@ data class VehicleSighting(
     val coinsAwarded: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
-)
+) {
+    fun displayModelTitle(): String {
+        val rawModel = model.trim()
+        if (rawModel.isBlank()) return "Unknown"
+        val makeLower = manufacturer.trim().lowercase()
+        val modelLower = rawModel.lowercase()
+        val trimLower = trim.trim().lowercase()
+
+        if (makeLower == "bmw") {
+            val baseModel = rawModel
+                .replace(Regex("\\s*\\((?:E30|E36|E46|E92|E39|E60(?:\\s*V10)?|F82|G82|F80|G80|F87|G87|F90|G90)\\)", RegexOption.IGNORE_CASE), "")
+                .trim()
+            if (baseModel.equals("M4", true) || baseModel.equals("M3", true) ||
+                baseModel.equals("M2", true) || baseModel.equals("M5", true) ||
+                baseModel.equals("M8", true) || baseModel.equals("X5 M", true) ||
+                baseModel.equals("X6 M", true)
+            ) {
+                return when {
+                    "csl" in trimLower -> "$baseModel CSL"
+                    "gts" in trimLower -> "$baseModel GTS"
+                    baseModel.equals("M3", true) && "touring" in trimLower -> "M3 Touring"
+                    "competition" in trimLower -> "$baseModel Competition"
+                    Regex("\\bcs\\b").containsMatchIn(trimLower) -> "$baseModel CS"
+                    else -> baseModel
+                }
+            }
+            if (Regex("^M4\\s+Competition.*$", RegexOption.IGNORE_CASE).matches(rawModel)) {
+                return "M4 Competition"
+            }
+            if (Regex("^M3\\s+Competition.*$", RegexOption.IGNORE_CASE).matches(rawModel)) {
+                return "M3 Competition"
+            }
+        }
+
+        if (makeLower == "nissan" && modelLower.startsWith("skyline gt-r")) {
+            return "Skyline GT-R"
+        }
+        if (makeLower == "honda" && modelLower.startsWith("nsx")) {
+            return "NSX"
+        }
+        if (makeLower == "ford" && (modelLower == "gt (1st gen)" || modelLower == "gt (2nd gen)")) {
+            return "GT"
+        }
+        if (makeLower == "toyota" && (modelLower == "supra (a80)" || modelLower == "gr supra")) {
+            return "Supra"
+        }
+        if (makeLower == "porsche" && modelLower.startsWith("911 turbo (")) {
+            return "911 Turbo"
+        }
+
+        if (makeLower.startsWith("mercedes")) {
+            val isSpecialAmgOrHeritage = listOf(
+                "amg", "63", "55", "53", "45", "65", "680", "maybach",
+                "gtr", "sls", "slr", "190e", "300 sl", "300 sel", "500e", "black series", "one"
+            ).any { it in modelLower }
+            if (!isSpecialAmgOrHeritage) {
+                return when {
+                    Regex("^cls\\s*\\d{3}.*").matches(modelLower) -> "CLS-Class"
+                    Regex("^cla\\s*\\d{3}.*").matches(modelLower) -> "CLA-Class"
+                    Regex("^clk\\s*\\d{3}.*").matches(modelLower) -> "CLK-Class"
+                    Regex("^cle\\s*\\d{3}.*").matches(modelLower) -> "CLE-Class"
+                    Regex("^gla\\s*\\d{3}.*").matches(modelLower) -> "GLA-Class"
+                    Regex("^glb\\s*\\d{3}.*").matches(modelLower) -> "GLB-Class"
+                    Regex("^glc\\s*\\d{3}.*").matches(modelLower) -> "GLC-Class"
+                    Regex("^gle\\s*\\d{3}.*").matches(modelLower) -> "GLE-Class"
+                    Regex("^glk\\s*\\d{3}.*").matches(modelLower) -> "GLK-Class"
+                    Regex("^gls\\s*\\d{3}.*").matches(modelLower) -> "GLS-Class"
+                    Regex("^slk\\s*\\d{3}.*").matches(modelLower) -> "SLK / SLC-Class"
+                    Regex("^slc\\s*\\d{3}.*").matches(modelLower) -> "SLK / SLC-Class"
+                    Regex("^cl\\s*\\d{3}.*").matches(modelLower) -> "CL-Class"
+                    Regex("^sl\\s*\\d{3}.*").matches(modelLower) -> "SL-Class"
+                    Regex("^a\\s*\\d{3}.*").matches(modelLower) -> "A-Class"
+                    Regex("^b\\s*\\d{3}.*").matches(modelLower) -> "B-Class"
+                    Regex("^c\\s*\\d{3}.*").matches(modelLower) -> "C-Class"
+                    Regex("^e\\s*\\d{3}.*").matches(modelLower) -> "E-Class"
+                    Regex("^g\\s*\\d{3}.*").matches(modelLower) -> "G-Class"
+                    Regex("^s\\s*\\d{3}.*").matches(modelLower) -> "S-Class"
+                    else -> rawModel
+                }
+            }
+        }
+        return rawModel
+    }
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -343,9 +426,7 @@ object GameCatalog {
         MissionDefinition("daily_spot_1", "Daily Reconnaissance", "Spot and verify 1 vehicle today", "Daily", 1, 120, 50),
         MissionDefinition("daily_high_res", "Sharp Lens", "Capture a sighting with 80%+ photo quality", "Daily", 1, 150, 65),
         MissionDefinition("weekly_german_trio", "Autobahn Patrol", "Spot 3 German performance vehicles this week", "Weekly", 3, 450, 180),
-        MissionDefinition("weekly_rare_hunter", "Exotic Stalker", "Discover 2 Rare or higher vehicles this week", "Weekly", 2, 600, 250),
-        MissionDefinition("seasonal_2026_apex", "Apex Circuit 2026", "Log 10 unique manufacturers this season", "Seasonal", 10, 1500, 600),
-        MissionDefinition("event_night_meet", "Midnight Paddock Event", "Spot a vehicle in low-light/night conditions", "Event", 1, 350, 150)
+        MissionDefinition("weekly_rare_hunter", "Exotic Stalker", "Discover 2 Rare or higher vehicles this week", "Weekly", 2, 600, 250)
     )
 
     val achievements = listOf(

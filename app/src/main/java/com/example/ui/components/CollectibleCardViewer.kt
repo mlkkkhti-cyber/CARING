@@ -296,7 +296,7 @@ fun CollectibleCardViewerOverlay(
                             ) {
                                 Base64VehicleImage(
                                     base64 = activePhotoBase64,
-                                    contentDescription = "${item.manufacturer} ${item.model}",
+                                    contentDescription = "${item.manufacturer} ${item.displayModelTitle()}",
                                     contentScale = ContentScale.Crop,
                                     fullRes = true,
                                     modifier = Modifier.fillMaxSize()
@@ -443,7 +443,7 @@ fun CollectibleCardViewerOverlay(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = item.model.ifBlank { "Vehicle" },
+                                    text = item.displayModelTitle().ifBlank { "Vehicle" },
                                     style = MaterialTheme.typography.headlineMedium.copy(fontSize = 24.sp),
                                     color = PureWhiteBright,
                                     fontWeight = FontWeight.Bold,
@@ -615,7 +615,7 @@ fun CollectibleCardViewerOverlay(
                     Button(
                         onClick = {
                             if (hasStudioArt) {
-                                val shareText = "Spotted ${item.manufacturer} ${item.model}" +
+                                val shareText = "Spotted ${item.manufacturer} ${item.displayModelTitle()}" +
                                     (if (item.generation.isNotBlank() && !item.generation.equals("Unverified", true)) " (${item.generation})" else "") +
                                     " [${rarity.label}] on CARING — AI Studio Card!"
                                 val intent = Intent(Intent.ACTION_SEND).apply {
@@ -773,7 +773,7 @@ fun CollectibleCardViewerOverlay(
             title = { Text("REMOVE VEHICLE CARD?", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright) },
             text = {
                 Text(
-                    "Remove ${item.manufacturer} ${item.model} from your Garage?",
+                    "Remove ${item.manufacturer} ${item.displayModelTitle()} from your Garage?",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TitaniumSilver
                 )
