@@ -235,7 +235,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            ObsidianBlack.copy(alpha = 0.65f),
+                            ObsidianBlack.copy(alpha = 0.68f),
                             ObsidianBlack.copy(alpha = 0.45f),
                             ObsidianBlack.copy(alpha = 0.94f),
                             ObsidianBlack
@@ -254,30 +254,35 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 .align(Alignment.Center),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top emblem & wordmark
+            // Top machined Apex emblem & tracked wordmark
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(top = 8.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_caring_icon_fg),
-                    contentDescription = "CARING Crest",
+                Box(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .border(1.5.dp, CrimsonRed, CircleShape),
-                    contentScale = ContentScale.Crop
-                )
+                        .background(PureWhite)
+                        .border(2.dp, CrimsonRed, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    com.example.ui.components.CaringApexEmblem(
+                        modifier = Modifier.size(24.dp),
+                        tint = ObsidianBlack,
+                        sparkColor = CrimsonRed
+                    )
+                }
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "CARING",
-                        style = MaterialTheme.typography.displaySmall,
+                        text = "C A R I N G",
+                        style = MaterialTheme.typography.headlineSmall,
                         color = PureWhite,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "AUTOMOTIVE INTELLIGENCE & SPOTTING",
+                        text = "AUTOMOTIVE INTELLIGENCE & CARDEX",
                         style = MaterialTheme.typography.labelSmall,
                         color = CrimsonRed
                     )
@@ -290,20 +295,18 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Text(
-                    text = "Spot. Identify.\nCollect the Rare.",
+                    text = "SPOT.\nIDENTIFY.\nCOLLECT.",
                     style = MaterialTheme.typography.displayLarge,
                     color = PureWhite
                 )
                 Text(
-                    text = "Real-world automotive spotting powered by multi-stage Gemini Vision, live internet spec verification, and cloud-synced collector garages.",
+                    text = "Real-world automotive spotting powered by multi-stage Gemini Vision, live spec verification, and cloud-synced collector garages.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = TitaniumSilver
                 )
 
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = CarbonCard.copy(alpha = 0.88f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, GraphiteBorder),
+                com.example.ui.components.MachinedPanel(
+                    cornerRadius = 18.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -312,15 +315,15 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     ) {
                         AuthFeatureRow(
                             icon = Icons.Default.AutoAwesome,
-                            text = "Multi-car detection, generation & trim analysis"
+                            text = "Pass-2 crop-zoom detection & Google Search specs"
                         )
                         AuthFeatureRow(
                             icon = Icons.Default.CameraAlt,
-                            text = "Pro camera, quality audit & perceptual duplicate shield"
+                            text = "Cardex sets, value tracking & perceptual dHash shield"
                         )
                         AuthFeatureRow(
                             icon = Icons.Default.EmojiEvents,
-                            text = "Global & city leaderboards, XP, missions & showcase"
+                            text = "Leagues, Medal Case, XP missions & Global Rivals"
                         )
                     }
                 }
@@ -361,10 +364,10 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     },
                     enabled = !isLoading,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = CrimsonRed,
-                        contentColor = PureWhite
+                        containerColor = PureWhite,
+                        contentColor = ObsidianBlack
                     ),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(999.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp)
@@ -372,7 +375,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 ) {
                     if (isLoading) {
                         CircularProgressIndicator(
-                            color = PureWhite,
+                            color = ObsidianBlack,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(22.dp)
                         )
@@ -384,8 +387,8 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = "Sign in with Google",
-                            style = MaterialTheme.typography.titleMedium,
+                            text = "SIGN IN WITH GOOGLE",
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold
                         )
                     }

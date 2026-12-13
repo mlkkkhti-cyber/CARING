@@ -1,9 +1,27 @@
 {
   "app": "CARING",
   "applicationId": "com.aistudio.caring.vxkmqp",
-  "latestVersion": "1.2",
-  "latestVersionCode": 3,
+  "latestVersion": "1.3",
+  "latestVersionCode": 4,
   "versions": [
+    {
+      "versionName": "1.3",
+      "versionCode": 4,
+      "date": "2026-12-13",
+      "title": "Machined Carbon UI Overhaul, Cardex & Leagues",
+      "variant": "debug",
+      "apk": "CARING-v1.3-code4-debug.apk",
+      "modifications": [
+        "Redesigned the entire interface in machined obsidian carbon with a perforated micro-dot weave, beveled panels, tracked telemetry typography, crimson AI accents, and a custom CARING Apex emblem.",
+        "Added floating machined capsule bottom dock with elevated center Apex Spotter button and persistent top bar (Community, Notifications, Profile modal).",
+        "Overhauled Garage with circular radial LED level gauge, spaced XP display, estimated garage $ VALUE, Active Set card, inline gallery upload button, and 7-segment collectible car cards.",
+        "Created CARDEX (SETS | MAKES | ALL) with curated sets, ghost silhouette cards for uncollected cars, rarity tier matrix, and online spec research.",
+        "Added Events (Weekly Show + Today hero + This Week checklist), Rivals (framed Feed + Board + Crews/Divisions), 3-card Fanned Profile Showcase, Leagues Progression Ladder, and Metallic Medal Case."
+      ],
+      "fixes": [
+        "Improved floating dock bottom padding and edge-to-edge WindowInsets handling across all scrollable screens, camera viewfinder, and full-screen overlays."
+      ]
+    },
     {
       "versionName": "1.2",
       "versionCode": 3,

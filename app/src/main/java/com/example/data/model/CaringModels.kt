@@ -2,6 +2,14 @@ package com.example.data.model
 
 import androidx.annotation.Keep
 import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.LeagueApex
+import com.example.ui.theme.LeagueBronze
+import com.example.ui.theme.LeagueDiamond
+import com.example.ui.theme.LeagueGold
+import com.example.ui.theme.LeagueObsidian
+import com.example.ui.theme.LeaguePlatinum
+import com.example.ui.theme.LeagueSilver
+import com.example.ui.theme.LeagueTitanium
 import com.example.ui.theme.RarityCommon
 import com.example.ui.theme.RarityEpic
 import com.example.ui.theme.RarityLegendary
@@ -19,15 +27,17 @@ enum class RarityTier(
     val baseXp: Long,
     val baseCoins: Long,
     val color: Color,
-    val sortWeight: Int
+    val sortWeight: Int,
+    val segmentCount: Int,
+    val estimatedValueUsd: Long
 ) {
-    COMMON("Common", 50L, 15L, RarityCommon, 1),
-    UNCOMMON("Uncommon", 100L, 30L, RarityUncommon, 2),
-    RARE("Rare", 220L, 65L, RarityRare, 3),
-    EPIC("Epic", 450L, 125L, RarityEpic, 4),
-    LEGENDARY("Legendary", 850L, 250L, RarityLegendary, 5),
-    MYTHIC("Mythic", 1400L, 420L, RarityMythic, 6),
-    ULTRA_RARE("Ultra Rare", 2000L, 650L, RarityUltraRare, 7);
+    COMMON("Common", 50L, 15L, RarityCommon, 1, 1, 28_000L),
+    UNCOMMON("Uncommon", 100L, 30L, RarityUncommon, 2, 2, 58_000L),
+    RARE("Rare", 220L, 65L, RarityRare, 3, 3, 125_000L),
+    EPIC("Epic", 450L, 125L, RarityEpic, 4, 5, 290_000L),
+    LEGENDARY("Legendary", 850L, 250L, RarityLegendary, 5, 6, 650_000L),
+    MYTHIC("Mythic", 1400L, 420L, RarityMythic, 6, 6, 1_850_000L),
+    ULTRA_RARE("Ultra Rare", 2000L, 650L, RarityUltraRare, 7, 7, 3_600_000L);
 
     val isRareOrAbove: Boolean get() = sortWeight >= 3
     val isLegendaryOrAbove: Boolean get() = sortWeight >= 5
@@ -35,6 +45,41 @@ enum class RarityTier(
     companion object {
         fun fromLabel(raw: String?): RarityTier {
             return entries.firstOrNull { it.label.equals(raw?.trim(), ignoreCase = true) } ?: COMMON
+        }
+    }
+}
+
+enum class LeagueTier(
+    val label: String,
+    val minLevel: Long,
+    val color: Color
+) {
+    BRONZE("Bronze", 1L, LeagueBronze),
+    SILVER("Silver", 4L, LeagueSilver),
+    GOLD("Gold", 8L, LeagueGold),
+    PLATINUM("Platinum", 14L, LeaguePlatinum),
+    DIAMOND("Diamond", 20L, LeagueDiamond),
+    TITANIUM("Titanium", 32L, LeagueTitanium),
+    OBSIDIAN("Obsidian", 50L, LeagueObsidian),
+    APEX("Apex", 80L, LeagueApex);
+
+    companion object {
+        fun fromLevel(level: Long): LeagueTier {
+            return entries.lastOrNull { level >= it.minLevel } ?: BRONZE
+        }
+
+        fun divisionLabel(level: Long): String {
+            val tier = fromLevel(level)
+            val tierIdx = entries.indexOf(tier)
+            val next = entries.getOrNull(tierIdx + 1) ?: return "${tier.label} I"
+            val span = (next.minLevel - tier.minLevel).coerceAtLeast(3L)
+            val pos = (level - tier.minLevel).coerceAtLeast(0L)
+            val div = when {
+                pos * 3 >= span * 2 -> "I"
+                pos * 3 >= span -> "II"
+                else -> "III"
+            }
+            return "${tier.label} $div"
         }
     }
 }
@@ -335,4 +380,41 @@ object GameCatalog {
         val l = (level - 1L).coerceAtLeast(0L)
         return l * l * 120L
     }
+
+    fun estimateGarageValueUsd(garage: List<VehicleSighting>): Long {
+        return garage.sumOf { sighting ->
+            val rarity = RarityTier.fromLabel(sighting.rarity)
+            val base = rarity.estimatedValueUsd
+            if (sighting.imported) base / 2L else base
+        }
+    }
+
+    fun formatCompactUsd(amount: Long): String {
+        return when {
+            amount >= 1_000_000_000L -> "$${amount / 1_000_000_000L}B"
+            amount >= 1_000_000L -> {
+                val m = amount / 100_000L
+                if (m % 10L == 0L || amount >= 10_000_000L) "$${amount / 1_000_000L}M"
+                else "$${m / 10}.${m % 10}M"
+            }
+            amount >= 1_000L -> "$${amount / 1_000L}K"
+            else -> "$$amount"
+        }
+    }
+
+    fun formatSpacedNumber(value: Long): String {
+        val raw = value.toString()
+        if (raw.length <= 3) return raw
+        val sb = StringBuilder()
+        var count = 0
+        for (i in raw.length - 1 downTo 0) {
+            sb.append(raw[i])
+            count++
+            if (count % 3 == 0 && i != 0 && raw[i - 1] != '-') {
+                sb.append(' ')
+            }
+        }
+        return sb.reverse().toString()
+    }
 }
+

@@ -139,4 +139,25 @@ class ExampleUnitTest {
     assertEquals(RarityTier.LEGENDARY, hero.rarity)
     assertEquals("Volkswagen", parsed.vehicles[1].manufacturer)
   }
+
+  @Test
+  fun leagueTierValuationAndFormattingWorkAccurately() {
+    assertEquals(com.example.data.model.LeagueTier.BRONZE, com.example.data.model.LeagueTier.fromLevel(1L))
+    assertEquals(com.example.data.model.LeagueTier.TITANIUM, com.example.data.model.LeagueTier.fromLevel(37L))
+    assertEquals(com.example.data.model.LeagueTier.APEX, com.example.data.model.LeagueTier.fromLevel(100L))
+    assertTrue(com.example.data.model.LeagueTier.divisionLabel(37L).startsWith("Titanium"))
+
+    assertEquals(1, RarityTier.COMMON.segmentCount)
+    assertEquals(7, RarityTier.ULTRA_RARE.segmentCount)
+
+    val sightings = listOf(
+      com.example.data.model.VehicleSighting(rarity = "Rare", imported = false),
+      com.example.data.model.VehicleSighting(rarity = "Legendary", imported = true)
+    )
+    // Rare verified = 125_000, Legendary imported = 650_000 / 2 = 325_000 -> total 450_000
+    assertEquals(450_000L, GameCatalog.estimateGarageValueUsd(sightings))
+    assertEquals("$450K", GameCatalog.formatCompactUsd(450_000L))
+    assertEquals("$2.3M", GameCatalog.formatCompactUsd(2_300_000L))
+    assertEquals("103 920", GameCatalog.formatSpacedNumber(103_920L))
+  }
 }

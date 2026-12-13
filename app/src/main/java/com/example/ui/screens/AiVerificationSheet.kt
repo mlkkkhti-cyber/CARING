@@ -166,7 +166,7 @@ fun AiVerificationContent(
                 .fillMaxSize()
                 .background(ObsidianBlack)
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 112.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -254,7 +254,7 @@ fun AiVerificationContent(
             .fillMaxSize()
             .background(ObsidianBlack)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Photo with Multi-Vehicle Detection Bounding Boxes

@@ -1,36 +1,54 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -48,273 +66,806 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.example.BuildConfig
+import com.example.data.model.AchievementDefinition
 import com.example.data.model.GameCatalog
+import com.example.data.model.LeagueTier
 import com.example.data.model.PrivateUser
-import com.example.ui.components.ProfileAvatarBadge
+import com.example.data.model.PublicProfile
+import com.example.data.model.RarityTier
+import com.example.data.model.VehicleSighting
+import com.example.ui.components.CaringCarbonBackground
+import com.example.ui.components.CollectibleCarCard
+import com.example.ui.components.LeagueCrestBadge
+import com.example.ui.components.MachinedIconButton
+import com.example.ui.components.MachinedPanel
+import com.example.ui.components.MachinedStatTile
 import com.example.ui.components.ReleaseNotesSection
-import com.example.ui.components.SectionHeader
-import com.example.ui.components.backgroundBrushForId
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CarbonCard
 import com.example.ui.theme.CarbonElevated
+import com.example.ui.theme.CarbonInnerTile
 import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.GraphiteBorder
+import com.example.ui.theme.GraphiteSpecHighlight
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
+import com.example.ui.theme.PureWhiteBright
 import com.example.ui.theme.RarityLegendary
 import com.example.ui.theme.TitaniumMuted
 import com.example.ui.theme.TitaniumSilver
 import com.example.ui.viewmodel.DataUiState
 
+enum class ProfileSectionTab(val label: String) {
+    OVERVIEW("OVERVIEW"),
+    LEAGUES("LEAGUES"),
+    MEDALS("MEDALS"),
+    SHOP("SHOP"),
+    SETTINGS("ACCOUNT")
+}
+
 @Composable
 fun ProfileScreen(
     userState: DataUiState<PrivateUser?>,
+    garage: List<VehicleSighting>,
+    leaderboard: List<PublicProfile>,
+    userEmail: String?,
+    initialSection: ProfileSectionTab = ProfileSectionTab.OVERVIEW,
+    onClose: () -> Unit,
     onPurchaseOrEquipCosmetic: (String) -> Unit,
     onUpdateSettings: (String, String, String, String, Boolean, Boolean) -> Unit,
     onSubmitAppeal: (String, String) -> Unit,
     onSignOut: () -> Unit
 ) {
+    BackHandler(onBack = onClose)
+
+    val context = LocalContext.current
     val user = (userState as? DataUiState.Success)?.data
+    var activeSection by remember(initialSection) { mutableStateOf(initialSection) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showAppealDialog by remember { mutableStateOf(false) }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBlack),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        if (user != null) {
-            // Profile Hero Banner
+    val garageValueUsd = remember(garage) { GameCatalog.estimateGarageValueUsd(garage) }
+    val myRank = remember(leaderboard, user) {
+        val sorted = leaderboard.sortedByDescending { it.xp }
+        sorted.indexOfFirst { it.userId == user?.userId }.let { if (it >= 0) it + 1 else null }
+    }
+    val topShowcaseCars = remember(garage) {
+        garage.sortedWith(
+            compareByDescending<VehicleSighting> { !it.imported }
+                .thenByDescending { it.favorite }
+                .thenByDescending { RarityTier.fromLabel(it.rarity).sortWeight }
+        ).take(3)
+    }
+
+    CaringCarbonBackground {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.navigationBars),
+            contentPadding = PaddingValues(bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Top Modal Header: Username + X close button
             item {
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(backgroundBrushForId(user.activeBackground))
-                        .padding(18.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    Column {
+                        Text(
+                            text = (user?.username ?: "SPOTTER").uppercase().toCharArray().joinToString(" "),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = PureWhiteBright,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (user != null) {
+                            Text(
+                                text = "${user.activeTitle.uppercase()}  •  ${user.coins} COINS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CrimsonRed
+                            )
+                        }
+                    }
+                    MachinedIconButton(onClick = onClose, modifier = Modifier.testTag("profile_close_button")) {
+                        Icon(Icons.Default.Close, contentDescription = "Close profile", tint = PureWhite, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+
+            // Section Sub-Tabs (OVERVIEW | LEAGUES | MEDALS | SHOP | ACCOUNT)
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ProfileSectionTab.entries.forEach { tab ->
+                        val selected = activeSection == tab
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (selected) Color(0xFF232730) else CarbonInnerTile,
+                            border = BorderStroke(1.dp, if (selected) GraphiteSpecHighlight else GraphiteBorder),
+                            modifier = Modifier.clickable { activeSection = tab }
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                ProfileAvatarBadge(username = user.username, frameId = user.activeFrame, size = 60.dp)
-                                Spacer(Modifier.width(14.dp))
-                                Column {
-                                    Text(user.username, style = MaterialTheme.typography.headlineMedium, color = PureWhite)
-                                    Text(user.activeTitle, style = MaterialTheme.typography.labelMedium, color = CrimsonRed)
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) PureWhiteBright else TitaniumMuted,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (user != null) {
+                when (activeSection) {
+                    ProfileSectionTab.OVERVIEW -> {
+                        // Main Profile Hero Card (Shield + LV + #GLOBAL + Stat Tiles + Edit/Share)
+                        item {
+                            val leagueTier = LeagueTier.fromLevel(user.level)
+                            MachinedPanel(
+                                cornerRadius = 22.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        LeagueCrestBadge(
+                                            tier = leagueTier,
+                                            size = 78.dp,
+                                            modifier = Modifier.clickable { activeSection = ProfileSectionTab.LEAGUES }
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "LV ${user.level}",
+                                                style = MaterialTheme.typography.displaySmall.copy(fontSize = 27.sp),
+                                                color = PureWhiteBright,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = PureWhiteBright
+                                                ) {
+                                                    Text(
+                                                        text = "#${myRank ?: "—"} GLOBAL",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                        color = ObsidianBlack,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = listOf(user.city, user.country).filter { it.isNotBlank() }.joinToString(", ").uppercase()
+                                                        .ifBlank { "GLOBAL" },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TitaniumMuted,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Text(
+                                                text = "${user.totalSpots} VERIFIED   |   ${user.followingUids.size} FOLLOWING",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                                color = TitaniumSilver
+                                            )
+                                        }
+                                    }
+
+                                    // 3 Inner Stat Tiles: CARDS / VALUE / STREAK
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        MachinedStatTile("${garage.size}", "CARDS", Modifier.weight(1f))
+                                        MachinedStatTile(GameCatalog.formatCompactUsd(garageValueUsd), "VALUE", Modifier.weight(1f))
+                                        MachinedStatTile("${user.dailyStreak}D", "STREAK", Modifier.weight(1f))
+                                    }
+
+                                    // Showcase strip
+                                    if (user.favoriteVehicle.isNotBlank()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = CarbonInnerTile,
+                                            border = BorderStroke(1.dp, GraphiteBorder),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text(user.favoriteVehicle, style = MaterialTheme.typography.labelMedium, color = PureWhiteBright)
+                                                }
+                                                Text("SHOWCASE", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                                            }
+                                        }
+                                    }
+
+                                    // EDIT PROFILE + White SHARE buttons
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = { showEditDialog = true },
+                                            border = BorderStroke(1.dp, GraphiteSpecHighlight),
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                        ) {
+                                            Text("EDIT PROFILE", style = MaterialTheme.typography.labelSmall, color = PureWhiteBright)
+                                        }
+                                        Button(
+                                            onClick = {
+                                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(
+                                                        Intent.EXTRA_TEXT,
+                                                        "Check out ${user.username} on CARING — Level ${user.level} (${LeagueTier.divisionLabel(user.level)}), ${garage.size} cars valued at ${GameCatalog.formatCompactUsd(garageValueUsd)}!"
+                                                    )
+                                                }
+                                                context.startActivity(Intent.createChooser(shareIntent, "Share Spotter Card"))
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                        ) {
+                                            Text("SHARE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 3-Card Fanned Collector Showcase Spread (cloned from Profile screenshot!)
+                        if (topShowcaseCars.isNotEmpty()) {
+                            item {
+                                FannedShowcaseSpread(cars = topShowcaseCars)
+                            }
+                        }
+
+                        // Quick Navigation Cards to Leagues & Medals
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                MachinedPanel(
+                                    cornerRadius = 18.dp,
+                                    onClick = { activeSection = ProfileSectionTab.LEAGUES },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("LEAGUES", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                                        Text(LeagueTier.divisionLabel(user.level).uppercase(), style = MaterialTheme.typography.titleMedium, color = LeagueTier.fromLevel(user.level).color, fontWeight = FontWeight.Bold)
+                                        Text("View ladder →", style = MaterialTheme.typography.labelSmall, color = TitaniumSilver)
+                                    }
+                                }
+                                MachinedPanel(
+                                    cornerRadius = 18.dp,
+                                    onClick = { activeSection = ProfileSectionTab.MEDALS },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("MEDAL CASE", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                                        Text("${user.unlockedAchievements.size} / ${GameCatalog.achievements.size}", style = MaterialTheme.typography.titleMedium, color = PureWhiteBright, fontWeight = FontWeight.Bold)
+                                        Text("Open case →", style = MaterialTheme.typography.labelSmall, color = TitaniumSilver)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    ProfileSectionTab.LEAGUES -> {
+                        // Current Season & The Leagues Vertical Timeline (cloned from 01-03-53)
+                        item {
+                            val curTier = LeagueTier.fromLevel(user.level)
+                            val nextTierIdx = (LeagueTier.entries.indexOf(curTier) + 1).coerceAtMost(LeagueTier.entries.lastIndex)
+                            val nextTier = LeagueTier.entries[nextTierIdx]
+                            val nextTierXp = GameCatalog.xpForLevel(nextTier.minLevel)
+                            val xpToNextTier = (nextTierXp - user.xp).coerceAtLeast(0L)
+
+                            MachinedPanel(
+                                cornerRadius = 20.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text("CURRENT DIVISION", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = LeagueTier.divisionLabel(user.level).uppercase(),
+                                            style = MaterialTheme.typography.displaySmall,
+                                            color = curTier.color,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text("LV ${user.level}", style = MaterialTheme.typography.titleLarge, color = PureWhiteBright, fontWeight = FontWeight.Bold)
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = {
+                                            if (curTier == nextTier) 1f
+                                            else {
+                                                val floorXp = GameCatalog.xpForLevel(curTier.minLevel)
+                                                val span = (nextTierXp - floorXp).coerceAtLeast(1L)
+                                                ((user.xp - floorXp).toFloat() / span.toFloat()).coerceIn(0.05f, 1f)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(3.dp)),
+                                        color = PureWhiteBright,
+                                        trackColor = Color(0xFF232730)
+                                    )
                                     Text(
-                                        text = listOf(user.city, user.country).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "Global Spotter" },
+                                        text = if (curTier == nextTier) "TOP DIVISION REACHED" else "${GameCatalog.formatSpacedNumber(xpToNextTier)} XP TO ${nextTier.label.uppercase()}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TitaniumMuted
                                     )
                                 }
                             }
-                            OutlinedButton(
-                                onClick = { showEditDialog = true },
-                                border = BorderStroke(1.dp, GraphiteBorder)
-                            ) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit profile", tint = PureWhite, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Edit", color = PureWhite)
-                            }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ProfileStatPill("Level", "${user.level}", Modifier.weight(1f))
-                            ProfileStatPill("XP", "${user.xp}", Modifier.weight(1f))
-                            ProfileStatPill("Coins", "${user.coins}", Modifier.weight(1f))
-                            ProfileStatPill("Spots", "${user.totalSpots}", Modifier.weight(1f))
-                        }
-
-                        if (user.favoriteVehicle.isNotBlank()) {
+                        item {
                             Text(
-                                text = "Showcase Vehicle: ${user.favoriteVehicle}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TitaniumSilver
+                                text = "T H E   L E A G U E S",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = PureWhiteBright,
+                                modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
-                    }
-                }
-            }
 
-            // Anti-Cheat Trust Status & Appeal
-            item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = CarbonCard,
-                    border = BorderStroke(1.dp, if (user.flagCount > 0) AmberWarning else GraphiteBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Shield,
-                                contentDescription = null,
-                                tint = if (user.flagCount == 0L) EmeraldSuccess else AmberWarning
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = if (user.flagCount == 0L) "Fair-Play Standing: Verified" else "Review Flags: ${user.flagCount}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = PureWhite
-                                )
-                                Text(
-                                    text = "Perceptual dHash & rate-limit shield active. Never auto-banned on a single signal.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TitaniumMuted
-                                )
-                            }
-                        }
-                        TextButton(onClick = { showAppealDialog = true }) {
-                            Icon(Icons.Default.Gavel, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Appeal", color = CrimsonRed)
-                        }
-                    }
-                }
-            }
+                        items(LeagueTier.entries.reversed(), key = { it.label }) { tier ->
+                            val isCurrent = LeagueTier.fromLevel(user.level) == tier
+                            val reached = user.level >= tier.minLevel
+                            val tierXp = GameCatalog.xpForLevel(tier.minLevel)
 
-            // Achievements Section
-            item {
-                SectionHeader(
-                    title = "Achievements",
-                    subtitle = "${user.unlockedAchievements.size} / ${GameCatalog.achievements.size} unlocked"
-                )
-            }
-            items(GameCatalog.achievements, key = { it.key }) { ach ->
-                val unlocked = ach.key in user.unlockedAchievements
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (unlocked) CarbonElevated else CarbonCard,
-                    border = BorderStroke(1.dp, if (unlocked) RarityLegendary else GraphiteBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (unlocked) Icons.Default.EmojiEvents else Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = if (unlocked) RarityLegendary else TitaniumMuted,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(ach.title, style = MaterialTheme.typography.titleMedium, color = PureWhite)
-                            Text(ach.description, style = MaterialTheme.typography.bodyMedium, color = TitaniumMuted)
-                        }
-                        Text(
-                            text = if (unlocked) "UNLOCKED" else "+${ach.rewardXp} XP",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (unlocked) EmeraldSuccess else TitaniumSilver
-                        )
-                    }
-                }
-            }
-
-            // Cosmetic Shop Section
-            item {
-                SectionHeader(
-                    title = "Cosmetic Paddock Shop",
-                    subtitle = "Spend Coins on Frames, Banners & Titles"
-                )
-            }
-            items(GameCatalog.cosmetics, key = { it.id }) { item ->
-                val owned = item.id in user.unlockedCosmetics
-                val equipped = user.activeFrame == item.id ||
-                    user.activeBackground == item.id ||
-                    user.activeTitle == item.name
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = CarbonCard,
-                    border = BorderStroke(1.dp, if (equipped) CrimsonRed else GraphiteBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (equipped) Icons.Default.CheckCircle else Icons.Default.ShoppingBag,
-                            contentDescription = null,
-                            tint = if (equipped) CrimsonRed else TitaniumSilver
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("${item.name} (${item.category})", style = MaterialTheme.typography.titleMedium, color = PureWhite)
-                                if (item.limitedEdition) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("LIMITED", style = MaterialTheme.typography.labelSmall, color = RarityLegendary)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // Timeline Node
+                                Box(
+                                    modifier = Modifier.width(24.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(if (isCurrent) 12.dp else 9.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(if (reached) PureWhiteBright else Color(0xFF252830))
+                                            .border(1.dp, if (isCurrent) CrimsonRed else GraphiteBorder, RoundedCornerShape(3.dp))
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                MachinedPanel(
+                                    cornerRadius = 16.dp,
+                                    borderColor = if (isCurrent) PureWhiteBright else GraphiteBorder,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            LeagueCrestBadge(tier = tier, size = 38.dp)
+                                            Spacer(Modifier.width(12.dp))
+                                            Column {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Text(
+                                                        text = tier.label.uppercase(),
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        color = if (reached) PureWhiteBright else TitaniumMuted,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    if (isCurrent) {
+                                                        Surface(shape = RoundedCornerShape(4.dp), color = PureWhiteBright) {
+                                                            Text(
+                                                                text = "YOU",
+                                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                                                color = ObsidianBlack,
+                                                                fontWeight = FontWeight.Bold,
+                                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                Text(
+                                                    text = "UNIFORM TIER  •  MIN LV ${tier.minLevel}",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                    color = TitaniumMuted
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = "${GameCatalog.formatSpacedNumber(tierXp)} XP",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (reached) PureWhite else TitaniumMuted
+                                        )
+                                    }
                                 }
                             }
-                            Text(item.description, style = MaterialTheme.typography.bodyMedium, color = TitaniumMuted)
                         }
-                        Button(
-                            onClick = { onPurchaseOrEquipCosmetic(item.id) },
-                            enabled = !equipped && (owned || user.coins >= item.costCoins),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (equipped) CarbonElevated else CrimsonRed
-                            )
-                        ) {
-                            if (equipped) {
-                                Text("Equipped")
-                            } else if (owned) {
-                                Text("Equip")
-                            } else {
-                                Icon(Icons.Default.MonetizationOn, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("${item.costCoins}")
+                    }
+
+                    ProfileSectionTab.MEDALS -> {
+                        // NEXT MEDAL progress box + 3-column METALLIC MEDAL CASE (cloned from 01-03-06)
+                        val lockedList = GameCatalog.achievements.filter { it.key !in user.unlockedAchievements }
+                        val nextMedal = lockedList.firstOrNull()
+                        item {
+                            if (nextMedal != null) {
+                                MachinedPanel(
+                                    cornerRadius = 20.dp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp)
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Text(
+                                            text = "NEXT MEDAL",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = PureWhite,
+                                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
+                                        )
+                                        HorizontalDivider(color = GraphiteBorder)
+                                        Column(
+                                            modifier = Modifier.padding(18.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Default.Whatshot, contentDescription = null, tint = PureWhiteBright, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(nextMedal.title.uppercase(), style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
+                                            }
+                                            Text(nextMedal.description, style = MaterialTheme.typography.bodyMedium, color = TitaniumSilver)
+                                            Text(
+                                                text = "PAYS +${nextMedal.rewardXp} XP  •  +${nextMedal.rewardCoins} COINS",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = TitaniumMuted
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            MachinedPanel(
+                                cornerRadius = 22.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("MEDAL CASE", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                        Text("${user.unlockedAchievements.size}/${GameCatalog.achievements.size}", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                                    }
+                                    HorizontalDivider(color = GraphiteBorder)
+                                    Column(
+                                        modifier = Modifier.padding(18.dp),
+                                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                                    ) {
+                                        GameCatalog.achievements.chunked(3).forEach { rowAchs ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                rowAchs.forEach { ach ->
+                                                    val unlocked = ach.key in user.unlockedAchievements
+                                                    MedalTile(
+                                                        achievement = ach,
+                                                        unlocked = unlocked,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+                                                repeat(3 - rowAchs.size) {
+                                                    Spacer(modifier = Modifier.weight(1f))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
-                }
-            }
 
-            // Version & Release Notes
-            item {
-                ReleaseNotesSection()
-            }
+                    ProfileSectionTab.SHOP -> {
+                        item {
+                            MachinedPanel(
+                                cornerRadius = 18.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text("PADDOCK COSMETIC SHOP", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
+                                        Text("Spend earned Coins on Frames, Banners & Titles", style = MaterialTheme.typography.bodySmall, color = TitaniumMuted)
+                                    }
+                                    Surface(shape = RoundedCornerShape(999.dp), color = CarbonInnerTile, border = BorderStroke(1.dp, GraphiteBorder)) {
+                                        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.MonetizationOn, contentDescription = null, tint = RarityLegendary, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            Text("${user.coins}", style = MaterialTheme.typography.labelMedium, color = PureWhiteBright)
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
-            // Sign Out
-            item {
-                OutlinedButton(
-                    onClick = onSignOut,
-                    border = BorderStroke(1.dp, CrimsonRed),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("sign_out_button")
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = CrimsonRed)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Sign Out", color = CrimsonRed, fontWeight = FontWeight.Bold)
+                        items(GameCatalog.cosmetics, key = { it.id }) { item ->
+                            val owned = item.id in user.unlockedCosmetics
+                            val equipped = user.activeFrame == item.id ||
+                                user.activeBackground == item.id ||
+                                user.activeTitle == item.name
+                            MachinedPanel(
+                                cornerRadius = 16.dp,
+                                borderColor = if (equipped) CrimsonRed else GraphiteBorder,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (equipped) Icons.Default.CheckCircle else Icons.Default.ShoppingBag,
+                                        contentDescription = null,
+                                        tint = if (equipped) CrimsonRed else TitaniumSilver
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text("${item.name} (${item.category})", style = MaterialTheme.typography.titleMedium, color = PureWhiteBright)
+                                            if (item.limitedEdition) {
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("LIMITED", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = RarityLegendary)
+                                            }
+                                        }
+                                        Text(item.description, style = MaterialTheme.typography.bodySmall, color = TitaniumMuted)
+                                    }
+                                    Button(
+                                        onClick = { onPurchaseOrEquipCosmetic(item.id) },
+                                        enabled = !equipped && (owned || user.coins >= item.costCoins),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (equipped) CarbonElevated else PureWhiteBright,
+                                            contentColor = if (equipped) PureWhite else ObsidianBlack
+                                        ),
+                                        shape = RoundedCornerShape(999.dp)
+                                    ) {
+                                        if (equipped) {
+                                            Text("EQUIPPED", style = MaterialTheme.typography.labelSmall)
+                                        } else if (owned) {
+                                            Text("EQUIP", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        } else {
+                                            Text("${item.costCoins} C", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    ProfileSectionTab.SETTINGS -> {
+                        // Privacy & Account Cards (cloned from 01-02-52, 01-03-10, 01-03-19)
+                        item {
+                            MachinedPanel(
+                                cornerRadius = 20.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Text(
+                                        text = "ACCOUNT & SYNC",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = PureWhite,
+                                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
+                                    )
+                                    HorizontalDivider(color = GraphiteBorder)
+                                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        if (!userEmail.isNullOrBlank()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = CarbonInnerTile,
+                                                border = BorderStroke(1.dp, GraphiteBorder),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = userEmail,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = PureWhiteBright,
+                                                    textAlign = TextAlign.Center,
+                                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 14.dp)
+                                                )
+                                            }
+                                        }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("SIGN-IN METHOD", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                                            Text("GOOGLE IDENTITY", style = MaterialTheme.typography.labelSmall, color = PureWhite)
+                                        }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text("PUBLIC PROFILE & BOARD", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                                            Switch(
+                                                checked = user.publicGarage,
+                                                onCheckedChange = {
+                                                    onUpdateSettings(user.username, user.country, user.city, user.favoriteVehicle, user.shareLocationDefault, it)
+                                                },
+                                                colors = SwitchDefaults.colors(checkedTrackColor = CrimsonRed)
+                                            )
+                                        }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text("AUTO-ATTACH LOCATION", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                                            Switch(
+                                                checked = user.shareLocationDefault,
+                                                onCheckedChange = {
+                                                    onUpdateSettings(user.username, user.country, user.city, user.favoriteVehicle, it, user.publicGarage)
+                                                },
+                                                colors = SwitchDefaults.colors(checkedTrackColor = CrimsonRed)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Fair-Play Shield & Appeal Card
+                        item {
+                            MachinedPanel(
+                                cornerRadius = 20.dp,
+                                borderColor = if (user.flagCount > 0) AmberWarning else GraphiteBorder,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(16.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        Icon(
+                                            imageVector = Icons.Default.Shield,
+                                            contentDescription = null,
+                                            tint = if (user.flagCount == 0L) EmeraldSuccess else AmberWarning
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Column {
+                                            Text(
+                                                text = if (user.flagCount == 0L) "Fair-Play Standing: Verified" else "Review Flags: ${user.flagCount}",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = PureWhiteBright
+                                            )
+                                            Text(
+                                                text = "Perceptual dHash & rate-limit shield active.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = TitaniumMuted
+                                            )
+                                        }
+                                    }
+                                    TextButton(onClick = { showAppealDialog = true }) {
+                                        Icon(Icons.Default.Gavel, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("APPEAL", style = MaterialTheme.typography.labelSmall, color = CrimsonRed)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Release Notes
+                        item {
+                            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                ReleaseNotesSection()
+                            }
+                        }
+
+                        // Sign Out
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = onSignOut,
+                                    border = BorderStroke(1.dp, CrimsonRed),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .testTag("sign_out_button")
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = CrimsonRed)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("SIGN OUT", style = MaterialTheme.typography.labelMedium, color = CrimsonRed, fontWeight = FontWeight.Bold)
+                                }
+                                Text(
+                                    text = "CARING  v${BuildConfig.VERSION_NAME}  (BUILD ${BuildConfig.VERSION_CODE})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TitaniumMuted,
+                                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
+    // Edit Profile Dialog
     if (showEditDialog && user != null) {
         var username by remember { mutableStateOf(user.username) }
         var country by remember { mutableStateOf(user.country) }
@@ -326,7 +877,7 @@ fun ProfileScreen(
         AlertDialog(
             onDismissRequest = { showEditDialog = false },
             containerColor = CarbonElevated,
-            title = { Text("Edit Profile & Privacy", color = PureWhite) },
+            title = { Text("EDIT PROFILE", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -346,7 +897,7 @@ fun ProfileScreen(
                     OutlinedTextField(
                         value = city,
                         onValueChange = { city = it },
-                        label = { Text("City (optional)") },
+                        label = { Text("Home City") },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
                     )
@@ -373,9 +924,9 @@ fun ProfileScreen(
                         onUpdateSettings(username, country, city, favCar, shareLoc, publicGarage)
                         showEditDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed)
+                    colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack)
                 ) {
-                    Text("Save")
+                    Text("SAVE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -384,13 +935,14 @@ fun ProfileScreen(
         )
     }
 
+    // Fair-Play Appeal Dialog
     if (showAppealDialog) {
         var summary by remember { mutableStateOf("") }
         var explanation by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showAppealDialog = false },
             containerColor = CarbonElevated,
-            title = { Text("Submit Fair-Play Appeal", color = PureWhite) },
+            title = { Text("SUBMIT FAIR-PLAY APPEAL", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("If a legitimate sighting was flagged by duplicate or rate-limit checks, submit an appeal.", style = MaterialTheme.typography.bodyMedium, color = TitaniumMuted)
@@ -429,19 +981,87 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun ProfileStatPill(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
-        color = CarbonCard.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, GraphiteBorder)
+private fun FannedShowcaseSpread(cars: List<VehicleSighting>) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(236.dp)
+            .padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(value, style = MaterialTheme.typography.titleMedium, color = PureWhite, fontWeight = FontWeight.Bold)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+        if (cars.size >= 2) {
+            CollectibleCarCard(
+                sighting = cars[1],
+                onClick = {},
+                modifier = Modifier
+                    .width(136.dp)
+                    .offset(x = (-92).dp, y = 10.dp)
+                    .graphicsLayer { rotationZ = -8f }
+            )
         }
+        if (cars.size >= 3) {
+            CollectibleCarCard(
+                sighting = cars[2],
+                onClick = {},
+                modifier = Modifier
+                    .width(136.dp)
+                    .offset(x = 92.dp, y = 10.dp)
+                    .graphicsLayer { rotationZ = 8f }
+            )
+        }
+        CollectibleCarCard(
+            sighting = cars.first(),
+            onClick = {},
+            modifier = Modifier
+                .width(152.dp)
+                .zIndex(2f)
+        )
+    }
+}
+
+@Composable
+private fun MedalTile(
+    achievement: AchievementDefinition,
+    unlocked: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(
+                    if (unlocked) {
+                        Brush.verticalGradient(listOf(Color(0xFFF3F4F6), Color(0xFFAEB4C0)))
+                    } else {
+                        Brush.verticalGradient(listOf(Color(0xFF1E222A), Color(0xFF13161B)))
+                    }
+                )
+                .border(
+                    1.dp,
+                    if (unlocked) PureWhiteBright else GraphiteBorder,
+                    RoundedCornerShape(16.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (unlocked) Icons.Default.MilitaryTech else Icons.Default.Lock,
+                contentDescription = achievement.title,
+                tint = if (unlocked) ObsidianBlack else TitaniumMuted,
+                modifier = Modifier.size(30.dp)
+            )
+        }
+        Text(
+            text = achievement.title.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+            color = if (unlocked) PureWhite else TitaniumMuted,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

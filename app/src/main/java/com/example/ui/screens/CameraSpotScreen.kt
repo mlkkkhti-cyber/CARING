@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.CheckCircle
@@ -65,13 +66,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -79,14 +85,18 @@ import com.example.core.ImageProcessor
 import com.example.data.model.AlternativeIdentification
 import com.example.data.model.RarityTier
 import com.example.data.model.RecognitionStage
+import com.example.ui.components.MachinedIconButton
+import com.example.ui.components.MachinedPanel
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CarbonCard
 import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.GraphiteBorder
+import com.example.ui.theme.GraphiteSpecHighlight
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
+import com.example.ui.theme.PureWhiteBright
 import com.example.ui.theme.TitaniumMuted
 import com.example.ui.theme.TitaniumSilver
 import com.example.ui.viewmodel.CapturePipelineState
@@ -98,6 +108,9 @@ fun CameraSpotScreen(
     captureState: CapturePipelineState,
     importState: ImportDetectionState,
     defaultShareLocation: Boolean,
+    totalSpots: Long = 0L,
+    userCoins: Long = 0L,
+    todayQuestTitle: String = "DAILY RECONNAISSANCE",
     onBitmapCaptured: (android.graphics.Bitmap) -> Unit,
     onPhotoImported: (android.graphics.Bitmap) -> Unit,
     onDismissImportError: () -> Unit,
@@ -139,8 +152,6 @@ fun CameraSpotScreen(
         hasCameraPermission = granted
     }
 
-    // Zero-permission Android Photo Picker (Google Play policy compliant):
-    // Uploaded gallery photos now pass through CARING AI detection before entering Garage as "Imported" (0 XP).
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -164,16 +175,15 @@ fun CameraSpotScreen(
         return
     }
 
-    // Photo Studio & Pre-AI Quality Audit Screen
+    // Machined Photography Studio & Pre-AI Quality Audit
     if (captureState.activeBitmap != null) {
         val bmp = captureState.activeBitmap
         val imgBmp = remember(bmp) { bmp.asImageBitmap() }
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ObsidianBlack)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
@@ -181,28 +191,31 @@ fun CameraSpotScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Photography Studio", style = MaterialTheme.typography.headlineMedium, color = PureWhite)
-                IconButton(onClick = onResetCapture) {
-                    Icon(Icons.Default.Close, contentDescription = "Discard photo", tint = PureWhite)
+                Column {
+                    Text("S T U D I O", style = MaterialTheme.typography.headlineSmall, color = PureWhiteBright)
+                    Text("FRAME CALIBRATION & AUDIT", style = MaterialTheme.typography.labelSmall, color = CrimsonRed)
+                }
+                MachinedIconButton(onClick = onResetCapture) {
+                    Icon(Icons.Default.Close, contentDescription = "Discard photo", tint = PureWhite, modifier = Modifier.size(18.dp))
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(270.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(CarbonCard)
-            ) {
-                Image(
-                    bitmap = imgBmp,
-                    contentDescription = "Captured vehicle preview",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
+            MachinedPanel(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(270.dp)
+                        .background(Color(0xFF0A0B0D))
+                ) {
+                    Image(
+                        bitmap = imgBmp,
+                        contentDescription = "Captured vehicle preview",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
 
-            // Rotate & Aspect Crop Controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -210,61 +223,58 @@ fun CameraSpotScreen(
                 OutlinedButton(
                     onClick = onRotatePhoto,
                     border = BorderStroke(1.dp, GraphiteBorder),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = null, tint = PureWhite, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Rotate", color = PureWhite)
+                    Text("ROTATE", style = MaterialTheme.typography.labelSmall, color = PureWhite)
                 }
                 OutlinedButton(
                     onClick = { onCropPhoto(4f / 3f) },
                     border = BorderStroke(1.dp, GraphiteBorder),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.Crop, contentDescription = null, tint = PureWhite, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("4:3", color = PureWhite)
+                    Text("4:3", style = MaterialTheme.typography.labelSmall, color = PureWhite)
                 }
                 OutlinedButton(
                     onClick = { onCropPhoto(1f) },
                     border = BorderStroke(1.dp, GraphiteBorder),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.Crop, contentDescription = null, tint = PureWhite, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("1:1", color = PureWhite)
+                    Text("1:1", style = MaterialTheme.typography.labelSmall, color = PureWhite)
                 }
             }
 
-            // Quality & Perceptual Hash Assessment
             captureState.qualityReport?.let { q ->
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = CarbonCard,
-                    border = BorderStroke(1.dp, GraphiteBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                MachinedPanel(cornerRadius = 16.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Photo Quality: ${q.score}/100", style = MaterialTheme.typography.titleMedium, color = PureWhite)
+                            Text("QUALITY: ${q.score}/100", style = MaterialTheme.typography.labelMedium, color = PureWhiteBright)
                             Text("dHash: ${captureState.perceptualHash}", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
                         }
                         Text(
                             text = "${q.lightingCondition} • ${q.sharpnessLabel} • ${q.resolutionLabel}",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             color = TitaniumSilver
                         )
-                        Text(q.summaryTip, style = MaterialTheme.typography.bodyMedium, color = TitaniumMuted)
+                        Text(q.summaryTip, style = MaterialTheme.typography.bodySmall, color = TitaniumMuted)
                     }
                 }
             }
 
             if (captureState.duplicateMatch != null) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = AmberWarning.copy(alpha = 0.14f),
                     border = BorderStroke(1.dp, AmberWarning)
                 ) {
@@ -277,19 +287,13 @@ fun CameraSpotScreen(
                 }
             }
 
-            // Multi-Stage AI Pipeline Progress
             if (captureState.isAnalyzing) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = CarbonElevated,
-                    border = BorderStroke(1.dp, CrimsonRed),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                MachinedPanel(cornerRadius = 18.dp, borderColor = CrimsonRed, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(color = CrimsonRed, strokeWidth = 2.5.dp, modifier = Modifier.size(22.dp))
                             Spacer(Modifier.width(12.dp))
-                            Text("CARING AI Engine Running...", style = MaterialTheme.typography.titleMedium, color = PureWhite)
+                            Text("CARING AI TELEMETRY...", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
                         }
                         val currentStep = captureState.currentStage?.stepNumber ?: 1
                         RecognitionStage.entries.forEach { stage ->
@@ -309,7 +313,7 @@ fun CameraSpotScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = "${stage.stepNumber}. ${stage.label}",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = if (done || active) PureWhite else TitaniumMuted
                                 )
                             }
@@ -320,7 +324,7 @@ fun CameraSpotScreen(
 
             if (captureState.errorMessage != null) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = CrimsonRed.copy(alpha = 0.14f),
                     border = BorderStroke(1.dp, CrimsonRed)
                 ) {
@@ -336,22 +340,22 @@ fun CameraSpotScreen(
             Button(
                 onClick = onAnalyzePhoto,
                 enabled = !captureState.isAnalyzing,
-                colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
-                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
+                shape = RoundedCornerShape(999.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
                     .testTag("analyze_car_button")
             ) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null)
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CrimsonRed)
                 Spacer(Modifier.width(8.dp))
-                Text("Identify with CARING AI", fontWeight = FontWeight.Bold)
+                Text("IDENTIFY WITH CARING AI", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
         }
         return
     }
 
-    // Full-screen CameraX Viewfinder + Photo Picker Fallback
+    // Minimalist Machined Viewfinder (Cloned from Revlo Camera Viewfinder + CARING HUD)
     var flashOn by remember { mutableStateOf(false) }
     var useFrontCamera by remember { mutableStateOf(false) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
@@ -394,7 +398,7 @@ fun CameraSpotScreen(
                         provider?.bindToLifecycle(lifecycleOwner, selector, preview, capture)
                     } catch (e: Exception) {
                         Log.e("CameraSpot", "CameraX bind failed", e)
-                        cameraError = "Camera preview unavailable on this device. Use Upload Photo below."
+                        cameraError = "Camera preview unavailable. Use Upload below."
                     }
                 }, executor)
                 onDispose {
@@ -404,32 +408,47 @@ fun CameraSpotScreen(
 
             AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
 
-            // Precision automotive spotting reticle overlay
+            // Rounded L-Bracket Aiming Reticle + Center Telemetry Dot
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val frameW = w * 0.84f
-                val frameH = h * 0.44f
+                val frameW = w * 0.62f
+                val frameH = h * 0.28f
                 val left = (w - frameW) / 2f
                 val top = (h - frameH) / 2f
                 val right = left + frameW
                 val bottom = top + frameH
-                val corner = 44f
-                val stroke = 4f
-                val reticleColor = CrimsonRed.copy(alpha = 0.85f)
+                val cornerLen = 36.dp.toPx()
+                val arcRadius = 10.dp.toPx()
+                val stroke = 2.dp.toPx()
+                val reticleColor = PureWhite.copy(alpha = 0.55f)
 
-                // Top-left
-                drawLine(reticleColor, Offset(left, top), Offset(left + corner, top), stroke)
-                drawLine(reticleColor, Offset(left, top), Offset(left, top + corner), stroke)
-                // Top-right
-                drawLine(reticleColor, Offset(right, top), Offset(right - corner, top), stroke)
-                drawLine(reticleColor, Offset(right, top), Offset(right, top + corner), stroke)
-                // Bottom-left
-                drawLine(reticleColor, Offset(left, bottom), Offset(left + corner, bottom), stroke)
-                drawLine(reticleColor, Offset(left, bottom), Offset(left, bottom - corner), stroke)
-                // Bottom-right
-                drawLine(reticleColor, Offset(right, bottom), Offset(right - corner, bottom), stroke)
-                drawLine(reticleColor, Offset(right, bottom), Offset(right, bottom - corner), stroke)
+                // Top-left bracket
+                drawLine(reticleColor, Offset(left + arcRadius, top), Offset(left + cornerLen, top), stroke, cap = StrokeCap.Round)
+                drawLine(reticleColor, Offset(left, top + arcRadius), Offset(left, top + cornerLen), stroke, cap = StrokeCap.Round)
+                drawArc(reticleColor, 180f, 90f, false, Offset(left, top), Size(arcRadius * 2, arcRadius * 2), style = Stroke(stroke))
+
+                // Top-right bracket
+                drawLine(reticleColor, Offset(right - cornerLen, top), Offset(right - arcRadius, top), stroke, cap = StrokeCap.Round)
+                drawLine(reticleColor, Offset(right, top + arcRadius), Offset(right, top + cornerLen), stroke, cap = StrokeCap.Round)
+                drawArc(reticleColor, 270f, 90f, false, Offset(right - arcRadius * 2, top), Size(arcRadius * 2, arcRadius * 2), style = Stroke(stroke))
+
+                // Bottom-left bracket
+                drawLine(reticleColor, Offset(left + arcRadius, bottom), Offset(left + cornerLen, bottom), stroke, cap = StrokeCap.Round)
+                drawLine(reticleColor, Offset(left, bottom - cornerLen), Offset(left, bottom - arcRadius), stroke, cap = StrokeCap.Round)
+                drawArc(reticleColor, 90f, 90f, false, Offset(left, bottom - arcRadius * 2), Size(arcRadius * 2, arcRadius * 2), style = Stroke(stroke))
+
+                // Bottom-right bracket
+                drawLine(reticleColor, Offset(right - cornerLen, bottom), Offset(right - arcRadius, bottom), stroke, cap = StrokeCap.Round)
+                drawLine(reticleColor, Offset(right, bottom - cornerLen), Offset(right, bottom - arcRadius), stroke, cap = StrokeCap.Round)
+                drawArc(reticleColor, 0f, 90f, false, Offset(right - arcRadius * 2, bottom - arcRadius * 2), Size(arcRadius * 2, arcRadius * 2), style = Stroke(stroke))
+
+                // Tiny Center Aim Dot
+                drawCircle(
+                    color = CrimsonRed.copy(alpha = 0.85f),
+                    radius = 2.5.dp.toPx(),
+                    center = Offset(w / 2f, h / 2f)
+                )
             }
         } else {
             Column(
@@ -441,72 +460,115 @@ fun CameraSpotScreen(
             ) {
                 Icon(Icons.Default.CameraAlt, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(64.dp))
                 Spacer(Modifier.height(14.dp))
-                Text("Spot Vehicles Live or Upload", style = MaterialTheme.typography.headlineMedium, color = PureWhite)
+                Text("SPOT VEHICLES LIVE OR UPLOAD", style = MaterialTheme.typography.headlineSmall, color = PureWhiteBright, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Grant camera access to photograph cars for full XP & rewards, or upload a car photo for AI verification into your Garage as Imported (0 XP).",
+                    text = "Enable camera access to earn XP & Coins, or upload a car photo for AI verification into your Garage as Imported (0 XP).",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TitaniumSilver
+                    color = TitaniumSilver,
+                    textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(18.dp))
                 Button(
                     onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
-                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                    colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
                 ) {
-                    Text("Enable Camera Viewfinder", fontWeight = FontWeight.Bold)
+                    Text("ENABLE CAMERA VIEWFINDER", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 }
             }
         }
 
-        // Top HUD Controls
-        Row(
+        // Top Viewfinder Telemetry Bar (Camera Counter + Coins + Flash/Flip)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
-                .align(Alignment.TopCenter),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .align(Alignment.TopCenter)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = ObsidianBlack.copy(alpha = 0.72f),
-                border = BorderStroke(1.dp, GraphiteBorder)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "AI SPOTTER CAM",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = PureWhite,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                )
-            }
-            if (hasCameraPermission) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(shape = CircleShape, color = ObsidianBlack.copy(alpha = 0.72f)) {
-                        IconButton(onClick = { flashOn = !flashOn }) {
-                            Icon(
-                                imageVector = if (flashOn) Icons.Default.FlashOn else Icons.Default.FlashOff,
-                                contentDescription = "Toggle flash",
-                                tint = if (flashOn) CrimsonRed else PureWhite
-                            )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = ObsidianBlack.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, GraphiteBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.CameraAlt, contentDescription = null, tint = TitaniumSilver, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("$totalSpots", style = MaterialTheme.typography.labelMedium, color = PureWhiteBright)
                         }
                     }
-                    Surface(shape = CircleShape, color = ObsidianBlack.copy(alpha = 0.72f)) {
-                        IconButton(onClick = {
-                            useFrontCamera = !useFrontCamera
-                            lensToggleCount++
-                        }) {
-                            Icon(Icons.Default.Cameraswitch, contentDescription = "Switch camera", tint = PureWhite)
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = ObsidianBlack.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, GraphiteBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Bolt, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("$userCoins", style = MaterialTheme.typography.labelMedium, color = PureWhiteBright)
                         }
                     }
                 }
+
+                if (hasCameraPermission) {
+                    MachinedIconButton(
+                        onClick = {
+                            useFrontCamera = !useFrontCamera
+                            lensToggleCount++
+                        }
+                    ) {
+                        Icon(Icons.Default.Cameraswitch, contentDescription = "Switch camera", tint = PureWhite, modifier = Modifier.size(19.dp))
+                    }
+                }
+            }
+
+            // Centered TODAY'S QUEST Prompt above Reticle (matches screenshot!)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "TODAY'S QUEST",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TitaniumSilver
+                )
+                Text(
+                    text = todayQuestTitle.uppercase(),
+                    style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 2.5.sp),
+                    color = PureWhiteBright,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "+120 XP",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TitaniumMuted
+                )
             }
         }
 
         if (cameraError != null) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = ObsidianBlack.copy(alpha = 0.85f),
+                shape = RoundedCornerShape(14.dp),
+                color = ObsidianBlack.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, CrimsonRed),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(24.dp)
@@ -515,38 +577,36 @@ fun CameraSpotScreen(
             }
         }
 
-        // Bottom Capture & Gallery Bar
+        // Bottom Controls Bar Floating Above the Navigation Dock
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .background(ObsidianBlack.copy(alpha = 0.78f))
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(start = 28.dp, end = 28.dp, bottom = 104.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedButton(
+            // Upload Gallery Icon Square (AI-detected before Garage!)
+            MachinedIconButton(
                 onClick = {
                     onDismissImportError()
                     photoPickerLauncher.launch(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
                 },
-                enabled = !importState.isDetecting,
-                border = BorderStroke(1.dp, GraphiteBorder),
                 modifier = Modifier.testTag("gallery_pick_button")
             ) {
-                Icon(Icons.Default.PhotoLibrary, contentDescription = "Upload photo", tint = PureWhite)
-                Spacer(Modifier.width(6.dp))
-                Text("Upload", color = PureWhite)
+                Icon(Icons.Default.PhotoLibrary, contentDescription = "Upload photo for AI detection", tint = PureWhite, modifier = Modifier.size(20.dp))
             }
 
+            // Tactile Shutter Trigger
             if (hasCameraPermission) {
                 Box(
                     modifier = Modifier
-                        .size(72.dp)
+                        .size(66.dp)
                         .clip(CircleShape)
-                        .border(4.dp, PureWhite, CircleShape)
+                        .background(ObsidianBlack.copy(alpha = 0.45f))
+                        .border(2.5.dp, PureWhiteBright, CircleShape)
                         .padding(6.dp)
                         .clip(CircleShape)
                         .background(CrimsonRed)
@@ -572,32 +632,29 @@ fun CameraSpotScreen(
                         .testTag("camera_shutter_button")
                 )
             } else {
-                Spacer(Modifier.width(72.dp))
+                Spacer(Modifier.width(66.dp))
             }
 
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = CarbonCard,
-                border = BorderStroke(1.dp, GraphiteBorder)
-            ) {
-                Text(
-                    text = "MULTI-CAR\nREADY",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = CrimsonRed,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+            // Flash Toggle Square
+            MachinedIconButton(onClick = { flashOn = !flashOn }) {
+                Icon(
+                    imageVector = if (flashOn) Icons.Default.FlashOn else Icons.Default.FlashOff,
+                    contentDescription = "Toggle flash",
+                    tint = if (flashOn) CrimsonRed else PureWhite,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
 
         if (importState.errorMessage != null && !importState.isDetecting) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = CarbonElevated,
-                border = BorderStroke(1.5.dp, CrimsonRed),
+                border = BorderStroke(1.2.dp, CrimsonRed),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 112.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 182.dp)
                     .testTag("import_detection_error_card")
             ) {
                 Row(
@@ -612,11 +669,7 @@ fun CameraSpotScreen(
                             color = CrimsonRed,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(
-                            text = importState.errorMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PureWhite
-                        )
+                        Text(importState.errorMessage, style = MaterialTheme.typography.bodySmall, color = PureWhite)
                     }
                     IconButton(onClick = onDismissImportError) {
                         Icon(Icons.Default.Close, contentDescription = "Dismiss upload alert", tint = TitaniumSilver)
@@ -629,21 +682,17 @@ fun CameraSpotScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(ObsidianBlack.copy(alpha = 0.80f)),
+                    .background(ObsidianBlack.copy(alpha = 0.82f)),
                 contentAlignment = Alignment.Center
             ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = CarbonElevated,
-                    border = BorderStroke(1.dp, CrimsonRed),
+                MachinedPanel(
+                    cornerRadius = 20.dp,
+                    borderColor = CrimsonRed,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(24.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)

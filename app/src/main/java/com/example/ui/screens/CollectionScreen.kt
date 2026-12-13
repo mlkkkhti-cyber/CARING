@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,27 +20,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -54,507 +55,657 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
+import androidx.compose.ui.unit.sp
 import com.example.data.catalog.AutomotiveCatalog
+import com.example.data.catalog.CarCatalogEntry
+import com.example.data.model.GameCatalog
 import com.example.data.model.RarityTier
 import com.example.data.model.VehicleSighting
-import com.example.ui.components.Base64VehicleImage
-import com.example.ui.components.ConfidenceMeterRow
+import com.example.ui.components.CaringTopBar
+import com.example.ui.components.CollectibleCarCard
+import com.example.ui.components.GhostCarCard
+import com.example.ui.components.MachinedIconButton
+import com.example.ui.components.MachinedPanel
 import com.example.ui.components.RarityPill
-import com.example.ui.theme.AmberWarning
+import com.example.ui.components.RaritySegmentMeter
+import com.example.ui.components.SegmentedCapsuleTabs
 import com.example.ui.theme.CarbonCard
 import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CrimsonRed
-import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.GraphiteBorder
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
-import com.example.ui.theme.RarityLegendary
+import com.example.ui.theme.PureWhiteBright
 import com.example.ui.theme.TitaniumMuted
 import com.example.ui.theme.TitaniumSilver
 import com.example.ui.viewmodel.DataUiState
-import java.text.SimpleDateFormat
-import java.util.Locale
+import com.example.ui.viewmodel.EncyclopediaResearchState
+
+private enum class CardexMode(val label: String) {
+    SETS("SETS"),
+    MAKES("MAKES"),
+    ALL("ALL")
+}
+
+private data class CuratedCarSet(
+    val title: String,
+    val predicate: (CarCatalogEntry) -> Boolean
+)
+
+private val CURATED_SETS = listOf(
+    CuratedCarSet("GERMAN AUTOBAHN") {
+        it.manufacturer in setOf("BMW", "Mercedes-Benz", "Audi", "Porsche", "Volkswagen")
+    },
+    CuratedCarSet("ITALIAN EXOTICS") {
+        it.manufacturer in setOf("Ferrari", "Lamborghini", "Maserati", "Pagani", "Alfa Romeo", "Fiat")
+    },
+    CuratedCarSet("JDM LEGENDS") {
+        it.manufacturer in setOf("Nissan", "Toyota", "Honda", "Subaru", "Mazda", "Mitsubishi", "Lexus")
+    },
+    CuratedCarSet("HYPERCAR APEX") {
+        it.rarity == RarityTier.ULTRA_RARE || it.rarity == RarityTier.MYTHIC
+    },
+    CuratedCarSet("GLOBAL ICONS") {
+        it.manufacturer !in setOf(
+            "BMW", "Mercedes-Benz", "Audi", "Porsche", "Volkswagen",
+            "Ferrari", "Lamborghini", "Maserati", "Pagani", "Alfa Romeo", "Fiat",
+            "Nissan", "Toyota", "Honda", "Subaru", "Mazda", "Mitsubishi", "Lexus"
+        )
+    }
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CollectionScreen(
     garageState: DataUiState<List<VehicleSighting>>,
+    userInitial: String = "C",
     identifyingImportedId: String? = null,
+    researchState: EncyclopediaResearchState = EncyclopediaResearchState(),
     onOpenCamera: () -> Unit,
+    onOpenMessages: () -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
     onToggleFavorite: (VehicleSighting) -> Unit,
     onDeleteSighting: (String) -> Unit,
-    onIdentifyImported: (VehicleSighting) -> Unit = {}
+    onIdentifyImported: (VehicleSighting) -> Unit = {},
+    onResearchOnline: (String) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val garage = (garageState as? DataUiState.Success)?.data.orEmpty()
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedRarity by remember { mutableStateOf<String>("All") }
-    var favoritesOnly by remember { mutableStateOf(false) }
-    var activeDetail by remember { mutableStateOf<VehicleSighting?>(null) }
-
     val verifiedGarage = remember(garage) { garage.filter { !it.imported } }
-    val uniqueMakes = remember(verifiedGarage) { verifiedGarage.map { it.manufacturer.lowercase() }.distinct().size }
-    val rareCount = remember(verifiedGarage) { verifiedGarage.count { RarityTier.fromLabel(it.rarity).isRareOrAbove } }
-    val legendaryCount = remember(verifiedGarage) { verifiedGarage.count { RarityTier.fromLabel(it.rarity).isLegendaryOrAbove } }
-    val completionPct = remember(verifiedGarage) {
-        val uniqueCatalogHits = verifiedGarage.map { "${it.manufacturer} ${it.model}".lowercase() }.distinct().size
-        ((uniqueCatalogHits.toFloat() / AutomotiveCatalog.entries.size.toFloat()) * 100f).toInt().coerceIn(0, 100)
+    val importedCount = remember(garage) { garage.count { it.imported } }
+
+    var mode by remember { mutableStateOf(CardexMode.SETS) }
+    var showSearch by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedRarity by remember { mutableStateOf("All") }
+    var showFilterMenu by remember { mutableStateOf(false) }
+    var sortOwnedFirst by remember { mutableStateOf(true) }
+    var showRaritySheet by remember { mutableStateOf(false) }
+
+    var activeDetail by remember { mutableStateOf<VehicleSighting?>(null) }
+    var activeGhostCatalog by remember { mutableStateOf<CarCatalogEntry?>(null) }
+
+    // Map catalog entries to verified sightings when the user caught matching Make + Model
+    val matchedByKey = remember(verifiedGarage) {
+        val map = mutableMapOf<String, MutableList<VehicleSighting>>()
+        verifiedGarage.forEach { s ->
+            val k = "${s.manufacturer.lowercase()}|${s.model.lowercase()}"
+            map.getOrPut(k) { mutableListOf() }.add(s)
+        }
+        map
     }
 
-    val filtered = remember(garage, searchQuery, selectedRarity, favoritesOnly) {
-        garage.filter { item ->
-            val matchesQuery = searchQuery.isBlank() ||
-                item.manufacturer.contains(searchQuery, true) ||
-                item.model.contains(searchQuery, true) ||
-                item.generation.contains(searchQuery, true) ||
-                item.trim.contains(searchQuery, true) ||
-                (item.imported && "imported".contains(searchQuery, true))
-            val matchesRarity = when (selectedRarity) {
-                "All" -> true
-                "Imported" -> item.imported
-                else -> !item.imported && item.rarity.equals(selectedRarity, true)
-            }
-            val matchesFav = !favoritesOnly || item.favorite
-            matchesQuery && matchesRarity && matchesFav
+    fun findMatchFor(entry: CarCatalogEntry): List<VehicleSighting> {
+        val exact = matchedByKey["${entry.manufacturer.lowercase()}|${entry.model.lowercase()}"]
+        if (!exact.isNullOrEmpty()) return exact
+        return verifiedGarage.filter {
+            it.manufacturer.equals(entry.manufacturer, true) &&
+                (it.model.contains(entry.model, true) || entry.model.contains(it.model, true))
+        }
+    }
+
+    val collectedCatalogCount = remember(verifiedGarage) {
+        AutomotiveCatalog.entries.count { entry -> findMatchFor(entry).isNotEmpty() }
+    }
+    val collectedMakesCount = remember(verifiedGarage) {
+        verifiedGarage.map { it.manufacturer.lowercase() }.distinct().size
+    }
+    val filteredCatalog = remember(searchQuery, selectedRarity) {
+        AutomotiveCatalog.entries.filter { entry ->
+            val qOk = searchQuery.isBlank() ||
+                entry.manufacturer.contains(searchQuery, true) ||
+                entry.model.contains(searchQuery, true) ||
+                entry.generation.contains(searchQuery, true) ||
+                entry.engineSpec.contains(searchQuery, true)
+            val rOk = selectedRarity == "All" || entry.rarity.label.equals(selectedRarity, true)
+            qOk && rOk
         }
     }
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBlack),
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text(
-                text = "Personal Garage",
-                style = MaterialTheme.typography.displaySmall,
-                color = PureWhite
-            )
-            Text(
-                text = "Verified sightings, chassis codes & rarity stats",
-                style = MaterialTheme.typography.bodyMedium,
-                color = TitaniumMuted
+            CaringTopBar(
+                title = "CARDEX",
+                userInitial = userInitial,
+                hasUnreadNotifications = true,
+                onOpenMessages = onOpenMessages,
+                onOpenNotifications = onOpenNotifications,
+                onOpenProfile = onOpenProfile
             )
         }
 
-        // Collection Stats Grid (verified camera spots only)
+        // Segmented Toggle (SETS | MAKES | ALL)
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                StatTile("Spotted", "${verifiedGarage.size}", Modifier.weight(1f))
-                StatTile("Makes", "$uniqueMakes", Modifier.weight(1f))
-                StatTile("Rare+", "$rareCount", Modifier.weight(1f))
-                StatTile("Legend+", "$legendaryCount", Modifier.weight(1f))
-                StatTile("Dex %", "$completionPct%", Modifier.weight(1f))
-            }
-        }
-
-        // Search & Filter Bar
-        item {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Search make, model, chassis (e.g. C218, GT3)", color = TitaniumMuted) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TitaniumMuted) },
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = CrimsonRed,
-                    unfocusedBorderColor = GraphiteBorder,
-                    focusedTextColor = PureWhite,
-                    unfocusedTextColor = PureWhite
-                ),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 16.dp)
             ) {
-                FilterChip(
-                    selected = favoritesOnly,
-                    onClick = { favoritesOnly = !favoritesOnly },
-                    label = { Text("Favorites") },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.Favorite,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = CrimsonRed,
-                        selectedLabelColor = PureWhite
-                    )
+                SegmentedCapsuleTabs(
+                    options = CardexMode.entries,
+                    selected = mode,
+                    labelFor = { it.label },
+                    onSelect = { mode = it }
                 )
-                listOf("All", "Imported", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Ultra Rare").forEach { r ->
-                    FilterChip(
-                        selected = selectedRarity == r,
-                        onClick = { selectedRarity = r },
-                        label = { Text(r) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = CrimsonRed,
-                            selectedLabelColor = PureWhite
-                        )
-                    )
-                }
             }
         }
 
-        if (filtered.isEmpty()) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = CarbonCard,
-                    border = BorderStroke(1.dp, GraphiteBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_empty_garage),
-                            contentDescription = "Empty collector bay",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(150.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                        )
-                        Text(
-                            text = if (garage.isEmpty()) "No Vehicles Collected Yet" else "No Matches Found",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = PureWhite
-                        )
-                        Text(
-                            text = if (garage.isEmpty())
-                                "Launch the AI Spotter camera to identify your first car and earn XP."
-                            else "Adjust your search or rarity filters.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TitaniumMuted
-                        )
-                        if (garage.isEmpty()) {
-                            Button(
-                                onClick = onOpenCamera,
-                                colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed)
-                            ) {
-                                Icon(Icons.Default.CameraAlt, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Spot First Car")
-                            }
-                        }
-                    }
-                }
+        // Cardex Completion Summary Card
+        item {
+            val totalTarget = when (mode) {
+                CardexMode.SETS -> CURATED_SETS.size
+                CardexMode.MAKES -> AutomotiveCatalog.allManufacturers.size
+                CardexMode.ALL -> AutomotiveCatalog.entries.size
             }
-        } else {
-            items(filtered, key = { it.id }) { sighting ->
-                val rarity = RarityTier.fromLabel(sighting.rarity)
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = CarbonCard,
-                    border = BorderStroke(1.dp, GraphiteBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { activeDetail = sighting }
+            val currentVal = when (mode) {
+                CardexMode.SETS -> CURATED_SETS.count { set ->
+                    val items = AutomotiveCatalog.entries.filter(set.predicate)
+                    items.isNotEmpty() && items.all { findMatchFor(it).isNotEmpty() }
+                }
+                CardexMode.MAKES -> collectedMakesCount
+                CardexMode.ALL -> collectedCatalogCount
+            }
+            val unitLabel = when (mode) {
+                CardexMode.SETS -> "SETS"
+                CardexMode.MAKES -> "MAKES"
+                CardexMode.ALL -> "MODELS"
+            }
+            val ratio = if (totalTarget > 0) (currentVal.toFloat() / totalTarget.toFloat()).coerceIn(0f, 1f) else 0f
+
+            MachinedPanel(
+                cornerRadius = 20.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Base64VehicleImage(
-                            base64 = sighting.photoBase64,
-                            contentDescription = "${sighting.manufacturer} ${sighting.model}",
-                            modifier = Modifier
-                                .size(96.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                if (sighting.imported) {
-                                    ImportedBadge()
-                                } else {
-                                    RarityPill(rarity = rarity)
-                                }
-                                if (sighting.userCorrected) {
-                                    Icon(
-                                        imageVector = Icons.Default.Verified,
-                                        contentDescription = "Human Verified",
-                                        tint = EmeraldSuccess,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
+                        Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                text = if (sighting.imported && sighting.manufacturer == "Imported") {
-                                    "Imported Car"
-                                } else {
-                                    "${sighting.manufacturer} ${sighting.model}"
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = PureWhite,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = "$currentVal",
+                                style = MaterialTheme.typography.displaySmall.copy(fontSize = 26.sp),
+                                color = PureWhiteBright,
+                                fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = if (sighting.imported) {
-                                    "Imported • 0 XP • No achievements or makes"
-                                } else {
-                                    "${sighting.generation} • ${sighting.trim}"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TitaniumSilver,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = "/$totalTarget  $unitLabel",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TitaniumMuted,
+                                modifier = Modifier.padding(start = 6.dp, bottom = 3.dp)
                             )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = if (sighting.imported) "Gallery Upload" else sighting.yearEstimate,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TitaniumMuted
-                                )
-                                if (!sighting.imported && sighting.locationCity.isNotBlank()) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(12.dp))
-                                        Text(
-                                            text = sighting.locationCity,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = TitaniumMuted
-                                        )
-                                    }
-                                }
-                            }
                         }
-                        IconButton(onClick = { onToggleFavorite(sighting) }) {
-                            Icon(
-                                imageVector = if (sighting.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                contentDescription = "Toggle Favorite",
-                                tint = if (sighting.favorite) CrimsonRed else TitaniumMuted
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable { showRaritySheet = true }
+                        ) {
+                            Text("RARITY", style = MaterialTheme.typography.labelSmall, color = TitaniumSilver)
+                            Spacer(Modifier.width(4.dp))
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Rarity tiers", tint = TitaniumMuted, modifier = Modifier.size(13.dp))
                         }
                     }
+
+                    LinearProgressIndicator(
+                        progress = { ratio.coerceAtLeast(0.03f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = PureWhiteBright,
+                        trackColor = Color(0xFF232730)
+                    )
+
+                    Text(
+                        text = "$collectedCatalogCount CATALOG HIT(S)  •  ${verifiedGarage.size} CAUGHT  •  $importedCount IMPORTED",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TitaniumMuted
+                    )
                 }
             }
         }
-    }
 
-    val latestDetail = activeDetail?.let { current ->
-        garage.firstOrNull { it.id == current.id } ?: current
-    }
-    latestDetail?.let { item ->
-        val dateText = item.createdAt?.toDate()?.let {
-            SimpleDateFormat("MMM dd, yyyy • HH:mm", Locale.getDefault()).format(it)
-        } ?: "Just now"
-        ModalBottomSheet(
-            onDismissRequest = { activeDetail = null },
-            containerColor = CarbonElevated
-        ) {
+        // Search, Filter & Sort Controls
+        item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Base64VehicleImage(
-                    base64 = item.photoBase64,
-                    contentDescription = "${item.manufacturer} ${item.model}",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(220.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (item.imported) {
-                        ImportedBadge()
-                        Text(
-                            text = "0 XP • 0 Coins • No Makes",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = AmberWarning
+                    MachinedIconButton(onClick = { showSearch = !showSearch }) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Search Cardex",
+                            tint = if (showSearch) CrimsonRed else PureWhite,
+                            modifier = Modifier.size(19.dp)
                         )
-                    } else {
-                        RarityPill(rarity = RarityTier.fromLabel(item.rarity))
-                        Text(
-                            text = "+${item.xpAwarded} XP  •  +${item.coinsAwarded} Coins",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = RarityLegendary
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = CarbonElevated,
+                                border = BorderStroke(1.dp, if (selectedRarity != "All") CrimsonRed else GraphiteBorder),
+                                modifier = Modifier.clickable { showFilterMenu = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Default.FilterList, contentDescription = "Rarity filter", tint = PureWhite, modifier = Modifier.size(16.dp))
+                                    if (selectedRarity != "All") {
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(selectedRarity.uppercase(), style = MaterialTheme.typography.labelSmall, color = PureWhite)
+                                    }
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = showFilterMenu,
+                                onDismissRequest = { showFilterMenu = false },
+                                modifier = Modifier.background(CarbonElevated)
+                            ) {
+                                listOf("All", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Ultra Rare").forEach { r ->
+                                    DropdownMenuItem(
+                                        text = { Text(r, color = if (r == selectedRarity) CrimsonRed else PureWhite) },
+                                        onClick = {
+                                            selectedRarity = r
+                                            showFilterMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        MachinedIconButton(onClick = { sortOwnedFirst = !sortOwnedFirst }) {
+                            Icon(
+                                imageVector = Icons.Default.Sort,
+                                contentDescription = "Toggle collected first",
+                                tint = if (sortOwnedFirst) CrimsonRed else PureWhite,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = showSearch) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search catalog model, make, or generation...", color = TitaniumMuted) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TitaniumMuted) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = CrimsonRed,
+                            unfocusedBorderColor = GraphiteBorder,
+                            focusedTextColor = PureWhite,
+                            unfocusedTextColor = PureWhite
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        // Main Mode Content
+        when (mode) {
+            CardexMode.SETS -> {
+                items(CURATED_SETS, key = { it.title }) { set ->
+                    val setEntries = filteredCatalog.filter(set.predicate)
+                    if (setEntries.isNotEmpty()) {
+                        val ownedEntries = setEntries.filter { findMatchFor(it).isNotEmpty() }
+                        val orderedEntries = if (sortOwnedFirst) {
+                            ownedEntries + setEntries.filter { findMatchFor(it).isEmpty() }
+                        } else {
+                            setEntries
+                        }
+                        CardexGroupSection(
+                            title = set.title,
+                            ownedCount = ownedEntries.size,
+                            totalCount = setEntries.size,
+                            entries = orderedEntries,
+                            matchFinder = ::findMatchFor,
+                            onOwnedClick = { activeDetail = it },
+                            onGhostClick = { activeGhostCatalog = it }
                         )
                     }
                 }
-                Text(
-                    text = if (item.imported && item.manufacturer == "Imported") "Imported Car" else "${item.manufacturer} ${item.model}",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = PureWhite
-                )
-                Text(
-                    text = if (item.imported) {
-                        "Uploaded from device gallery • Stored in Garage only (no achievements, XP, or leaderboard credit)."
+            }
+
+            CardexMode.MAKES -> {
+                val groupedMakes = filteredCatalog.groupBy { it.manufacturer }.toList()
+                items(groupedMakes, key = { it.first }) { (make, entries) ->
+                    val ownedEntries = entries.filter { findMatchFor(it).isNotEmpty() }
+                    val orderedEntries = if (sortOwnedFirst) {
+                        ownedEntries + entries.filter { findMatchFor(it).isEmpty() }
                     } else {
-                        "Generation: ${item.generation}  |  Years: ${item.yearEstimate}  |  Trim: ${item.trim}"
-                    },
+                        entries
+                    }
+                    CardexGroupSection(
+                        title = make.uppercase(),
+                        ownedCount = ownedEntries.size,
+                        totalCount = entries.size,
+                        entries = orderedEntries,
+                        matchFinder = ::findMatchFor,
+                        onOwnedClick = { activeDetail = it },
+                        onGhostClick = { activeGhostCatalog = it }
+                    )
+                }
+            }
+
+            CardexMode.ALL -> {
+                val orderedAll = if (sortOwnedFirst) {
+                    filteredCatalog.sortedByDescending { findMatchFor(it).isNotEmpty() }
+                } else {
+                    filteredCatalog
+                }
+                val rows = orderedAll.chunked(3)
+                items(rows) { rowEntries ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowEntries.forEach { entry ->
+                            val matches = findMatchFor(entry)
+                            if (matches.isNotEmpty()) {
+                                CollectibleCarCard(
+                                    sighting = matches.first(),
+                                    duplicateCount = matches.size,
+                                    onClick = { activeDetail = matches.first() },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            } else {
+                                GhostCarCard(
+                                    manufacturer = entry.manufacturer,
+                                    model = entry.model,
+                                    rarity = entry.rarity,
+                                    onClick = { activeGhostCatalog = entry },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        repeat(3 - rowEntries.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Owned Vehicle Detail Modal
+    val latestDetail = activeDetail?.let { cur -> garage.firstOrNull { it.id == cur.id } ?: cur }
+    latestDetail?.let { item ->
+        SightingDetailModalSheet(
+            item = item,
+            identifyingImportedId = identifyingImportedId,
+            onToggleFavorite = { onToggleFavorite(item) },
+            onIdentifyImported = { onIdentifyImported(item) },
+            onDeleteSighting = {
+                onDeleteSighting(item.id)
+                activeDetail = null
+            },
+            onDismiss = { activeDetail = null }
+        )
+    }
+
+    // Ghost / Uncollected Catalog Vehicle Encyclopedia & Online Spec Research Modal
+    activeGhostCatalog?.let { entry ->
+        ModalBottomSheet(
+            onDismissRequest = { activeGhostCatalog = null },
+            containerColor = CarbonElevated
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RarityPill(rarity = entry.rarity)
+                    RaritySegmentMeter(rarity = entry.rarity)
+                }
+                Text(entry.manufacturer.uppercase(), style = MaterialTheme.typography.labelMedium, color = TitaniumMuted)
+                Text(entry.model, style = MaterialTheme.typography.headlineMedium, color = PureWhiteBright)
+                Text(
+                    text = "Generation: ${entry.generation} (${entry.productionYears})  •  ${entry.engineSpec}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TitaniumSilver
                 )
-                Text(
-                    text = if (item.imported) {
-                        "Imported: $dateText"
-                    } else {
-                        "Spotted: $dateText" +
-                            if (item.locationCity.isNotBlank()) " in ${item.locationCity}, ${item.locationCountry}" else " (Location private)"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TitaniumMuted
-                )
+                Text("Performance: ${entry.performanceSpec}", style = MaterialTheme.typography.bodyMedium, color = TitaniumSilver)
+                Text("Key Trims: ${entry.trims.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = TitaniumMuted)
 
-                if (item.imported) {
-                    val isIdentifying = identifyingImportedId == item.id
-                    OutlinedButton(
-                        onClick = { onIdentifyImported(item) },
-                        enabled = !isIdentifying,
-                        border = BorderStroke(1.dp, GraphiteBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (isIdentifying) {
-                            CircularProgressIndicator(color = CrimsonRed, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Identifying label...", color = PureWhite)
-                        } else {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(8.dp))
-                            val label = if (item.manufacturer.equals("Imported", ignoreCase = true)) {
-                                "Identify Car Label with AI (0 XP)"
-                            } else {
-                                "Re-run AI Label Check (0 XP)"
+                MachinedPanel(cornerRadius = 14.dp) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("SPOTTER IDENTIFICATION CUES", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                        Text(entry.spotterCues, style = MaterialTheme.typography.bodyMedium, color = TitaniumSilver)
+                    }
+                }
+
+                // Online Spec Research Integration
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = CarbonCard,
+                    border = BorderStroke(1.dp, GraphiteBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Language, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("LIVE WEB RESEARCH", style = MaterialTheme.typography.labelMedium, color = PureWhite)
                             }
-                            Text(label, color = PureWhite)
+                            OutlinedButton(
+                                onClick = { onResearchOnline("${entry.manufacturer} ${entry.model} ${entry.generation}") },
+                                enabled = !researchState.isLoading,
+                                border = BorderStroke(1.dp, GraphiteBorder)
+                            ) {
+                                if (researchState.isLoading) {
+                                    CircularProgressIndicator(color = CrimsonRed, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                                } else {
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("FETCH", style = MaterialTheme.typography.labelSmall, color = PureWhite)
+                                }
+                            }
+                        }
+                        researchState.result?.let { res ->
+                            Text(res.summary, style = MaterialTheme.typography.bodySmall, color = TitaniumSilver)
+                            res.sources.take(3).forEach { src ->
+                                Text(
+                                    text = "↗ ${src.title}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CrimsonRed,
+                                    modifier = Modifier.clickable {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.url))) }
+                                    }
+                                )
+                            }
                         }
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = CarbonCard,
-                    border = BorderStroke(1.dp, GraphiteBorder)
+                Button(
+                    onClick = {
+                        activeGhostCatalog = null
+                        onOpenCamera()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text("AI Calibration & Photo Quality", style = MaterialTheme.typography.titleMedium, color = PureWhite)
-                        ConfidenceMeterRow("Model Confidence", item.aiConfidenceModel.toInt())
-                        ConfidenceMeterRow("Generation Confidence", item.aiConfidenceGeneration.toInt())
-                        ConfidenceMeterRow("Variant / Trim Confidence", item.aiConfidenceVariant.toInt())
-                        Text(
-                            text = "Photo Quality: ${item.photoQualityScore}/100  •  dHash: ${item.perceptualHash}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TitaniumMuted
-                        )
-                    }
+                    Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("SPOT THIS CAR", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
 
-                if (item.visualEvidence.isNotBlank()) {
+    // Rarity Breakdown Modal
+    if (showRaritySheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showRaritySheet = false },
+            containerColor = CarbonElevated
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("RARITY TIER MATRIX", style = MaterialTheme.typography.headlineSmall, color = PureWhiteBright)
+                RarityTier.entries.forEach { tier ->
+                    val ownedInTier = verifiedGarage.count { RarityTier.fromLabel(it.rarity) == tier }
+                    val catalogInTier = AutomotiveCatalog.entries.count { it.rarity == tier }
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = CarbonCard,
-                        border = BorderStroke(1.dp, GraphiteBorder)
+                        border = BorderStroke(1.dp, GraphiteBorder),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Forensic Visual Evidence", style = MaterialTheme.typography.titleMedium, color = PureWhite)
-                            Text(item.visualEvidence, style = MaterialTheme.typography.bodyMedium, color = TitaniumSilver)
-                            if (item.researchSources.isNotBlank()) {
-                                Text("Sources: ${item.researchSources}", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(tier.label.uppercase(), style = MaterialTheme.typography.labelMedium, color = tier.color, fontWeight = FontWeight.Bold)
+                                Text("${tier.baseXp} Base XP  •  ${GameCatalog.formatCompactUsd(tier.estimatedValueUsd)} Est.", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                RaritySegmentMeter(rarity = tier)
+                                Text("$ownedInTier / $catalogInTier", style = MaterialTheme.typography.labelSmall, color = PureWhite)
                             }
                         }
                     }
                 }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            onDeleteSighting(item.id)
-                            activeDetail = null
-                        },
-                        border = BorderStroke(1.dp, CrimsonRed),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Delete, contentDescription = null, tint = CrimsonRed)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Remove", color = CrimsonRed)
-                    }
-                    Button(
-                        onClick = { activeDetail = null },
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Close")
-                    }
-                }
+                Spacer(Modifier.height(20.dp))
             }
         }
     }
 }
 
 @Composable
-private fun ImportedBadge(modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(999.dp),
-        color = AmberWarning.copy(alpha = 0.16f),
-        border = BorderStroke(1.dp, AmberWarning)
+private fun CardexGroupSection(
+    title: String,
+    ownedCount: Int,
+    totalCount: Int,
+    entries: List<CarCatalogEntry>,
+    matchFinder: (CarCatalogEntry) -> List<VehicleSighting>,
+    onOwnedClick: (VehicleSighting) -> Unit,
+    onGhostClick: (CarCatalogEntry) -> Unit
+) {
+    val ratio = if (totalCount > 0) (ownedCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f) else 0f
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            text = "IMPORTED",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = AmberWarning,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-        )
-    }
-}
-
-@Composable
-private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = CarbonCard,
-        border = BorderStroke(1.dp, GraphiteBorder)
-    ) {
-        Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(value, style = MaterialTheme.typography.titleLarge, color = PureWhite, fontWeight = FontWeight.Bold)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+            Text(
+                text = title.toCharArray().joinToString(" "),
+                style = MaterialTheme.typography.labelLarge,
+                color = PureWhiteBright
+            )
+            Text(
+                text = "$ownedCount / $totalCount  →",
+                style = MaterialTheme.typography.labelSmall,
+                color = TitaniumMuted
+            )
+        }
+        LinearProgressIndicator(
+            progress = { ratio.coerceAtLeast(0.02f) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp)),
+            color = if (ownedCount == totalCount && totalCount > 0) CrimsonRed else PureWhite,
+            trackColor = Color(0xFF1F222A)
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(entries, key = { it.id }) { entry ->
+                val matches = matchFinder(entry)
+                if (matches.isNotEmpty()) {
+                    CollectibleCarCard(
+                        sighting = matches.first(),
+                        duplicateCount = matches.size,
+                        onClick = { onOwnedClick(matches.first()) },
+                        modifier = Modifier.width(124.dp)
+                    )
+                } else {
+                    GhostCarCard(
+                        manufacturer = entry.manufacturer,
+                        model = entry.model,
+                        rarity = entry.rarity,
+                        onClick = { onGhostClick(entry) },
+                        modifier = Modifier.width(124.dp)
+                    )
+                }
+            }
         }
     }
 }

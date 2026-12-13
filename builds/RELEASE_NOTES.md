@@ -4,6 +4,22 @@ Every code modification or fix increments `versionCode` and `versionName` in `ap
 
 ---
 
+## v1.3 (Build 4) — 2026-12-13
+**Title:** Machined Carbon UI Overhaul, Cardex & Leagues  
+**APK:** `builds/CARING-v1.3-code4-debug.apk` *(debug-signed)*
+
+### Modifications
+- **Machined Carbon Aesthetic & CARING Signature Touch:** Full perforated micro-dot obsidian canvas, beveled gunmetal panels with top specular sheen, tracked uppercase monospace telemetry headers, pure titanium CTA pills, crimson AI highlights, and custom geometric CARING Apex emblem.
+- **Floating Capsule Dock & Persistent Top Bar:** Floating rounded bottom dock with centered elevated circular Apex button, plus persistent top-bar Community, Notifications (with crimson unread badge), and full-screen Profile overlay.
+- **Garage Telemetry Hub:** Added circular radial LED level tick gauge, spaced XP readout, estimated collection `$ VALUE`, Active Set strip, 2/3-column collectible car cards with 7-segment rarity bars, and direct gallery AI upload shortcut.
+- **CARDEX (`SETS | MAKES | ALL`):** Curated automotive collections and brand rows showing both collected car cards and uncollected dark ghost silhouette cards with Rarity Matrix and Google Search spec lookup.
+- **Events, Rivals, Profile Showcase, Leagues & Medal Case:** Dedicated Events hub (Weekly Show + Today hero + This Week square checklist), Rivals (`FEED` with fire reactions, `BOARD`, `CREWS`), 3-card fanned profile spread, Bronze-to-Apex Leagues ladder, and metallic Medal Case.
+
+### Fixes
+- Refined bottom inset clearance across Studio, Verification, Cardex, Garage, Events, and Rivals behind the floating navigation dock.
+
+---
+
 ## v1.2 (Build 3) — 2026-12-13
 **Title:** Strict Car Detection Gate & Smarter Multi-Stage AI  
 **APK:** `builds/CARING-v1.2-code3-debug.apk` *(debug-signed)*

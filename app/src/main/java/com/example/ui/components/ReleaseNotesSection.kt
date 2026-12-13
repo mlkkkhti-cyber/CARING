@@ -40,6 +40,18 @@ data class AppReleaseEntry(
 
 private val appReleaseEntries = listOf(
     AppReleaseEntry(
+        versionName = "1.3",
+        versionCode = 4,
+        title = "Machined Carbon UI Overhaul, Cardex & Leagues",
+        changes = listOf(
+            "Cloned and refined the dark machined obsidian UI across all screens with custom perforated carbon textures, beveled gunmetal panels, wide-tracked telemetry typography, and a bespoke CARING Apex crest.",
+            "Replaced bottom tabs with a floating machined capsule dock and elevated center Apex Spotter trigger, paired with a unified top bar (Community, Notifications, and full-screen Profile modal).",
+            "Rebuilt Garage with a circular segmented LED Level gauge, spaced XP telemetry, estimated collection $ VALUE, Active Set banner, upload-to-AI shortcut, and 7-segment collectible car cards.",
+            "Launched CARDEX (SETS | MAKES | ALL) featuring curated automotive sets, brand progress bars, uncollected ghost silhouette cards, rarity matrix, and live web spec lookup.",
+            "Added dedicated EVENTS (Weekly Show + Today hero quest + This Week square checklist), RIVALS (framed Feed with fire reactions + Board + Regional Divisions), 3-card Fanned Profile Showcase, Leagues ladder, and Metallic Medal Case."
+        )
+    ),
+    AppReleaseEntry(
         versionName = "1.2",
         versionCode = 3,
         title = "Strict Car Detection Gate & Smarter Multi-Stage AI",
