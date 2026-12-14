@@ -97,12 +97,8 @@ import com.example.data.model.GameCatalog
 import com.example.data.model.RarityTier
 import com.example.data.model.VehicleSighting
 import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.CarbonCard
-import com.example.ui.theme.CarbonElevated
-import com.example.ui.theme.CarbonInnerTile
 import com.example.ui.theme.CrimsonRed
-import com.example.ui.theme.GraphiteBorder
-import com.example.ui.theme.GraphiteSpecHighlight
+import com.example.ui.theme.LocalCaringPalette
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.PureWhiteBright
@@ -121,6 +117,7 @@ fun CollectibleCardViewerOverlay(
     developState: DevelopState,
     identifyingImportedId: String?,
     activeCardSkin: String = "skin_carbon",
+    activeCardHolder: String = "holder_sleeve",
     spotterUsername: String = "Spotter",
     spotterLevel: Long = 1L,
     isWishlisted: Boolean = false,
@@ -134,6 +131,7 @@ fun CollectibleCardViewerOverlay(
 ) {
     val context = LocalContext.current
     val lowEndMode = LocalLowEndMode.current
+    val palette = LocalCaringPalette.current
     val rarity = RarityTier.fromLabel(item.rarity)
     val hasStudioArt = item.studioPhotoBase64.isNotBlank()
     val isDeveloping = developState.developingSightingId == item.id
@@ -216,8 +214,8 @@ fun CollectibleCardViewerOverlay(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = CarbonElevated,
-                        border = BorderStroke(1.dp, GraphiteBorder)
+                        color = palette.surfaceElevated,
+                        border = BorderStroke(1.dp, palette.border)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -283,51 +281,57 @@ fun CollectibleCardViewerOverlay(
                         BorderStroke(1.8.dp, accentColor.copy(alpha = glowAlpha))
                     }
 
-                    Surface(
-                        modifier = outerModifier
-                            .border(
-                                skinBorder,
-                                RoundedCornerShape(24.dp)
-                            )
-                            .clip(RoundedCornerShape(24.dp))
-                            .clickable(enabled = hasStudioArt && !isDeveloping) {
-                                showingOriginalShot = !showingOriginalShot
-                            }
-                            .testTag("collectible_card_frame"),
-                        shape = RoundedCornerShape(24.dp),
-                        color = Color(0xFF12141A)
+                    CardHolderFrame(
+                        holderId = activeCardHolder,
+                        accentColor = accentColor,
+                        compact = false,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            // Top Hero Photo Canvas with 3D card flip between Studio Render & Original Shot
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(1.06f)
-                                    .background(Color(0xFF0A0B0E))
-                                    .graphicsLayer {
-                                        if (!lowEndMode && hasStudioArt) {
-                                            rotationY = if (flipRotation <= 90f) flipRotation else flipRotation - 180f
-                                            cameraDistance = 14f * density
-                                        }
-                                    }
-                            ) {
-                                Base64VehicleImage(
-                                    base64 = activePhotoBase64,
-                                    contentDescription = "${item.manufacturer} ${item.displayModelTitle()}",
-                                    contentScale = ContentScale.Crop,
-                                    fullRes = true,
-                                    modifier = Modifier.fillMaxSize()
+                        Surface(
+                            modifier = outerModifier
+                                .border(
+                                    skinBorder,
+                                    RoundedCornerShape(24.dp)
                                 )
-
-                                // Top-left serial / quality pill (e.g. 348 / 097)
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = ObsidianBlack.copy(alpha = 0.80f),
-                                    border = BorderStroke(1.dp, GraphiteSpecHighlight.copy(alpha = 0.7f)),
+                                .clip(RoundedCornerShape(24.dp))
+                                .clickable(enabled = hasStudioArt && !isDeveloping) {
+                                    showingOriginalShot = !showingOriginalShot
+                                }
+                                .testTag("collectible_card_frame"),
+                            shape = RoundedCornerShape(24.dp),
+                            color = palette.surface
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                // Top Hero Photo Canvas with 3D card flip between Studio Render & Original Shot
+                                Box(
                                     modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(12.dp)
+                                        .fillMaxWidth()
+                                        .aspectRatio(1.06f)
+                                        .background(palette.background)
+                                        .graphicsLayer {
+                                            if (!lowEndMode && hasStudioArt) {
+                                                rotationY = if (flipRotation <= 90f) flipRotation else flipRotation - 180f
+                                                cameraDistance = 14f * density
+                                            }
+                                        }
                                 ) {
+                                    Base64VehicleImage(
+                                        base64 = activePhotoBase64,
+                                        contentDescription = "${item.manufacturer} ${item.displayModelTitle()}",
+                                        contentScale = ContentScale.Crop,
+                                        fullRes = true,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+
+                                    // Top-left serial / quality pill (e.g. 348 / 097)
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = ObsidianBlack.copy(alpha = 0.80f),
+                                        border = BorderStroke(1.dp, palette.borderHighlight.copy(alpha = 0.7f)),
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(12.dp)
+                                    ) {
                                     Text(
                                         text = serialText,
                                         style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.6.sp),
@@ -501,31 +505,32 @@ fun CollectibleCardViewerOverlay(
                                 HorizontalDivider(thickness = 1.dp, color = accentColor.copy(alpha = 0.30f))
                                 Spacer(Modifier.height(4.dp))
 
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = if (item.imported) "IMPORTED" else "CAUGHT",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 1.4.sp),
-                                            color = if (item.imported) AmberWarning else TitaniumMuted
-                                        )
-                                        Text(
-                                            text = caughtDate,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.1.sp),
-                                            color = TitaniumSilver
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = if (item.imported) "IMPORTED" else "CAUGHT",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 1.4.sp),
+                                                color = if (item.imported) AmberWarning else TitaniumMuted
+                                            )
+                                            Text(
+                                                text = caughtDate,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.1.sp),
+                                                color = TitaniumSilver
+                                            )
+                                        }
+                                        CaringApexEmblem(
+                                            modifier = Modifier.size(16.dp),
+                                            tint = PureWhiteBright,
+                                            sparkColor = accentColor
                                         )
                                     }
-                                    CaringApexEmblem(
-                                        modifier = Modifier.size(16.dp),
-                                        tint = PureWhiteBright,
-                                        sparkColor = accentColor
-                                    )
                                 }
                             }
                         }
@@ -575,8 +580,8 @@ fun CollectibleCardViewerOverlay(
                         developState.errorMessage?.let { msg ->
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = CarbonElevated,
-                                border = BorderStroke(1.dp, CrimsonRed),
+                                color = palette.surfaceElevated,
+                                border = BorderStroke(1.dp, palette.accent),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -649,13 +654,13 @@ fun CollectibleCardViewerOverlay(
                         CardActionCircleButton(
                             onClick = onToggleWishlist,
                             highlighted = isWishlisted,
-                            highlightColor = CrimsonRed,
+                            highlightColor = palette.accent,
                             modifier = Modifier.testTag("card_wishlist_button")
                         ) {
                             Icon(
                                 imageVector = if (isWishlisted) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                                 contentDescription = "Toggle Grail Wishlist",
-                                tint = if (isWishlisted) CrimsonRed else PureWhite,
+                                tint = if (isWishlisted) palette.accent else PureWhite,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -697,13 +702,14 @@ fun CollectibleCardViewerOverlay(
                         colors = ButtonDefaults.buttonColors(
                             containerColor = PureWhiteBright,
                             contentColor = ObsidianBlack,
-                            disabledContainerColor = Color(0xFF353944),
+                            disabledContainerColor = palette.innerTile,
                             disabledContentColor = TitaniumSilver
                         ),
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)
+                            .tactilePress(enabled = !isDeveloping)
                             .testTag(if (hasStudioArt) "card_share_button" else "card_develop_button")
                     ) {
                         if (isDeveloping) {
@@ -745,7 +751,7 @@ fun CollectibleCardViewerOverlay(
     if (showTelemetrySheet) {
         ModalBottomSheet(
             onDismissRequest = { showTelemetrySheet = false },
-            containerColor = CarbonElevated
+            containerColor = palette.surfaceElevated
         ) {
             Column(
                 modifier = Modifier
@@ -779,15 +785,15 @@ fun CollectibleCardViewerOverlay(
                     OutlinedButton(
                         onClick = onIdentifyImported,
                         enabled = !isIdentifying,
-                        border = BorderStroke(1.dp, GraphiteBorder),
+                        border = BorderStroke(1.dp, palette.border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (isIdentifying) {
-                            CircularProgressIndicator(color = CrimsonRed, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                            CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("RE-CHECKING AI...", color = PureWhite)
                         } else {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("RE-RUN AI LABEL CHECK (0 XP)", style = MaterialTheme.typography.labelSmall, color = PureWhite)
                         }
@@ -796,8 +802,8 @@ fun CollectibleCardViewerOverlay(
 
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = CarbonCard,
-                    border = BorderStroke(1.dp, GraphiteBorder)
+                    color = palette.surfaceCard,
+                    border = BorderStroke(1.dp, palette.border)
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("AI CONFIDENCE METERS", style = MaterialTheme.typography.labelMedium, color = PureWhite)
@@ -815,8 +821,8 @@ fun CollectibleCardViewerOverlay(
                 if (item.visualEvidence.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = CarbonCard,
-                        border = BorderStroke(1.dp, GraphiteBorder)
+                        color = palette.surfaceCard,
+                        border = BorderStroke(1.dp, palette.border)
                     ) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("FORENSIC VISUAL EVIDENCE", style = MaterialTheme.typography.labelMedium, color = PureWhite)
@@ -836,7 +842,7 @@ fun CollectibleCardViewerOverlay(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            containerColor = CarbonElevated,
+            containerColor = palette.surfaceElevated,
             title = { Text("REMOVE VEHICLE CARD?", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright) },
             text = {
                 Text(
@@ -873,14 +879,15 @@ private fun CardActionCircleButton(
     highlightColor: Color = PureWhiteBright,
     content: @Composable () -> Unit
 ) {
+    val palette = LocalCaringPalette.current
     Surface(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .size(48.dp)
-            .clickable(onClick = onClick),
+            .tactilePress(pressedScale = 0.91f, onClick = onClick),
         shape = CircleShape,
-        color = CarbonInnerTile,
-        border = BorderStroke(1.dp, if (highlighted) highlightColor else GraphiteSpecHighlight)
+        color = palette.innerTile,
+        border = BorderStroke(1.dp, if (highlighted) highlightColor else palette.borderHighlight)
     ) {
         Box(contentAlignment = Alignment.Center) {
             content()

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.caring.vxkmqp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 9
-    versionName = "1.8"
+    versionCode = 10
+    versionName = "1.9"
 
     val envFile = rootProject.file(".env")
     val envGithubRepo = if (envFile.exists()) {

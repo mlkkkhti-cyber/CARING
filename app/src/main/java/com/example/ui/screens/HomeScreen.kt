@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,15 +24,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
@@ -83,17 +85,17 @@ import com.example.ui.components.CollectibleCarCard
 import com.example.ui.components.CollectibleCardViewerOverlay
 import com.example.ui.components.CraftingWorkshopSheet
 import com.example.ui.components.LocalLowEndMode
+import com.example.ui.components.MachinedActionButton
 import com.example.ui.components.MachinedIconButton
 import com.example.ui.components.MachinedPanel
+import com.example.ui.components.MachinedPillButton
 import com.example.ui.components.MachinedStatTile
 import com.example.ui.components.PhotoScanOverlay
 import com.example.ui.components.StreakAndFreezeBanner
 import com.example.ui.components.ValueGrowthChartCard
-import com.example.ui.theme.CarbonElevated
-import com.example.ui.theme.CarbonInnerTile
-import com.example.ui.theme.CrimsonRed
+import com.example.ui.components.tactilePress
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.GraphiteBorder
+import com.example.ui.theme.LocalCaringPalette
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.PureWhiteBright
@@ -120,12 +122,14 @@ fun HomeScreen(
     importState: ImportDetectionState,
     developState: DevelopState,
     identifyingImportedId: String?,
+    activeCardHolder: String = "holder_sleeve",
     onOpenCamera: () -> Unit,
     onOpenEvents: () -> Unit,
     onOpenCardex: () -> Unit,
     onOpenMessages: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenCustomize: () -> Unit = {},
     onClaimDailyReward: () -> Unit,
     onImportPhotoFromGallery: (Bitmap) -> Unit,
     onDismissImportError: () -> Unit,
@@ -139,6 +143,7 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val lowEndMode = LocalLowEndMode.current
+    val palette = LocalCaringPalette.current
     val user = (userState as? DataUiState.Success)?.data
     val garage = (garageState as? DataUiState.Success)?.data.orEmpty()
     val missions = (missionsState as? DataUiState.Success)?.data.orEmpty()
@@ -191,6 +196,7 @@ fun HomeScreen(
                 item.paintColor.contains(searchQuery, true)
             val fOk = when (selectedFilter) {
                 "All" -> true
+                "Developed" -> item.studioPhotoBase64.isNotBlank()
                 "Verified" -> !item.imported
                 "Imported" -> item.imported
                 "Favorites" -> item.favorite
@@ -257,7 +263,7 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(CrimsonRed)
+                                    .background(palette.accent)
                             )
                             Spacer(Modifier.width(10.dp))
                             Column {
@@ -355,13 +361,13 @@ fun HomeScreen(
                                         Spacer(Modifier.height(2.dp))
                                         Surface(
                                             shape = RoundedCornerShape(999.dp),
-                                            color = if (!dailyClaimed) CrimsonRed.copy(alpha = 0.22f) else CarbonInnerTile,
+                                            color = if (!dailyClaimed) palette.accent.copy(alpha = 0.22f) else palette.innerTile,
                                             border = BorderStroke(
                                                 1.dp,
-                                                if (!dailyClaimed) CrimsonRed else GraphiteBorder
+                                                if (!dailyClaimed) palette.accent else palette.border
                                             ),
                                             modifier = Modifier
-                                                .clickable {
+                                                .tactilePress {
                                                     if (!dailyClaimed) onClaimDailyReward() else onOpenCamera()
                                                 }
                                                 .testTag("home_spot_car_button")
@@ -413,7 +419,7 @@ fun HomeScreen(
                                     Text(
                                         text = "WEEKLY CAPTURES: $weeklyCount/${GameCatalog.WEEKLY_CAPTURE_LIMIT}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (weeklyCount >= GameCatalog.WEEKLY_CAPTURE_LIMIT) CrimsonRed else TitaniumSilver
+                                        color = if (weeklyCount >= GameCatalog.WEEKLY_CAPTURE_LIMIT) palette.accent else TitaniumSilver
                                     )
                                     Text(
                                         text = "RESETS MON 00:00 ($resetIn)",
@@ -423,13 +429,13 @@ fun HomeScreen(
                                 }
                             }
 
-                            HorizontalDivider(color = GraphiteBorder)
+                            HorizontalDivider(color = palette.border)
 
                             // Signature CARING Bottom Telemetry Bar inside Hero Card
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(Color(0xFF101216))
+                                    .background(palette.innerTile)
                                     .clickable(onClick = onOpenCardex)
                                     .padding(horizontal = 18.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -442,7 +448,7 @@ fun HomeScreen(
                                     CaringApexEmblem(
                                         modifier = Modifier.size(15.dp),
                                         tint = PureWhite,
-                                        sparkColor = CrimsonRed
+                                        sparkColor = palette.accent
                                     )
                                     Spacer(Modifier.width(10.dp))
                                     Text(
@@ -477,7 +483,7 @@ fun HomeScreen(
                             .padding(32.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(color = CrimsonRed)
+                        CircularProgressIndicator(color = palette.accent)
                     }
                 }
             }
@@ -500,7 +506,7 @@ fun HomeScreen(
                 }
             }
 
-            // Action Toolbar Row (Search, AI Import, Craft, Filter, Sort, Grid Toggle)
+            // Action Toolbar Row (Search, AI Import, Craft, Studio, Filter, Sort, Grid Toggle) + Category Filter Pills
             item {
                 Column(
                     modifier = Modifier
@@ -518,7 +524,7 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = Icons.Default.Search,
                                     contentDescription = "Search Garage",
-                                    tint = if (showSearchBar) CrimsonRed else PureWhite,
+                                    tint = if (showSearchBar) palette.accent else PureWhite,
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
@@ -540,10 +546,10 @@ fun HomeScreen(
                             }
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = CarbonElevated,
-                                border = BorderStroke(1.dp, if (craftableGroupsCount > 0) CrimsonRed else GraphiteBorder),
+                                color = palette.surfaceElevated,
+                                border = BorderStroke(1.dp, if (craftableGroupsCount > 0) palette.accent else palette.border),
                                 modifier = Modifier
-                                    .clickable { showCraftSheet = true }
+                                    .tactilePress { showCraftSheet = true }
                                     .testTag("garage_craft_button")
                             ) {
                                 Row(
@@ -554,10 +560,21 @@ fun HomeScreen(
                                     Text(
                                         text = if (craftableGroupsCount > 0) "CRAFT ($craftableGroupsCount)" else "CRAFT",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (craftableGroupsCount > 0) CrimsonRed else PureWhite,
+                                        color = if (craftableGroupsCount > 0) palette.accent else PureWhite,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
+                            }
+                            MachinedIconButton(
+                                onClick = onOpenCustomize,
+                                modifier = Modifier.testTag("garage_studio_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Palette,
+                                    contentDescription = "Open Theme & Card Holder Studio",
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(19.dp)
+                                )
                             }
                         }
 
@@ -565,9 +582,9 @@ fun HomeScreen(
                             Box {
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = CarbonElevated,
-                                    border = BorderStroke(1.dp, if (selectedFilter != "All") CrimsonRed else GraphiteBorder),
-                                    modifier = Modifier.clickable { showFilterMenu = true }
+                                    color = palette.surfaceElevated,
+                                    border = BorderStroke(1.dp, if (selectedFilter != "All") palette.accent else palette.border),
+                                    modifier = Modifier.tactilePress { showFilterMenu = true }
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -583,11 +600,11 @@ fun HomeScreen(
                                 DropdownMenu(
                                     expanded = showFilterMenu,
                                     onDismissRequest = { showFilterMenu = false },
-                                    modifier = Modifier.background(CarbonElevated)
+                                    modifier = Modifier.background(palette.surfaceElevated)
                                 ) {
-                                    listOf("All", "Verified", "Imported", "Favorites", "Rare Paint", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Ultra Rare").forEach { opt ->
+                                    listOf("All", "Developed", "Verified", "Imported", "Favorites", "Rare Paint", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Ultra Rare").forEach { opt ->
                                         DropdownMenuItem(
-                                            text = { Text(opt, color = if (opt == selectedFilter) CrimsonRed else PureWhite) },
+                                            text = { Text(opt, color = if (opt == selectedFilter) palette.accent else PureWhite) },
                                             onClick = {
                                                 selectedFilter = opt
                                                 showFilterMenu = false
@@ -600,9 +617,9 @@ fun HomeScreen(
                             Box {
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = CarbonElevated,
-                                    border = BorderStroke(1.dp, GraphiteBorder),
-                                    modifier = Modifier.clickable { showSortMenu = true }
+                                    color = palette.surfaceElevated,
+                                    border = BorderStroke(1.dp, palette.border),
+                                    modifier = Modifier.tactilePress { showSortMenu = true }
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -614,11 +631,11 @@ fun HomeScreen(
                                 DropdownMenu(
                                     expanded = showSortMenu,
                                     onDismissRequest = { showSortMenu = false },
-                                    modifier = Modifier.background(CarbonElevated)
+                                    modifier = Modifier.background(palette.surfaceElevated)
                                 ) {
                                     GarageSortOption.entries.forEach { opt ->
                                         DropdownMenuItem(
-                                            text = { Text(opt.label, color = if (opt == sortOption) CrimsonRed else PureWhite) },
+                                            text = { Text(opt.label, color = if (opt == sortOption) palette.accent else PureWhite) },
                                             onClick = {
                                                 sortOption = opt
                                                 showSortMenu = false
@@ -639,6 +656,22 @@ fun HomeScreen(
                         }
                     }
 
+                    // Quick Garage Category Pills
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("All", "Developed", "Verified", "Favorites", "Rare Paint", "Imported").forEach { cat ->
+                            MachinedPillButton(
+                                text = cat.uppercase(),
+                                selected = selectedFilter == cat,
+                                onClick = { selectedFilter = cat }
+                            )
+                        }
+                    }
+
                     AnimatedVisibility(visible = showSearchBar) {
                         OutlinedTextField(
                             value = searchQuery,
@@ -647,8 +680,8 @@ fun HomeScreen(
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TitaniumMuted) },
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = CrimsonRed,
-                                unfocusedBorderColor = GraphiteBorder,
+                                focusedBorderColor = palette.accent,
+                                unfocusedBorderColor = palette.border,
                                 focusedTextColor = PureWhite,
                                 unfocusedTextColor = PureWhite
                             ),
@@ -699,15 +732,11 @@ fun HomeScreen(
                                 color = TitaniumMuted
                             )
                             if (garage.isEmpty()) {
-                                Button(
-                                    onClick = onOpenCamera,
-                                    colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
-                                    shape = RoundedCornerShape(999.dp)
-                                ) {
-                                    Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("OPEN SPOTTER CAM", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                }
+                                MachinedActionButton(
+                                    text = "OPEN SPOTTER CAM",
+                                    leadingIcon = Icons.Default.CameraAlt,
+                                    onClick = onOpenCamera
+                                )
                             }
                         }
                     }
@@ -727,6 +756,7 @@ fun HomeScreen(
                                 sighting = sighting,
                                 duplicateCount = duplicateCounts[key] ?: 1,
                                 activeCardSkin = activeCardSkin,
+                                activeCardHolder = activeCardHolder,
                                 onClick = { activeDetail = sighting },
                                 modifier = Modifier.weight(1f)
                             )
@@ -743,8 +773,8 @@ fun HomeScreen(
         if (importState.errorMessage != null && !importState.isDetecting) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = CarbonElevated,
-                border = BorderStroke(1.2.dp, CrimsonRed),
+                color = palette.surfaceElevated,
+                border = BorderStroke(1.2.dp, palette.accent),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
@@ -760,7 +790,7 @@ fun HomeScreen(
                         Text(
                             text = "Not Detected — Not Added to Garage",
                             style = MaterialTheme.typography.titleSmall,
-                            color = CrimsonRed,
+                            color = palette.accent,
                             fontWeight = FontWeight.Bold
                         )
                         Text(importState.errorMessage, style = MaterialTheme.typography.bodySmall, color = PureWhite)
@@ -790,6 +820,7 @@ fun HomeScreen(
             developState = developState,
             identifyingImportedId = identifyingImportedId,
             activeCardSkin = activeCardSkin,
+            activeCardHolder = activeCardHolder,
             spotterUsername = user?.username ?: "Spotter",
             spotterLevel = user?.level ?: 1L,
             isWishlisted = modelKey in wishlistSet,

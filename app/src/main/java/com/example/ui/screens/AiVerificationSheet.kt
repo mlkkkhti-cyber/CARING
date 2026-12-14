@@ -97,16 +97,14 @@ import com.example.ui.components.BlurredPhotoBackdrop
 import com.example.ui.components.CatchCollectiblePreviewCard
 import com.example.ui.components.ConfidenceMeterRow
 import com.example.ui.components.DiscoveryAndXpFlipCard
+import com.example.ui.components.MachinedActionButton
 import com.example.ui.components.MachinedIconButton
 import com.example.ui.components.RarityRevealCard
+import com.example.ui.components.tactilePress
 import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.CarbonCard
-import com.example.ui.theme.CarbonElevated
-import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.CyanTelemetry
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.GraphiteBorder
-import com.example.ui.theme.GraphiteSpecHighlight
+import com.example.ui.theme.LocalCaringPalette
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.PureWhiteBright
@@ -136,6 +134,7 @@ fun AiVerificationContent(
     userXp: Long = 0L,
     verifiedGarage: List<VehicleSighting> = emptyList(),
     activeCardSkin: String = "skin_carbon",
+    activeCardHolder: String = "holder_sleeve",
     wishlistModels: List<String> = emptyList(),
     spotterUsername: String = "Spotter",
     onSelectVehicle: (Int) -> Unit,
@@ -164,6 +163,7 @@ fun AiVerificationContent(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val palette = LocalCaringPalette.current
     val analysis = state.analysis ?: return
     val vehicles = analysis.vehicles
     val candidate = vehicles.getOrNull(state.selectedVehicleIndex) ?: vehicles.first()
@@ -230,7 +230,7 @@ fun AiVerificationContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ObsidianBlack)
+                .background(palette.background)
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 112.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -251,7 +251,7 @@ fun AiVerificationContent(
             Text(
                 text = "$manufacturer $model",
                 style = MaterialTheme.typography.titleLarge,
-                color = CrimsonRed
+                color = palette.accent
             )
             if (outcome.flaggedSuspicious && outcome.flagReason != null) {
                 Surface(
@@ -269,8 +269,8 @@ fun AiVerificationContent(
             } else {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = CarbonCard,
-                    border = BorderStroke(1.dp, GraphiteBorder),
+                    color = palette.surface,
+                    border = BorderStroke(1.dp, palette.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -350,29 +350,28 @@ fun AiVerificationContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
+                    .tactilePress()
             ) {
                 Icon(Icons.Default.Share, contentDescription = null, tint = CyanTelemetry, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("SHARE STORY POSTER", color = CyanTelemetry, fontWeight = FontWeight.Bold)
             }
-            Button(
+            MachinedActionButton(
+                text = "View in Personal Garage",
                 onClick = {
                     onDoneReset()
                     onNavigateToGarage()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-            ) {
-                Text("View in Personal Garage", fontWeight = FontWeight.Bold)
-            }
+                accented = true,
+                modifier = Modifier.fillMaxWidth()
+            )
             OutlinedButton(
                 onClick = onDoneReset,
-                border = BorderStroke(1.dp, GraphiteBorder),
+                border = BorderStroke(1.dp, palette.border),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
+                    .tactilePress()
             ) {
                 Text("Spot Another", color = PureWhite)
             }
@@ -529,6 +528,7 @@ fun AiVerificationContent(
                             .widthIn(max = 320.dp)
                             .fillMaxWidth()
                             .height(50.dp)
+                            .tactilePress()
                             .testTag("reveal_continue_button")
                     ) {
                         Text(
@@ -568,7 +568,7 @@ fun AiVerificationContent(
                                     onClick = { onSelectVehicle(idx) },
                                     label = { Text("#${idx + 1}: ${v.manufacturer} ${v.model}") },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = CrimsonRed,
+                                        selectedContainerColor = palette.accent,
                                         selectedLabelColor = PureWhite
                                     )
                                 )
@@ -609,6 +609,7 @@ fun AiVerificationContent(
                             else -> null
                         },
                         activeCardSkin = activeCardSkin,
+                        activeCardHolder = activeCardHolder,
                         paintColor = paintColor
                     )
 
@@ -616,7 +617,7 @@ fun AiVerificationContent(
                         Text(
                             text = state.errorMessage,
                             style = MaterialTheme.typography.bodySmall,
-                            color = CrimsonRed
+                            color = palette.accent
                         )
                     }
 
@@ -641,9 +642,9 @@ fun AiVerificationContent(
                             modifier = Modifier
                                 .size(52.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF23262E))
-                                .border(1.2.dp, GraphiteSpecHighlight, CircleShape)
-                                .clickable { showEditSheet = true }
+                                .background(palette.surfaceElevated)
+                                .border(1.2.dp, palette.borderHighlight, CircleShape)
+                                .tactilePress { showEditSheet = true }
                                 .testTag("edit_catch_button"),
                             contentAlignment = Alignment.Center
                         ) {
@@ -687,6 +688,7 @@ fun AiVerificationContent(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(52.dp)
+                                .tactilePress()
                                 .testTag("submit_sighting_button")
                         ) {
                             if (state.isSubmitting) {
@@ -724,7 +726,7 @@ fun AiVerificationContent(
         ModalBottomSheet(
             onDismissRequest = { showEditSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = CarbonCard
+            containerColor = palette.surface
         ) {
             Column(
                 modifier = Modifier
@@ -745,9 +747,9 @@ fun AiVerificationContent(
                         fontWeight = FontWeight.Bold
                     )
                     TextButton(onClick = { showReportDialog = true }) {
-                        Icon(Icons.Default.Flag, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Flag, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Report AI", color = CrimsonRed)
+                        Text("Report AI", color = palette.accent)
                     }
                 }
 
@@ -770,7 +772,7 @@ fun AiVerificationContent(
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             vehicles.forEachIndexed { idx, v ->
                                 val selected = idx == state.selectedVehicleIndex
-                                val boxColor = if (selected) CrimsonRed else Color(0xFF38BDF8)
+                                val boxColor = if (selected) palette.accent else Color(0xFF38BDF8)
                                 val left = (v.box.xmin / 1000f) * size.width
                                 val top = (v.box.ymin / 1000f) * size.height
                                 val right = (v.box.xmax / 1000f) * size.width
@@ -791,8 +793,8 @@ fun AiVerificationContent(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = CrimsonRed.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, CrimsonRed)
+                        color = palette.accent.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, palette.accent)
                     ) {
                         Text(
                             text = "Badge vs Hardware Alert: ${candidate.badgeMismatchWarning}",
@@ -874,7 +876,7 @@ fun AiVerificationContent(
                             onClick = { rarity = tier },
                             label = { Text(tier.label) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = CrimsonRed,
+                                selectedContainerColor = palette.accent,
                                 selectedLabelColor = PureWhite
                             )
                         )
@@ -902,8 +904,8 @@ fun AiVerificationContent(
                 // On-demand Google Search Grounding
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = CarbonElevated,
-                    border = BorderStroke(1.dp, GraphiteBorder),
+                    color = palette.surfaceElevated,
+                    border = BorderStroke(1.dp, palette.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -913,17 +915,17 @@ fun AiVerificationContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Language, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Language, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Online Spec Lookup", style = MaterialTheme.typography.labelLarge, color = PureWhite)
                             }
                             if (state.isResearchingOnline) {
-                                CircularProgressIndicator(color = CrimsonRed, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                                CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                             } else {
                                 TextButton(onClick = { onRunOnlineResearch(state.selectedVehicleIndex) }) {
-                                    Icon(Icons.Default.Refresh, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(15.dp))
+                                    Icon(Icons.Default.Refresh, contentDescription = null, tint = palette.accent, modifier = Modifier.size(15.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Verify Online", color = CrimsonRed)
+                                    Text("Verify Online", color = palette.accent)
                                 }
                             }
                         }
@@ -934,7 +936,7 @@ fun AiVerificationContent(
                             Text(
                                 text = "↗ ${src.title}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = CrimsonRed,
+                                color = palette.accent,
                                 modifier = Modifier.clickable {
                                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.url))) }
                                 }
@@ -948,11 +950,11 @@ fun AiVerificationContent(
                     candidate.alternatives.forEach { alt ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = CarbonElevated,
-                            border = BorderStroke(1.dp, GraphiteBorder),
+                            color = palette.surfaceElevated,
+                            border = BorderStroke(1.dp, palette.border),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onApplyAlternative(alt) }
+                                .tactilePress { onApplyAlternative(alt) }
                         ) {
                             Row(
                                 modifier = Modifier.padding(10.dp),
@@ -972,8 +974,8 @@ fun AiVerificationContent(
                 // Location & Discover switches
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = CarbonElevated,
-                    border = BorderStroke(1.dp, GraphiteBorder),
+                    color = palette.surfaceElevated,
+                    border = BorderStroke(1.dp, palette.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -983,7 +985,7 @@ fun AiVerificationContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Default.LocationOn, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.LocationOn, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Column {
                                     Text("Attach Spot Location", style = MaterialTheme.typography.labelLarge, color = PureWhite)
@@ -1022,7 +1024,7 @@ fun AiVerificationContent(
                                         }
                                     }
                                 },
-                                colors = SwitchDefaults.colors(checkedTrackColor = CrimsonRed)
+                                colors = SwitchDefaults.colors(checkedTrackColor = palette.accent)
                             )
                         }
 
@@ -1038,22 +1040,18 @@ fun AiVerificationContent(
                             Switch(
                                 checked = shareToDiscover,
                                 onCheckedChange = { shareToDiscover = it },
-                                colors = SwitchDefaults.colors(checkedTrackColor = CrimsonRed)
+                                colors = SwitchDefaults.colors(checkedTrackColor = palette.accent)
                             )
                         }
                     }
                 }
 
-                Button(
+                MachinedActionButton(
+                    text = "DONE",
                     onClick = { showEditSheet = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                ) {
-                    Text("DONE", fontWeight = FontWeight.Bold)
-                }
+                    accented = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -1063,7 +1061,7 @@ fun AiVerificationContent(
         var reason by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showReportDialog = false },
-            containerColor = CarbonElevated,
+            containerColor = palette.surfaceElevated,
             title = { Text("Report Incorrect AI Result", color = PureWhite) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1098,7 +1096,7 @@ fun AiVerificationContent(
                         )
                         showReportDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed)
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
                 ) {
                     Text("Send Report")
                 }

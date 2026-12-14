@@ -105,7 +105,7 @@ data class PrivateUser(
     val activeFrame: String = "carbon_std",
     val activeBackground: String = "obsidian",
     val activeCardSkin: String = "skin_carbon",
-    val unlockedCosmetics: List<String> = listOf("carbon_std", "obsidian", "title_street", "skin_carbon"),
+    val unlockedCosmetics: List<String> = listOf("carbon_std", "obsidian", "title_street", "skin_carbon", "holder_sleeve", "theme_obsidian_crimson"),
     val unlockedAchievements: List<String> = emptyList(),
     val followingUids: List<String> = emptyList(),
     val wishlistModels: List<String> = emptyList(),
@@ -455,7 +455,7 @@ data class AchievementDefinition(
 data class CosmeticItem(
     val id: String,
     val name: String,
-    val category: String, // "Frame", "Background", "Title"
+    val category: String, // "Frame", "Background", "Title", "CardSkin", "CardHolder", "AppTheme"
     val costCoins: Long,
     val description: String,
     val limitedEdition: Boolean = false
@@ -482,22 +482,51 @@ object GameCatalog {
     )
 
     val cosmetics = listOf(
+        // Avatar Frames (6)
         CosmeticItem("carbon_std", "Carbon Standard", "Frame", 0, "Matte carbon avatar trim"),
         CosmeticItem("crimson_gt", "Crimson GT Rim", "Frame", 150, "Racing red anodized ring"),
         CosmeticItem("titanium_apex", "Titanium Apex", "Frame", 350, "Brushed forged titanium bevel"),
+        CosmeticItem("cyan_circuit", "Circuit Telemetry", "Frame", 450, "Electric pit-wall cyan ring"),
+        CosmeticItem("emerald_paddock", "British Paddock", "Frame", 550, "Racing green & brushed alloy trim"),
         CosmeticItem("gold_lemans", "Le Mans Gold", "Frame", 750, "Limited endurance podium crest", limitedEdition = true),
+
+        // Profile Banners (5)
         CosmeticItem("obsidian", "Obsidian Pit", "Background", 0, "Deep matte obsidian backdrop"),
         CosmeticItem("carbon_weave", "Carbon Weave", "Background", 200, "Woven twill motorsport banner"),
+        CosmeticItem("monaco_harbor", "Monaco Harbor", "Background", 320, "Midnight sapphire Riviera grid glow"),
         CosmeticItem("track_red", "Redline Telemetry", "Background", 400, "Crimson apex light trail", limitedEdition = true),
+        CosmeticItem("emerald_chicane", "Emerald Chicane", "Background", 480, "Grand Prix emerald & brushed alloy wash"),
+
+        // Titles (6)
         CosmeticItem("title_street", "Street Spotter", "Title", 0, "Starter spotter rank"),
+        CosmeticItem("title_night", "Night Stalker", "Title", 180, "Late-night boulevard & tunnel hunter"),
         CosmeticItem("title_apex", "Apex Hunter", "Title", 250, "Precision track & exotic hunter"),
         CosmeticItem("title_archivist", "Chassis Archivist", "Title", 500, "Master of generations & codes"),
+        CosmeticItem("title_paddock", "Paddock Marshal", "Title", 700, "Trusted curator of rare sightings"),
         CosmeticItem("title_mythic", "Mythic Collector", "Title", 1000, "Reserved for ultra-rare hunters", limitedEdition = true),
+
+        // Collectible Card Skins (6)
         CosmeticItem("skin_carbon", "Carbon Standard", "CardSkin", 0, "Machined dark carbon card border"),
         CosmeticItem("skin_crimson", "Crimson GT Foil", "CardSkin", 300, "Anodized racing crimson border & sheen"),
         CosmeticItem("skin_prism", "Prism Holo", "CardSkin", 350, "Refractive prism holographic card trim"),
         CosmeticItem("skin_midnight", "Midnight Blue Foil", "CardSkin", 450, "Deep sapphire anodized foil edge"),
-        CosmeticItem("skin_gold", "Le Mans Gold Foil", "CardSkin", 600, "Limited podium gold holographic card", limitedEdition = true)
+        CosmeticItem("skin_emerald", "Monza Emerald Foil", "CardSkin", 500, "Metallic racing emerald holographic trim"),
+        CosmeticItem("skin_gold", "Le Mans Gold Foil", "CardSkin", 600, "Limited podium gold holographic card", limitedEdition = true),
+
+        // Card Holders / Protective Casings (6)
+        CosmeticItem("holder_sleeve", "Track Sleeve", "CardHolder", 0, "Crisp clear archival penny sleeve"),
+        CosmeticItem("holder_magnetic", "One-Touch Mag Case", "CardHolder", 220, "Frosted acrylic casing with gold magnetic clasp"),
+        CosmeticItem("holder_graded_slab", "Graded Telemetry Slab", "CardHolder", 380, "Encapsulated GEM 10 header slab with sealed vault rails"),
+        CosmeticItem("holder_crimson_toploader", "Paddock Crimson Loader", "CardHolder", 420, "Anodized crimson bezel with corner hex screws"),
+        CosmeticItem("holder_forged_carbon", "Forged Carbon Vault", "CardHolder", 580, "Beveled carbon-fiber collector armor"),
+        CosmeticItem("holder_24k_showcase", "24K Concours Display", "CardHolder", 850, "Museum-grade champagne gold showcase enclosure", limitedEdition = true),
+
+        // App Interface Themes (5)
+        CosmeticItem("theme_obsidian_crimson", "Obsidian Crimson", "AppTheme", 0, "Signature carbon black & racing crimson UI"),
+        CosmeticItem("theme_monaco_midnight", "Monaco Midnight", "AppTheme", 250, "Deep Riviera navy & telemetry cyan palette"),
+        CosmeticItem("theme_british_racing", "British Racing", "AppTheme", 300, "Heritage motorsport green & champagne brass"),
+        CosmeticItem("theme_papaya_track", "Papaya Track", "AppTheme", 350, "Carbon slate & McLaren-inspired papaya orange"),
+        CosmeticItem("theme_frost_titanium", "Frost Titanium", "AppTheme", 450, "Glacial silver & ice-cobalt alloy theme", limitedEdition = true)
     )
 
     fun calculateLevel(xp: Long): Long {

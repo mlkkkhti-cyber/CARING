@@ -77,10 +77,8 @@ import com.example.ui.components.MachinedPanel
 import com.example.ui.components.RarityPill
 import com.example.ui.components.RaritySegmentMeter
 import com.example.ui.components.SegmentedCapsuleTabs
-import com.example.ui.theme.CarbonCard
-import com.example.ui.theme.CarbonElevated
-import com.example.ui.theme.CrimsonRed
-import com.example.ui.theme.GraphiteBorder
+import com.example.ui.components.tactilePress
+import com.example.ui.theme.LocalCaringPalette
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.PureWhiteBright
@@ -93,6 +91,7 @@ import com.example.ui.viewmodel.EncyclopediaResearchState
 private enum class CardexMode(val label: String) {
     SETS("SETS"),
     MAKES("MAKES"),
+    WISHLIST("WISHLIST"),
     ALL("ALL")
 }
 
@@ -167,6 +166,7 @@ fun CollectionScreen(
     userCoins: Long = 0L,
     wishlistModels: List<String> = emptyList(),
     activeCardSkin: String = "skin_carbon",
+    activeCardHolder: String = "holder_sleeve",
     spotterUsername: String = "Spotter",
     spotterLevel: Long = 1L,
     developState: DevelopState = DevelopState(),
@@ -185,6 +185,7 @@ fun CollectionScreen(
     onToggleGrailWishlist: (String, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
+    val palette = LocalCaringPalette.current
     val garage = (garageState as? DataUiState.Success)?.data.orEmpty()
     val verifiedGarage = remember(garage) { garage.filter { !it.imported } }
     val importedCount = remember(garage) { garage.count { it.imported } }
@@ -285,6 +286,7 @@ fun CollectionScreen(
             val totalTarget = when (mode) {
                 CardexMode.SETS -> CURATED_SETS.size
                 CardexMode.MAKES -> AutomotiveCatalog.allManufacturers.size
+                CardexMode.WISHLIST -> GameCatalog.MAX_GRAIL_WISHLIST
                 CardexMode.ALL -> AutomotiveCatalog.entries.size
             }
             val currentVal = when (mode) {
@@ -293,11 +295,13 @@ fun CollectionScreen(
                     items.isNotEmpty() && items.all { findMatchFor(it).isNotEmpty() }
                 }
                 CardexMode.MAKES -> collectedMakesCount
+                CardexMode.WISHLIST -> wishlistModels.size
                 CardexMode.ALL -> collectedCatalogCount
             }
             val unitLabel = when (mode) {
                 CardexMode.SETS -> "SETS"
                 CardexMode.MAKES -> "MAKES"
+                CardexMode.WISHLIST -> "GRAILS"
                 CardexMode.ALL -> "MODELS"
             }
             val ratio = if (totalTarget > 0) (currentVal.toFloat() / totalTarget.toFloat()).coerceIn(0f, 1f) else 0f
@@ -371,7 +375,7 @@ fun CollectionScreen(
             }
             MachinedPanel(
                 cornerRadius = 18.dp,
-                borderColor = if (wishlistModels.isNotEmpty()) CrimsonRed.copy(alpha = 0.5f) else GraphiteBorder,
+                borderColor = if (wishlistModels.isNotEmpty()) palette.accent.copy(alpha = 0.5f) else palette.border,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
@@ -386,7 +390,7 @@ fun CollectionScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.Bookmark, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Default.Bookmark, contentDescription = null, tint = palette.accent, modifier = Modifier.size(15.dp))
                             Text("GRAIL WISHLIST", style = MaterialTheme.typography.labelMedium, color = PureWhiteBright)
                         }
                         Text(
@@ -416,9 +420,9 @@ fun CollectionScreen(
                                 val modelArg = entry?.model ?: rawKey.substringAfter("|", rawKey)
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
-                                    color = CarbonCard,
-                                    border = BorderStroke(1.dp, CrimsonRed.copy(alpha = 0.65f)),
-                                    modifier = Modifier.clickable {
+                                    color = palette.surfaceCard,
+                                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.65f)),
+                                    modifier = Modifier.tactilePress {
                                         if (entry != null) activeGhostCatalog = entry
                                         else onToggleGrailWishlist(makeArg, modelArg)
                                     }
@@ -432,7 +436,7 @@ fun CollectionScreen(
                                         Icon(
                                             imageVector = Icons.Default.Bookmark,
                                             contentDescription = "Remove from wishlist",
-                                            tint = CrimsonRed,
+                                            tint = palette.accent,
                                             modifier = Modifier
                                                 .size(13.dp)
                                                 .clickable { onToggleGrailWishlist(makeArg, modelArg) }
@@ -463,7 +467,7 @@ fun CollectionScreen(
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Search Cardex",
-                            tint = if (showSearch) CrimsonRed else PureWhite,
+                            tint = if (showSearch) palette.accent else PureWhite,
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -471,9 +475,9 @@ fun CollectionScreen(
                         Box {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = CarbonElevated,
-                                border = BorderStroke(1.dp, if (selectedRarity != "All") CrimsonRed else GraphiteBorder),
-                                modifier = Modifier.clickable { showFilterMenu = true }
+                                color = palette.surfaceElevated,
+                                border = BorderStroke(1.dp, if (selectedRarity != "All") palette.accent else palette.border),
+                                modifier = Modifier.tactilePress { showFilterMenu = true }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -489,11 +493,11 @@ fun CollectionScreen(
                             DropdownMenu(
                                 expanded = showFilterMenu,
                                 onDismissRequest = { showFilterMenu = false },
-                                modifier = Modifier.background(CarbonElevated)
+                                modifier = Modifier.background(palette.surfaceElevated)
                             ) {
                                 listOf("All", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Ultra Rare").forEach { r ->
                                     DropdownMenuItem(
-                                        text = { Text(r, color = if (r == selectedRarity) CrimsonRed else PureWhite) },
+                                        text = { Text(r, color = if (r == selectedRarity) palette.accent else PureWhite) },
                                         onClick = {
                                             selectedRarity = r
                                             showFilterMenu = false
@@ -507,7 +511,7 @@ fun CollectionScreen(
                             Icon(
                                 imageVector = Icons.Default.Sort,
                                 contentDescription = "Toggle collected first",
-                                tint = if (sortOwnedFirst) CrimsonRed else PureWhite,
+                                tint = if (sortOwnedFirst) palette.accent else PureWhite,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -522,8 +526,8 @@ fun CollectionScreen(
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TitaniumMuted) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CrimsonRed,
-                            unfocusedBorderColor = GraphiteBorder,
+                            focusedBorderColor = palette.accent,
+                            unfocusedBorderColor = palette.border,
                             focusedTextColor = PureWhite,
                             unfocusedTextColor = PureWhite
                         ),
@@ -552,6 +556,7 @@ fun CollectionScreen(
                             totalCount = setEntries.size,
                             entries = orderedEntries,
                             activeCardSkin = activeCardSkin,
+                            activeCardHolder = activeCardHolder,
                             matchFinder = ::findMatchFor,
                             onOwnedClick = { activeDetail = it },
                             onGhostClick = { activeGhostCatalog = it }
@@ -575,10 +580,76 @@ fun CollectionScreen(
                         totalCount = entries.size,
                         entries = orderedEntries,
                         activeCardSkin = activeCardSkin,
+                        activeCardHolder = activeCardHolder,
                         matchFinder = ::findMatchFor,
                         onOwnedClick = { activeDetail = it },
                         onGhostClick = { activeGhostCatalog = it }
                     )
+                }
+            }
+
+            CardexMode.WISHLIST -> {
+                val pinnedEntries = filteredCatalog.filter { entry ->
+                    GameCatalog.canonicalVehicleKey(entry.manufacturer, entry.model) in wishlistSet
+                }
+                if (pinnedEntries.isEmpty()) {
+                    item {
+                        MachinedPanel(
+                            cornerRadius = 20.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text("NO GRAIL TARGETS PINNED", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
+                                Text(
+                                    text = "Browse Sets, Makes, or All Models and tap any uncollected Ghost Card to pin up to 5 Grail Targets (+150 XP / +75 C when caught).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TitaniumMuted
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    val rows = pinnedEntries.chunked(3)
+                    items(rows) { rowEntries ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowEntries.forEach { entry ->
+                                val matches = findMatchFor(entry)
+                                if (matches.isNotEmpty()) {
+                                    CollectibleCarCard(
+                                        sighting = matches.first(),
+                                        duplicateCount = matches.size,
+                                        activeCardSkin = activeCardSkin,
+                                        activeCardHolder = activeCardHolder,
+                                        onClick = { activeDetail = matches.first() },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                } else {
+                                    GhostCarCard(
+                                        manufacturer = entry.manufacturer,
+                                        model = entry.model,
+                                        rarity = entry.rarity,
+                                        category = entry.category,
+                                        onClick = { activeGhostCatalog = entry },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                            repeat(3 - rowEntries.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
                 }
             }
 
@@ -603,6 +674,7 @@ fun CollectionScreen(
                                     sighting = matches.first(),
                                     duplicateCount = matches.size,
                                     activeCardSkin = activeCardSkin,
+                                    activeCardHolder = activeCardHolder,
                                     onClick = { activeDetail = matches.first() },
                                     modifier = Modifier.weight(1f)
                                 )
@@ -636,6 +708,7 @@ fun CollectionScreen(
             developState = developState,
             identifyingImportedId = identifyingImportedId,
             activeCardSkin = activeCardSkin,
+            activeCardHolder = activeCardHolder,
             spotterUsername = spotterUsername,
             spotterLevel = spotterLevel,
             isWishlisted = modelKey in wishlistSet,
@@ -656,7 +729,7 @@ fun CollectionScreen(
     activeGhostCatalog?.let { entry ->
         ModalBottomSheet(
             onDismissRequest = { activeGhostCatalog = null },
-            containerColor = CarbonElevated
+            containerColor = palette.surfaceElevated
         ) {
             Column(
                 modifier = Modifier
@@ -692,8 +765,8 @@ fun CollectionScreen(
                 // Online Spec Research Integration
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = CarbonCard,
-                    border = BorderStroke(1.dp, GraphiteBorder),
+                    color = palette.surface,
+                    border = BorderStroke(1.dp, palette.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -703,19 +776,19 @@ fun CollectionScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Language, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Language, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text("LIVE WEB RESEARCH", style = MaterialTheme.typography.labelMedium, color = PureWhite)
                             }
                             OutlinedButton(
                                 onClick = { onResearchOnline("${entry.manufacturer} ${entry.model} ${entry.generation}") },
                                 enabled = !researchState.isLoading,
-                                border = BorderStroke(1.dp, GraphiteBorder)
+                                border = BorderStroke(1.dp, palette.border)
                             ) {
                                 if (researchState.isLoading) {
-                                    CircularProgressIndicator(color = CrimsonRed, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                                    CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
                                 } else {
-                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = palette.accent, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("FETCH", style = MaterialTheme.typography.labelSmall, color = PureWhite)
                                 }
@@ -727,7 +800,7 @@ fun CollectionScreen(
                                 Text(
                                     text = "↗ ${src.title}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = CrimsonRed,
+                                    color = palette.accent,
                                     modifier = Modifier.clickable {
                                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.url))) }
                                     }
@@ -744,21 +817,21 @@ fun CollectionScreen(
                 ) {
                     OutlinedButton(
                         onClick = { onToggleGrailWishlist(entry.manufacturer, entry.model) },
-                        border = BorderStroke(1.dp, if (isGhostWishlisted) CrimsonRed else GraphiteBorder),
+                        border = BorderStroke(1.dp, if (isGhostWishlisted) palette.accent else palette.border),
                         shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier.height(50.dp)
+                        modifier = Modifier.height(50.dp).tactilePress()
                     ) {
                         Icon(
                             imageVector = if (isGhostWishlisted) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                             contentDescription = "Pin to Grail Wishlist",
-                            tint = if (isGhostWishlisted) CrimsonRed else PureWhite,
+                            tint = if (isGhostWishlisted) palette.accent else PureWhite,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = if (isGhostWishlisted) "GRAIL PINNED" else "PIN GRAIL",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isGhostWishlisted) CrimsonRed else PureWhite,
+                            color = if (isGhostWishlisted) palette.accent else PureWhite,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -772,6 +845,7 @@ fun CollectionScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)
+                            .tactilePress()
                     ) {
                         Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -791,7 +865,7 @@ fun CollectionScreen(
     if (showRaritySheet) {
         ModalBottomSheet(
             onDismissRequest = { showRaritySheet = false },
-            containerColor = CarbonElevated
+            containerColor = palette.surfaceElevated
         ) {
             Column(
                 modifier = Modifier
@@ -805,8 +879,8 @@ fun CollectionScreen(
                     val catalogInTier = AutomotiveCatalog.entries.count { it.rarity == tier }
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = CarbonCard,
-                        border = BorderStroke(1.dp, GraphiteBorder),
+                        color = palette.surface,
+                        border = BorderStroke(1.dp, palette.border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -838,10 +912,12 @@ private fun CardexGroupSection(
     totalCount: Int,
     entries: List<CarCatalogEntry>,
     activeCardSkin: String,
+    activeCardHolder: String,
     matchFinder: (CarCatalogEntry) -> List<VehicleSighting>,
     onOwnedClick: (VehicleSighting) -> Unit,
     onGhostClick: (CarCatalogEntry) -> Unit
 ) {
+    val palette = LocalCaringPalette.current
     val ratio = if (totalCount > 0) (ownedCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f) else 0f
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -872,8 +948,8 @@ private fun CardexGroupSection(
                 .padding(horizontal = 16.dp)
                 .height(3.dp)
                 .clip(RoundedCornerShape(2.dp)),
-            color = if (ownedCount == totalCount && totalCount > 0) CrimsonRed else PureWhite,
-            trackColor = Color(0xFF1F222A)
+            color = if (ownedCount == totalCount && totalCount > 0) palette.accent else PureWhite,
+            trackColor = palette.innerTile
         )
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -886,6 +962,7 @@ private fun CardexGroupSection(
                         sighting = matches.first(),
                         duplicateCount = matches.size,
                         activeCardSkin = activeCardSkin,
+                        activeCardHolder = activeCardHolder,
                         onClick = { onOwnedClick(matches.first()) },
                         modifier = Modifier.width(124.dp)
                     )

@@ -39,11 +39,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.core.ImageProcessor
 import com.example.data.model.RarityTier
-import com.example.ui.theme.CarbonCard
-import com.example.ui.theme.CarbonElevated
-import com.example.ui.theme.CrimsonRed
+import com.example.ui.theme.CyanTelemetry
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.GraphiteBorder
+import com.example.ui.theme.LocalCaringPalette
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.RarityLegendary
 import com.example.ui.theme.TitaniumMuted
@@ -75,6 +73,7 @@ fun Base64VehicleImage(
     contentScale: ContentScale = ContentScale.Crop,
     fullRes: Boolean = false
 ) {
+    val palette = LocalCaringPalette.current
     val lowEndMode = LocalLowEndMode.current && !fullRes
     val bitmap = remember(base64, lowEndMode) {
         ImageProcessor.decodeBase64Bitmap(base64, lowEndMode = lowEndMode)?.asImageBitmap()
@@ -88,7 +87,7 @@ fun Base64VehicleImage(
         )
     } else {
         Box(
-            modifier = modifier.background(CarbonElevated),
+            modifier = modifier.background(palette.surfaceElevated),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -107,11 +106,12 @@ fun ConfidenceMeterRow(
     percent: Int,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalCaringPalette.current
     val clamped = percent.coerceIn(0, 100)
     val barColor = when {
         clamped >= 85 -> EmeraldSuccess
         clamped >= 60 -> RarityLegendary
-        else -> CrimsonRed
+        else -> palette.accent
     }
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -139,7 +139,7 @@ fun ConfidenceMeterRow(
                 .height(6.dp)
                 .clip(RoundedCornerShape(3.dp)),
             color = barColor,
-            trackColor = GraphiteBorder
+            trackColor = palette.border
         )
     }
 }
@@ -151,6 +151,7 @@ fun SectionHeader(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
+    val palette = LocalCaringPalette.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -177,7 +178,7 @@ fun SectionHeader(
                 Text(
                     text = actionLabel,
                     style = MaterialTheme.typography.labelLarge,
-                    color = CrimsonRed
+                    color = palette.accent
                 )
             }
         }
@@ -190,18 +191,21 @@ fun ProfileAvatarBadge(
     frameId: String,
     size: Dp = 44.dp
 ) {
+    val palette = LocalCaringPalette.current
     val frameBrush = when (frameId) {
-        "crimson_gt" -> Brush.linearGradient(listOf(CrimsonRed, Color(0xFFFF6B6B)))
+        "crimson_gt" -> Brush.linearGradient(listOf(Color(0xFFE62B37), Color(0xFFFF6B6B)))
         "titanium_apex" -> Brush.linearGradient(listOf(PureWhite, TitaniumMuted))
+        "cyan_circuit" -> Brush.linearGradient(listOf(CyanTelemetry, Color(0xFF00B8D4)))
+        "emerald_paddock" -> Brush.linearGradient(listOf(EmeraldSuccess, Color(0xFF065F46)))
         "gold_lemans" -> Brush.linearGradient(listOf(Color(0xFFFDE047), RarityLegendary))
-        else -> Brush.linearGradient(listOf(GraphiteBorder, TitaniumMuted))
+        else -> Brush.linearGradient(listOf(palette.borderHighlight, TitaniumMuted))
     }
     Box(
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(CarbonCard)
-            .border(2.dp, frameBrush, CircleShape),
+            .background(palette.surfaceCard)
+            .border(2.2.dp, frameBrush, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -218,8 +222,14 @@ fun backgroundBrushForId(backgroundId: String): Brush {
         "carbon_weave" -> Brush.linearGradient(
             listOf(Color(0xFF1A1D24), Color(0xFF0E1015), Color(0xFF232730))
         )
+        "monaco_harbor" -> Brush.linearGradient(
+            listOf(Color(0xFF0B1F3A), Color(0xFF0D1420), Color(0xFF0A2A3B))
+        )
         "track_red" -> Brush.linearGradient(
             listOf(Color(0xFF320A12), Color(0xFF14151B), Color(0xFF090A0D))
+        )
+        "emerald_chicane" -> Brush.linearGradient(
+            listOf(Color(0xFF092A1E), Color(0xFF0E1613), Color(0xFF162721))
         )
         else -> Brush.linearGradient(
             listOf(Color(0xFF151821), Color(0xFF0B0C10))

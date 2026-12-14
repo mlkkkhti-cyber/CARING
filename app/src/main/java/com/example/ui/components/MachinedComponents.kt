@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -78,14 +79,7 @@ import com.example.data.model.LeagueTier
 import com.example.data.model.RarityTier
 import com.example.data.model.VehicleSighting
 import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.CarbonCard
-import com.example.ui.theme.CarbonDotColor
-import com.example.ui.theme.CarbonElevated
-import com.example.ui.theme.CarbonInnerTile
-import com.example.ui.theme.CarbonSurface
-import com.example.ui.theme.CrimsonRed
-import com.example.ui.theme.GraphiteBorder
-import com.example.ui.theme.GraphiteSpecHighlight
+import com.example.ui.theme.LocalCaringPalette
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.PureWhiteBright
@@ -106,7 +100,159 @@ const val ROUTE_RIVALS = "rivals"
 val LocalLowEndMode = compositionLocalOf { false }
 
 /**
- * Full-bleed obsidian carbon background with a subtle diagonal perforated micro-dot weave.
+ * Tactile spring press modifier for smooth micro-interaction on buttons, chips, and cards.
+ */
+fun Modifier.tactilePress(
+    enabled: Boolean = true,
+    pressedScale: Float = 0.955f,
+    onClick: (() -> Unit)? = null
+): Modifier = composed {
+    val lowEndMode = LocalLowEndMode.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled && !lowEndMode) pressedScale else 1f,
+        animationSpec = if (lowEndMode) snap() else spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "tactilePressScale"
+    )
+    val base = this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+    if (onClick != null) {
+        base.clickable(
+            enabled = enabled,
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick
+        )
+    } else {
+        base
+    }
+}
+
+@Composable
+fun MachinedActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    accented: Boolean = false,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null
+) {
+    val palette = LocalCaringPalette.current
+    val lowEndMode = LocalLowEndMode.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled && !lowEndMode) 0.96f else 1f,
+        animationSpec = if (lowEndMode) snap() else spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "actionBtnScale"
+    )
+    val containerBrush = when {
+        !enabled -> Brush.linearGradient(listOf(Color(0xFF282B33), Color(0xFF20232A)))
+        accented -> Brush.horizontalGradient(listOf(palette.accent, palette.accentBright))
+        else -> Brush.verticalGradient(listOf(PureWhiteBright, Color(0xFFD5DAE3)))
+    }
+    val contentColor = when {
+        !enabled -> TitaniumMuted
+        accented -> PureWhiteBright
+        else -> ObsidianBlack
+    }
+
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .height(48.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(999.dp))
+            .background(containerBrush)
+            .border(
+                width = 1.dp,
+                color = if (accented) PureWhiteBright.copy(alpha = 0.24f) else palette.borderHighlight,
+                shape = RoundedCornerShape(999.dp)
+            )
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.1.sp),
+                color = contentColor,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+fun MachinedPillButton(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalCaringPalette.current
+    val lowEndMode = LocalLowEndMode.current
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) palette.accent else palette.surfaceCard,
+        animationSpec = if (lowEndMode) snap() else tween(180),
+        label = "pillBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) palette.accent else palette.border,
+        animationSpec = if (lowEndMode) snap() else tween(180),
+        label = "pillBorder"
+    )
+    Surface(
+        modifier = modifier.tactilePress(onClick = onClick),
+        shape = RoundedCornerShape(999.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) PureWhiteBright else TitaniumSilver,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+        )
+    }
+}
+
+/**
+ * Full-bleed themed carbon background with a subtle diagonal perforated micro-dot weave.
  * In Low-End Performance Mode, skips the Canvas dot-matrix loop for zero overdraw.
  */
 @Composable
@@ -115,10 +261,11 @@ fun CaringCarbonBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
     val lowEndMode = LocalLowEndMode.current
+    val palette = LocalCaringPalette.current
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ObsidianBlack)
+            .background(palette.background)
     ) {
         if (!lowEndMode) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -131,7 +278,7 @@ fun CaringCarbonBackground(
                     var x = xOffset
                     while (x < size.width) {
                         drawCircle(
-                            color = CarbonDotColor,
+                            color = palette.dotColor,
                             radius = dotRadius,
                             center = Offset(x, y)
                         )
@@ -153,31 +300,21 @@ fun CaringCarbonBackground(
 fun MachinedPanel(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 20.dp,
-    borderColor: Color = GraphiteBorder,
+    borderColor: Color? = null,
     highlightTop: Boolean = true,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val lowEndMode = LocalLowEndMode.current
+    val palette = LocalCaringPalette.current
+    val resolvedBorder = borderColor ?: palette.border
     val shape = RoundedCornerShape(cornerRadius)
 
     val clickModifier = if (onClick != null) {
         if (lowEndMode) {
             Modifier.clickable(onClick = onClick)
         } else {
-            val interactionSource = remember { MutableInteractionSource() }
-            val pressed by interactionSource.collectIsPressedAsState()
-            val pressScale by animateFloatAsState(
-                targetValue = if (pressed) 0.985f else 1f,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                label = "panelPress"
-            )
-            Modifier
-                .graphicsLayer {
-                    scaleX = pressScale
-                    scaleY = pressScale
-                }
-                .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            Modifier.tactilePress(pressedScale = 0.985f, onClick = onClick)
         }
     } else Modifier
 
@@ -185,29 +322,29 @@ fun MachinedPanel(
         Box(
             modifier = modifier
                 .clip(shape)
-                .background(CarbonElevated, shape)
-                .border(BorderStroke(1.dp, borderColor), shape)
+                .background(palette.surfaceElevated, shape)
+                .border(BorderStroke(1.dp, resolvedBorder), shape)
                 .then(clickModifier),
             content = content
         )
     } else {
         val baseGradient = Brush.verticalGradient(
             listOf(
-                Color(0xFF1D2026),
-                CarbonElevated,
-                Color(0xFF121418)
+                palette.surfaceCard.copy(alpha = 0.96f),
+                palette.surfaceElevated,
+                palette.surface
             )
         )
         val borderBrush = if (highlightTop) {
             Brush.verticalGradient(
                 listOf(
-                    GraphiteSpecHighlight,
-                    borderColor,
-                    Color(0xFF1B1E24)
+                    palette.borderHighlight,
+                    resolvedBorder,
+                    palette.surfaceElevated
                 )
             )
         } else {
-            Brush.linearGradient(listOf(borderColor, borderColor))
+            Brush.linearGradient(listOf(resolvedBorder, resolvedBorder))
         }
 
         Box(
@@ -222,20 +359,19 @@ fun MachinedPanel(
 }
 
 /**
- * Bespoke geometric CARING Apex Emblem ('C' speed-blade + crimson telemetry spark).
+ * Bespoke geometric CARING Apex Emblem ('C' speed-blade + telemetry spark).
  */
 @Composable
 fun CaringApexEmblem(
     modifier: Modifier = Modifier,
     tint: Color = ObsidianBlack,
-    sparkColor: Color = CrimsonRed
+    sparkColor: Color = LocalCaringPalette.current.accent
 ) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         val stroke = w * 0.14f
 
-        // Angled aerodynamic C speed-crest
         val cPath = Path().apply {
             moveTo(w * 0.78f, h * 0.24f)
             lineTo(w * 0.34f, h * 0.24f)
@@ -249,7 +385,6 @@ fun CaringApexEmblem(
             style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
 
-        // Inner velocity blade + crimson apex spark
         drawLine(
             color = sparkColor,
             start = Offset(w * 0.44f, h * 0.50f),
@@ -270,16 +405,17 @@ fun MachinedIconButton(
     showBadgeDot: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val palette = LocalCaringPalette.current
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .size(44.dp)
+            .tactilePress(pressedScale = 0.92f, onClick = onClick)
             .clip(RoundedCornerShape(13.dp))
             .background(
-                Brush.verticalGradient(listOf(Color(0xFF22262E), Color(0xFF14161A)))
+                Brush.verticalGradient(listOf(palette.surfaceCard, palette.surfaceElevated))
             )
-            .border(1.dp, GraphiteSpecHighlight.copy(alpha = 0.7f), RoundedCornerShape(13.dp))
-            .clickable(onClick = onClick),
+            .border(1.dp, palette.borderHighlight.copy(alpha = 0.75f), RoundedCornerShape(13.dp)),
         contentAlignment = Alignment.Center
     ) {
         content()
@@ -290,8 +426,8 @@ fun MachinedIconButton(
                     .padding(6.dp)
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(CrimsonRed)
-                    .border(1.dp, ObsidianBlack, CircleShape)
+                    .background(palette.accent)
+                    .border(1.dp, palette.background, CircleShape)
             )
         }
     }
@@ -311,6 +447,7 @@ fun CaringTopBar(
     onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalCaringPalette.current
     val spacedTitle = title.trim().uppercase().toCharArray().joinToString(" ")
     Row(
         modifier = modifier
@@ -330,7 +467,7 @@ fun CaringTopBar(
             Text(
                 text = "CARING  •  AI TELEMETRY",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                color = CrimsonRed
+                color = palette.accent
             )
         }
         Row(
@@ -388,6 +525,7 @@ fun CaringBottomDock(
     modifier: Modifier = Modifier
 ) {
     val lowEndMode = LocalLowEndMode.current
+    val palette = LocalCaringPalette.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -398,8 +536,8 @@ fun CaringBottomDock(
         // Capsule bar
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = Color(0xFF15171C),
-            border = BorderStroke(1.dp, GraphiteSpecHighlight.copy(alpha = 0.8f)),
+            color = palette.surfaceElevated.copy(alpha = 0.96f),
+            border = BorderStroke(1.dp, palette.borderHighlight.copy(alpha = 0.85f)),
             shadowElevation = if (lowEndMode) 0.dp else 14.dp,
             modifier = Modifier
                 .fillMaxWidth()
@@ -463,16 +601,16 @@ fun CaringBottomDock(
         // Elevated center machined circular Spotter / Shutter emblem button
         val cameraSelected = currentRoute == ROUTE_CAMERA
         val emblemScale by animateFloatAsState(
-            targetValue = if (cameraSelected && !lowEndMode) 1.06f else 1f,
-            animationSpec = if (lowEndMode) snap() else spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
+            targetValue = if (cameraSelected && !lowEndMode) 1.07f else 1f,
+            animationSpec = if (lowEndMode) snap() else spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow),
             label = "cameraBtnScale"
         )
         val centerFill = when {
             isShutterArmed && isShutterEnabled -> Brush.radialGradient(
-                listOf(CrimsonRed, Color(0xFFB31B26))
+                listOf(palette.accent, palette.accent.copy(alpha = 0.8f))
             )
             isShutterArmed && !isShutterEnabled -> Brush.linearGradient(
-                listOf(Color(0xFF3A3E48), Color(0xFF282B33))
+                listOf(palette.surfaceCard, palette.innerTile)
             )
             lowEndMode -> Brush.linearGradient(listOf(Color(0xFFE8EAEE), Color(0xFFD0D4DC)))
             else -> Brush.radialGradient(
@@ -490,25 +628,29 @@ fun CaringBottomDock(
                     scaleY = emblemScale
                 }
                 .size(66.dp)
+                .tactilePress(
+                    enabled = !isShutterArmed || isShutterEnabled,
+                    pressedScale = 0.91f,
+                    onClick = onCenterClick
+                )
                 .clip(CircleShape)
                 .background(centerFill)
                 .border(
                     width = if (cameraSelected) 3.dp else 2.dp,
                     color = when {
                         isShutterArmed && isShutterEnabled -> PureWhiteBright
-                        cameraSelected -> CrimsonRed
-                        else -> Color(0xFF424754)
+                        cameraSelected -> palette.accent
+                        else -> palette.borderHighlight
                     },
                     shape = CircleShape
                 )
-                .clickable(enabled = !isShutterArmed || isShutterEnabled) { onCenterClick() }
                 .testTag("nav_camera"),
             contentAlignment = Alignment.Center
         ) {
             CaringApexEmblem(
                 modifier = Modifier.size(32.dp),
                 tint = if (isShutterArmed) PureWhiteBright else ObsidianBlack,
-                sparkColor = if (isShutterArmed && isShutterEnabled) ObsidianBlack else CrimsonRed
+                sparkColor = if (isShutterArmed && isShutterEnabled) ObsidianBlack else palette.accent
             )
         }
     }
@@ -525,29 +667,40 @@ private fun DockTabItem(
     modifier: Modifier = Modifier
 ) {
     val lowEndMode = LocalLowEndMode.current
+    val palette = LocalCaringPalette.current
     val bgColor by animateColorAsState(
-        targetValue = if (selected) Color(0xFF23262E) else Color.Transparent,
+        targetValue = if (selected) palette.surfaceCard else Color.Transparent,
         animationSpec = if (lowEndMode) snap() else tween(200),
         label = "dockTabBg"
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected && !lowEndMode) 1.08f else 1f,
+        animationSpec = if (lowEndMode) snap() else spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
+        label = "dockIconScale"
     )
     Box(
         modifier = modifier
             .height(50.dp)
+            .tactilePress(pressedScale = 0.92f, onClick = onClick)
             .clip(RoundedCornerShape(18.dp))
             .background(bgColor)
             .border(
                 width = if (selected) 1.dp else 0.dp,
-                color = if (selected) GraphiteSpecHighlight else Color.Transparent,
+                color = if (selected) palette.borderHighlight else Color.Transparent,
                 shape = RoundedCornerShape(18.dp)
-            )
-            .clickable(onClick = onClick),
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = if (selected) selectedIcon else unselectedIcon,
             contentDescription = contentDescription,
             tint = if (selected) PureWhiteBright else TitaniumMuted,
-            modifier = Modifier.size(23.dp)
+            modifier = Modifier
+                .size(23.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
         )
         if (showDot && !selected) {
             Box(
@@ -556,7 +709,7 @@ private fun DockTabItem(
                     .padding(top = 10.dp, end = 16.dp)
                     .size(5.dp)
                     .clip(CircleShape)
-                    .background(PureWhite)
+                    .background(palette.accent)
             )
         }
         if (selected) {
@@ -564,10 +717,10 @@ private fun DockTabItem(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 5.dp)
-                    .width(14.dp)
+                    .width(16.dp)
                     .height(2.5.dp)
                     .clip(CircleShape)
-                    .background(CrimsonRed)
+                    .background(palette.accent)
             )
         }
     }
@@ -584,11 +737,13 @@ fun <T> SegmentedCapsuleTabs(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalCaringPalette.current
+    val lowEndMode = LocalLowEndMode.current
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(999.dp),
-        color = Color(0xFF13151A),
-        border = BorderStroke(1.dp, GraphiteBorder)
+        color = palette.surface,
+        border = BorderStroke(1.dp, palette.border)
     ) {
         Row(
             modifier = Modifier.padding(4.dp),
@@ -597,16 +752,26 @@ fun <T> SegmentedCapsuleTabs(
         ) {
             options.forEach { option ->
                 val isSelected = option == selected
+                val bg by animateColorAsState(
+                    targetValue = if (isSelected) palette.surfaceCard else Color.Transparent,
+                    animationSpec = if (lowEndMode) snap() else tween(180),
+                    label = "segTabBg"
+                )
+                val borderCol by animateColorAsState(
+                    targetValue = if (isSelected) palette.borderHighlight else Color.Transparent,
+                    animationSpec = if (lowEndMode) snap() else tween(180),
+                    label = "segTabBorder"
+                )
                 Box(
                     modifier = Modifier
+                        .tactilePress(pressedScale = 0.95f) { onSelect(option) }
                         .clip(RoundedCornerShape(999.dp))
-                        .background(if (isSelected) Color(0xFF232730) else Color.Transparent)
+                        .background(bg)
                         .border(
                             width = if (isSelected) 1.dp else 0.dp,
-                            color = if (isSelected) GraphiteSpecHighlight else Color.Transparent,
+                            color = borderCol,
                             shape = RoundedCornerShape(999.dp)
                         )
-                        .clickable { onSelect(option) }
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -633,6 +798,7 @@ fun CircularTickLevelGauge(
     size: Dp = 112.dp
 ) {
     val lowEndMode = LocalLowEndMode.current
+    val palette = LocalCaringPalette.current
     val targetProgress = progress.coerceIn(0f, 1f)
     val clamped by animateFloatAsState(
         targetValue = targetProgress,
@@ -649,20 +815,18 @@ fun CircularTickLevelGauge(
             val outerRadius = w * 0.48f
             val innerRadius = w * 0.37f
 
-            // Machined outer bezel ring
             drawCircle(
-                color = Color(0xFF0A0B0E),
+                color = palette.background,
                 radius = outerRadius,
                 center = center
             )
             drawCircle(
-                brush = Brush.verticalGradient(listOf(GraphiteSpecHighlight, Color(0xFF1E222A))),
+                brush = Brush.verticalGradient(listOf(palette.borderHighlight, palette.innerTile)),
                 radius = outerRadius,
                 center = center,
                 style = Stroke(width = 2.dp.toPx())
             )
 
-            // 28 radial LED ticks
             val totalTicks = 28
             val litTicks = (clamped * totalTicks).toInt().coerceAtLeast(if (clamped > 0f) 1 else 0)
             for (i in 0 until totalTicks) {
@@ -674,8 +838,8 @@ fun CircularTickLevelGauge(
                 val end = Offset(center.x + (outerRadius - 5.dp.toPx()) * cosA, center.y + (outerRadius - 5.dp.toPx()) * sinA)
                 val isLit = i < litTicks
                 val tickColor = when {
-                    !isLit -> Color(0xFF282C35)
-                    i == litTicks - 1 -> CrimsonRed
+                    !isLit -> palette.innerTile
+                    i == litTicks - 1 -> palette.accent
                     else -> PureWhiteBright
                 }
                 drawLine(
@@ -739,10 +903,12 @@ fun CollectibleCarCard(
     duplicateCount: Int = 1,
     serialLabel: String? = null,
     activeCardSkin: String = "skin_carbon",
+    activeCardHolder: String = "holder_sleeve",
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val lowEndMode = LocalLowEndMode.current
+    val palette = LocalCaringPalette.current
     val rarity = RarityTier.fromLabel(sighting.rarity)
     val isDeveloped = sighting.studioPhotoBase64.isNotBlank()
     val baseAccent = if (sighting.imported && !isDeveloped) AmberWarning else rarity.color
@@ -755,24 +921,13 @@ fun CollectibleCarCard(
     val displayPhoto = sighting.studioPhotoBase64.ifBlank { sighting.photoBase64 }
 
     val cardModifier = if (lowEndMode) {
-        modifier
+        Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
     } else {
-        val interactionSource = remember { MutableInteractionSource() }
-        val pressed by interactionSource.collectIsPressedAsState()
-        val scale by animateFloatAsState(
-            targetValue = if (pressed) 0.965f else 1f,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-            label = "cardScale"
-        )
-        modifier
+        Modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .tactilePress(pressedScale = 0.965f, onClick = onClick)
     }
 
     val cardBorder = if (!lowEndMode && skin.hasHoloSheen) {
@@ -781,170 +936,177 @@ fun CollectibleCarCard(
         BorderStroke(if (isDeveloped || sighting.craftedFoil) 1.5.dp else 1.2.dp, accentColor.copy(alpha = if (isDeveloped) 0.88f else 0.72f))
     }
 
-    Surface(
-        modifier = cardModifier,
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF13151A),
-        border = cardBorder
+    CardHolderFrame(
+        holderId = activeCardHolder,
+        accentColor = accentColor,
+        compact = true,
+        modifier = modifier.fillMaxWidth()
     ) {
-        Column {
-            // Vehicle Studio Image Header (shows Studio AI render when developed)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(104.dp)
-                    .background(Color(0xFF0A0B0E))
-            ) {
-                Base64VehicleImage(
-                    base64 = displayPhoto,
-                    contentDescription = "${sighting.manufacturer} ${sighting.displayModelTitle()}",
-                    modifier = Modifier.fillMaxSize()
-                )
-                // Serial / AI Quality Pill (Top Left)
-                Surface(
-                    shape = RoundedCornerShape(5.dp),
-                    color = ObsidianBlack.copy(alpha = 0.78f),
-                    border = BorderStroke(0.8.dp, GraphiteBorder),
+        Surface(
+            modifier = cardModifier,
+            shape = RoundedCornerShape(14.dp),
+            color = palette.surface,
+            border = cardBorder
+        ) {
+            Column {
+                // Vehicle Studio Image Header (shows Studio AI render when developed)
+                Box(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
+                        .fillMaxWidth()
+                        .height(104.dp)
+                        .background(palette.background)
                 ) {
-                    Text(
-                        text = serialText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        color = PureWhite,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                    Base64VehicleImage(
+                        base64 = displayPhoto,
+                        contentDescription = "${sighting.manufacturer} ${sighting.displayModelTitle()}",
+                        modifier = Modifier.fillMaxSize()
                     )
-                }
-                // Studio badge &/or Duplicate Count Badge (Top Right)
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (isDeveloped) {
-                        Surface(
-                            shape = RoundedCornerShape(5.dp),
-                            color = ObsidianBlack.copy(alpha = 0.85f),
-                            border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.8f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = "Developed Studio Card",
-                                tint = accentColor,
-                                modifier = Modifier
-                                    .padding(3.dp)
-                                    .size(10.dp)
-                            )
-                        }
+                    // Serial / AI Quality Pill (Top Left)
+                    Surface(
+                        shape = RoundedCornerShape(5.dp),
+                        color = ObsidianBlack.copy(alpha = 0.78f),
+                        border = BorderStroke(0.8.dp, palette.border),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                    ) {
+                        Text(
+                            text = serialText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            color = PureWhite,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
                     }
-                    if (duplicateCount > 1) {
-                        Surface(
-                            shape = RoundedCornerShape(5.dp),
-                            color = ObsidianBlack.copy(alpha = 0.82f),
-                            border = BorderStroke(0.8.dp, GraphiteBorder)
-                        ) {
-                            Text(
-                                text = "×$duplicateCount",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                color = PureWhite,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Rarity Strip + 7-segment LEDs
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(accentColor.copy(alpha = 0.16f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = rarity.label.uppercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 1.sp),
-                    color = accentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                RaritySegmentMeter(rarity = rarity)
-            }
-
-            HorizontalDivider(thickness = 0.8.dp, color = accentColor.copy(alpha = 0.35f))
-
-            // Make, Model & Capture Status Footer
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (lowEndMode) {
-                            Modifier.background(Color(0xFF101216))
-                        } else {
-                            Modifier.background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        accentColor.copy(alpha = 0.08f),
-                                        Color(0xFF101216)
-                                    )
+                    // Studio badge &/or Duplicate Count Badge (Top Right)
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (isDeveloped) {
+                            Surface(
+                                shape = RoundedCornerShape(5.dp),
+                                color = ObsidianBlack.copy(alpha = 0.85f),
+                                border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.8f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = "Developed Studio Card",
+                                    tint = accentColor,
+                                    modifier = Modifier
+                                        .padding(3.dp)
+                                        .size(10.dp)
                                 )
-                            )
+                            }
                         }
-                    )
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = sighting.manufacturer.uppercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 1.1.sp),
-                    color = TitaniumMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = sighting.displayModelTitle().ifBlank { "Vehicle" },
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp),
-                    color = PureWhiteBright,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (sighting.paintColor.isNotBlank()) {
-                    Text(
-                        text = sighting.paintColor,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
-                        color = TitaniumSilver.copy(alpha = 0.82f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                        if (duplicateCount > 1) {
+                            Surface(
+                                shape = RoundedCornerShape(5.dp),
+                                color = ObsidianBlack.copy(alpha = 0.82f),
+                                border = BorderStroke(0.8.dp, palette.border)
+                            ) {
+                                Text(
+                                    text = "×$duplicateCount",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                    color = PureWhite,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
                 }
-                Spacer(Modifier.height(2.dp))
+
+                // Rarity Strip + 7-segment LEDs
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(accentColor.copy(alpha = 0.16f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = when {
-                            sighting.imported -> "IMPORTED"
-                            sighting.craftedFoil -> "FOIL  $dateLabel"
-                            else -> "CAUGHT  $dateLabel"
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.5.sp, letterSpacing = 0.8.sp),
-                        color = if (sighting.imported) AmberWarning else TitaniumMuted,
+                        text = rarity.label.uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 1.sp),
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    RaritySegmentMeter(rarity = rarity)
+                }
+
+                HorizontalDivider(thickness = 0.8.dp, color = accentColor.copy(alpha = 0.35f))
+
+                // Make, Model & Capture Status Footer
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (lowEndMode) {
+                                Modifier.background(palette.surface)
+                            } else {
+                                Modifier.background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            accentColor.copy(alpha = 0.08f),
+                                            palette.surface
+                                        )
+                                    )
+                                )
+                            }
+                        )
+                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = sighting.manufacturer.uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 1.1.sp),
+                        color = TitaniumMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    CaringApexEmblem(
-                        modifier = Modifier.size(10.dp),
-                        tint = PureWhite.copy(alpha = 0.7f),
-                        sparkColor = if (sighting.imported) AmberWarning else CrimsonRed
+                    Text(
+                        text = sighting.displayModelTitle().ifBlank { "Vehicle" },
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp),
+                        color = PureWhiteBright,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    if (sighting.paintColor.isNotBlank()) {
+                        Text(
+                            text = sighting.paintColor,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                            color = TitaniumSilver.copy(alpha = 0.82f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = when {
+                                sighting.imported -> "IMPORTED"
+                                sighting.craftedFoil -> "FOIL  $dateLabel"
+                                else -> "CAUGHT  $dateLabel"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.5.sp, letterSpacing = 0.8.sp),
+                            color = if (sighting.imported) AmberWarning else TitaniumMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        CaringApexEmblem(
+                            modifier = Modifier.size(10.dp),
+                            tint = PureWhite.copy(alpha = 0.7f),
+                            sparkColor = if (sighting.imported) AmberWarning else palette.accent
+                        )
+                    }
                 }
             }
         }
@@ -963,33 +1125,34 @@ fun GhostCarCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalCaringPalette.current
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .tactilePress(pressedScale = 0.965f, onClick = onClick),
         shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF111317),
-        border = BorderStroke(1.dp, GraphiteBorder.copy(alpha = 0.75f))
+        color = palette.surface,
+        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.75f))
     ) {
         Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(104.dp)
-                    .background(Color(0xFF0E1014)),
+                    .background(palette.background),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = if (category == CatalogCategory.BIKE) Icons.Default.TwoWheeler else Icons.Default.DirectionsCar,
                     contentDescription = "$manufacturer $model uncollected",
-                    tint = Color(0xFF282C35),
+                    tint = palette.innerTile,
                     modifier = Modifier.size(44.dp)
                 )
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF15181E))
+                    .background(palette.surfaceElevated)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -1004,7 +1167,7 @@ fun GhostCarCard(
                 )
                 RaritySegmentMeter(rarity = rarity)
             }
-            HorizontalDivider(thickness = 0.8.dp, color = GraphiteBorder.copy(alpha = 0.5f))
+            HorizontalDivider(thickness = 0.8.dp, color = palette.border.copy(alpha = 0.5f))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1094,11 +1257,12 @@ fun MachinedStatTile(
     modifier: Modifier = Modifier,
     valueColor: Color = PureWhiteBright
 ) {
+    val palette = LocalCaringPalette.current
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
-        color = CarbonInnerTile,
-        border = BorderStroke(1.dp, GraphiteBorder)
+        color = palette.innerTile,
+        border = BorderStroke(1.dp, palette.border)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),

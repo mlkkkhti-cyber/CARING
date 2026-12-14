@@ -9,6 +9,7 @@ import com.example.core.ImageProcessor
 import com.example.data.ai.VehicleRecognitionEngine
 import com.example.data.model.GameCatalog
 import com.example.data.model.RarityTier
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -120,5 +121,22 @@ class ExampleRobolectricTest {
     assertTrue(parsed.isVehiclePresent)
     assertEquals(2, parsed.boxes.size)
     assertEquals("silver coupe", parsed.boxes.first().roughLabel)
+  }
+
+  @Test
+  fun `performance preferences persist live app theme and card holder`() = kotlinx.coroutines.test.runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val prefs = com.example.core.PerformancePreferences(context)
+    prefs.setAppTheme(com.example.ui.theme.CaringAppTheme.BRITISH_RACING.id)
+    prefs.setCardHolder("holder_graded_slab")
+
+    val loadedTheme = prefs.appThemeFlow.first()
+    val loadedHolder = prefs.cardHolderFlow.first()
+    assertEquals(com.example.ui.theme.CaringAppTheme.BRITISH_RACING, loadedTheme)
+    assertEquals("holder_graded_slab", loadedHolder)
+
+    val slabVisuals = com.example.ui.components.resolveCardHolderVisuals("holder_graded_slab")
+    assertTrue(slabVisuals.hasHeaderSlab)
+    assertEquals("CARING • GEM 10", slabVisuals.shortBadge)
   }
 }

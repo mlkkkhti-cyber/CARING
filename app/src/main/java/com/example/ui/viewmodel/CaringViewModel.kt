@@ -30,6 +30,7 @@ import com.example.data.repository.CaringRepository
 import com.example.data.repository.CraftAction
 import com.example.data.repository.SightingSubmissionOutcome
 import com.example.data.repository.SightingSubmissionRequest
+import com.example.ui.theme.CaringAppTheme
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -92,8 +93,7 @@ sealed interface GitHubUpdateUiState {
     data object Checking : GitHubUpdateUiState
     data class Ready(
         val info: GitHubUpdateInfo,
-        val checkTimestampMs: Long = System.currentTimeMillis(),
-        val autoDownloadDispatched: Boolean = false
+        val checkTimestampMs: Long = System.currentTimeMillis()
     ) : GitHubUpdateUiState
     data class Error(val message: String) : GitHubUpdateUiState
 }
@@ -193,6 +193,20 @@ class CaringViewModel(
             initialValue = GitHubUpdateChecker.normalizeRepoSlug(BuildConfig.GITHUB_REPO)
         )
 
+    val appTheme: StateFlow<CaringAppTheme> = performancePreferences.appThemeFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = CaringAppTheme.OBSIDIAN_CRIMSON
+        )
+
+    val cardHolder: StateFlow<String> = performancePreferences.cardHolderFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = "holder_sleeve"
+        )
+
     private val _githubUpdateState = MutableStateFlow<GitHubUpdateUiState>(GitHubUpdateUiState.Idle)
     val githubUpdateState: StateFlow<GitHubUpdateUiState> = _githubUpdateState.asStateFlow()
 
@@ -264,8 +278,7 @@ class CaringViewModel(
             ).onSuccess { info ->
                 _githubUpdateState.value = GitHubUpdateUiState.Ready(
                     info = info,
-                    checkTimestampMs = System.currentTimeMillis(),
-                    autoDownloadDispatched = false
+                    checkTimestampMs = System.currentTimeMillis()
                 )
             }.onFailure { err ->
                 _githubUpdateState.value = GitHubUpdateUiState.Error(
@@ -275,10 +288,48 @@ class CaringViewModel(
         }
     }
 
-    fun markUpdateDownloadDispatched() {
-        _githubUpdateState.update { state ->
-            if (state is GitHubUpdateUiState.Ready) state.copy(autoDownloadDispatched = true)
-            else state
+    fun selectOrUnlockTheme(theme: CaringAppTheme) {
+        val user = (privateUserState.value as? DataUiState.Success)?.data
+        val isOwned = theme.costCoins == 0L || (user != null && theme.id in user.unlockedCosmetics)
+        viewModelScope.launch {
+            if (isOwned) {
+                performancePreferences.setAppTheme(theme.id)
+                _statusBanner.value = "Theme switched to ${theme.displayName}."
+            } else if (user != null) {
+                repository.purchaseOrEquipCosmetic(user, theme.id)
+                    .onSuccess {
+                        performancePreferences.setAppTheme(theme.id)
+                        _statusBanner.value = "Unlocked & applied ${theme.displayName}!"
+                    }
+                    .onFailure {
+                        _statusBanner.value = it.localizedMessage ?: "Cannot unlock theme."
+                    }
+            } else {
+                _statusBanner.value = "Profile not ready yet."
+            }
+        }
+    }
+
+    fun selectOrUnlockCardHolder(holderId: String) {
+        val item = GameCatalog.cosmetics.firstOrNull { it.id == holderId && it.category == "CardHolder" } ?: return
+        val user = (privateUserState.value as? DataUiState.Success)?.data
+        val isOwned = item.costCoins == 0L || (user != null && item.id in user.unlockedCosmetics)
+        viewModelScope.launch {
+            if (isOwned) {
+                performancePreferences.setCardHolder(item.id)
+                _statusBanner.value = "Card holder switched to ${item.name}."
+            } else if (user != null) {
+                repository.purchaseOrEquipCosmetic(user, item.id)
+                    .onSuccess {
+                        performancePreferences.setCardHolder(item.id)
+                        _statusBanner.value = "Unlocked & equipped ${item.name}!"
+                    }
+                    .onFailure {
+                        _statusBanner.value = it.localizedMessage ?: "Cannot unlock card holder."
+                    }
+            } else {
+                _statusBanner.value = "Profile not ready yet."
+            }
         }
     }
 
@@ -852,10 +903,23 @@ class CaringViewModel(
     }
 
     fun purchaseOrEquipCosmetic(itemId: String) {
+        val item = GameCatalog.cosmetics.firstOrNull { it.id == itemId }
         val user = (privateUserState.value as? DataUiState.Success)?.data ?: return
         viewModelScope.launch {
             repository.purchaseOrEquipCosmetic(user, itemId)
-                .onSuccess { _statusBanner.value = "Cosmetic equipped!" }
+                .onSuccess {
+                    when (item?.category) {
+                        "AppTheme" -> {
+                            performancePreferences.setAppTheme(item.id)
+                            _statusBanner.value = "${item.name} theme activated!"
+                        }
+                        "CardHolder" -> {
+                            performancePreferences.setCardHolder(item.id)
+                            _statusBanner.value = "${item.name} holder equipped!"
+                        }
+                        else -> _statusBanner.value = "Cosmetic equipped!"
+                    }
+                }
                 .onFailure { _statusBanner.value = it.localizedMessage ?: "Cannot equip item." }
         }
     }

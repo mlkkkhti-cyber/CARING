@@ -93,11 +93,11 @@ import com.example.ui.screens.NotificationsOverlayScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ProfileSectionTab
 import com.example.ui.screens.RivalsScreen
-import com.example.ui.theme.CarbonSurface
+import com.example.ui.theme.CaringAppTheme
 import com.example.ui.theme.CaringTheme
-import com.example.ui.theme.CrimsonRed
-import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.LocalCaringPalette
 import com.example.ui.theme.PureWhite
+import com.example.ui.theme.PureWhiteBright
 import com.example.ui.theme.TitaniumMuted
 import com.example.ui.viewmodel.CaringViewModel
 import com.example.ui.viewmodel.DataUiState
@@ -137,8 +137,16 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            CaringTheme {
-                Surface(modifier = Modifier.fillMaxSize(), color = ObsidianBlack) {
+            val appCtx = applicationContext
+            val prefs = remember { PerformancePreferences(appCtx) }
+            val appTheme by prefs.appThemeFlow.collectAsStateWithLifecycle(initialValue = CaringAppTheme.OBSIDIAN_CRIMSON)
+            val lowEndMode by prefs.lowEndModeFlow.collectAsStateWithLifecycle(initialValue = false)
+
+            CaringTheme(appTheme = appTheme, lowEndMode = lowEndMode) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = LocalCaringPalette.current.background
+                ) {
                     CaringAppRoot()
                 }
             }
@@ -215,6 +223,8 @@ fun CaringMainScaffold(
     val detectorMethod by viewModel.detectorMethod.collectAsStateWithLifecycle()
     val githubRepo by viewModel.githubRepo.collectAsStateWithLifecycle()
     val githubUpdateState by viewModel.githubUpdateState.collectAsStateWithLifecycle()
+    val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
+    val cardHolder by viewModel.cardHolder.collectAsStateWithLifecycle()
     val banner by viewModel.statusBanner.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -257,6 +267,8 @@ fun CaringMainScaffold(
         !captureState.isAnalyzing
     val isShutterEnabled = weeklyCaptureCount < GameCatalog.WEEKLY_CAPTURE_LIMIT
 
+    val palette = LocalCaringPalette.current
+
     CompositionLocalProvider(LocalLowEndMode provides lowEndMode) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useRail = maxWidth >= 600.dp
@@ -265,7 +277,7 @@ fun CaringMainScaffold(
                 Row(modifier = Modifier.fillMaxSize()) {
                     if (useRail) {
                         NavigationRail(
-                            containerColor = CarbonSurface,
+                            containerColor = palette.surface,
                             modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)
                         ) {
                             RAIL_TABS.forEach { tab ->
@@ -287,9 +299,9 @@ fun CaringMainScaffold(
                                     },
                                     label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
                                     colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = PureWhite,
-                                        selectedTextColor = CrimsonRed,
-                                        indicatorColor = CrimsonRed,
+                                        selectedIconColor = PureWhiteBright,
+                                        selectedTextColor = palette.accent,
+                                        indicatorColor = palette.accent,
                                         unselectedIconColor = TitaniumMuted,
                                         unselectedTextColor = TitaniumMuted
                                     )
@@ -309,19 +321,19 @@ fun CaringMainScaffold(
                             startDestination = ROUTE_HOME,
                             enterTransition = {
                                 if (lowEndMode) EnterTransition.None
-                                else fadeIn(tween(180)) + slideInHorizontally(tween(180)) { it / 28 }
+                                else fadeIn(tween(220)) + slideInHorizontally(tween(240)) { it / 24 }
                             },
                             exitTransition = {
                                 if (lowEndMode) ExitTransition.None
-                                else fadeOut(tween(140)) + slideOutHorizontally(tween(140)) { -it / 36 }
+                                else fadeOut(tween(170)) + slideOutHorizontally(tween(200)) { -it / 30 }
                             },
                             popEnterTransition = {
                                 if (lowEndMode) EnterTransition.None
-                                else fadeIn(tween(180)) + slideInHorizontally(tween(180)) { -it / 28 }
+                                else fadeIn(tween(220)) + slideInHorizontally(tween(240)) { -it / 24 }
                             },
                             popExitTransition = {
                                 if (lowEndMode) ExitTransition.None
-                                else fadeOut(tween(140)) + slideOutHorizontally(tween(140)) { it / 36 }
+                                else fadeOut(tween(170)) + slideOutHorizontally(tween(200)) { it / 30 }
                             }
                         ) {
                             composable(ROUTE_HOME) {
@@ -332,12 +344,14 @@ fun CaringMainScaffold(
                                     importState = importState,
                                     developState = developState,
                                     identifyingImportedId = identifyingImportedId,
+                                    activeCardHolder = cardHolder,
                                     onOpenCamera = { navigateToTab(ROUTE_CAMERA) },
                                     onOpenEvents = { navigateToTab(ROUTE_EVENTS) },
                                     onOpenCardex = { navigateToTab(ROUTE_COLLECTION) },
                                     onOpenMessages = { activeOverlay = TopModalOverlay.Messages },
                                     onOpenNotifications = { activeOverlay = TopModalOverlay.Notifications },
                                     onOpenProfile = { activeOverlay = TopModalOverlay.Profile() },
+                                    onOpenCustomize = { activeOverlay = TopModalOverlay.Profile(ProfileSectionTab.CUSTOMIZE) },
                                     onClaimDailyReward = viewModel::claimDailyReward,
                                     onImportPhotoFromGallery = { bmp ->
                                         viewModel.importUploadedPhotoToGarage(bmp) {}
@@ -359,6 +373,7 @@ fun CaringMainScaffold(
                                     userCoins = currentUser?.coins ?: 0L,
                                     wishlistModels = currentUser?.wishlistModels.orEmpty(),
                                     activeCardSkin = currentUser?.activeCardSkin ?: "skin_carbon",
+                                    activeCardHolder = cardHolder,
                                     spotterUsername = currentUser?.username ?: "Spotter",
                                     spotterLevel = currentUser?.level ?: 1L,
                                     developState = developState,
@@ -395,6 +410,7 @@ fun CaringMainScaffold(
                                     weeklyResetCountdown = GameCatalog.formatWeeklyResetCountdown(),
                                     todayQuestTitle = dailyTitle,
                                     activeCardSkin = currentUser?.activeCardSkin ?: "skin_carbon",
+                                    activeCardHolder = cardHolder,
                                     wishlistModels = currentUser?.wishlistModels.orEmpty(),
                                     spotterUsername = currentUser?.username ?: "Spotter",
                                     onBitmapCaptured = { bmp -> viewModel.setCapturedBitmap(bmp, autoAnalyze = true) },
@@ -441,7 +457,7 @@ fun CaringMainScaffold(
                                     onOpenMessages = { activeOverlay = TopModalOverlay.Messages },
                                     onOpenNotifications = { activeOverlay = TopModalOverlay.Notifications },
                                     onOpenProfile = { activeOverlay = TopModalOverlay.Profile() },
-                                    onOpenLeagues = { activeOverlay = TopModalOverlay.Profile(ProfileSectionTab.LEAGUES) },
+                                    onOpenLeagues = { activeOverlay = TopModalOverlay.Profile(ProfileSectionTab.PROGRESS) },
                                     onCheckPostLiked = viewModel::checkPostLiked,
                                     onToggleLike = viewModel::toggleLikePost,
                                     observeComments = viewModel::observeComments,
@@ -499,12 +515,15 @@ fun CaringMainScaffold(
                                 detectorMethod = detectorMethod,
                                 githubRepo = githubRepo,
                                 githubUpdateState = githubUpdateState,
+                                appTheme = appTheme,
+                                activeCardHolder = cardHolder,
                                 initialSection = ov.section,
                                 onClose = { activeOverlay = TopModalOverlay.None },
                                 onToggleLowEndMode = viewModel::setLowEndMode,
                                 onSelectDetectorMethod = viewModel::setDetectorMethod,
                                 onCheckGithubUpdates = { repo -> viewModel.checkForGitHubUpdates(repo) },
-                                onMarkUpdateDownloadDispatched = viewModel::markUpdateDownloadDispatched,
+                                onSelectOrUnlockTheme = viewModel::selectOrUnlockTheme,
+                                onSelectOrUnlockCardHolder = viewModel::selectOrUnlockCardHolder,
                                 onPurchaseOrEquipCosmetic = viewModel::purchaseOrEquipCosmetic,
                                 onPurchaseStreakFreeze = viewModel::purchaseStreakFreeze,
                                 onUpdateSettings = viewModel::updateProfileSettings,
@@ -523,7 +542,7 @@ fun CaringMainScaffold(
                                 discoverPosts = discoverPosts,
                                 onClose = { activeOverlay = TopModalOverlay.None },
                                 onOpenEvents = { navigateToTab(ROUTE_EVENTS) },
-                                onOpenReleaseNotes = { activeOverlay = TopModalOverlay.Profile(ProfileSectionTab.SETTINGS) }
+                                onOpenReleaseNotes = { activeOverlay = TopModalOverlay.Profile(ProfileSectionTab.SYSTEM) }
                             )
                         }
 
@@ -533,7 +552,7 @@ fun CaringMainScaffold(
                                 leaderboard = leaderboard,
                                 onClose = { activeOverlay = TopModalOverlay.None },
                                 onOpenRivalsBoard = { navigateToTab(ROUTE_RIVALS) },
-                                onOpenAppeals = { activeOverlay = TopModalOverlay.Profile(ProfileSectionTab.SETTINGS) }
+                                onOpenAppeals = { activeOverlay = TopModalOverlay.Profile(ProfileSectionTab.ACCOUNT) }
                             )
                         }
 

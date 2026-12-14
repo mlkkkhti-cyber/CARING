@@ -88,13 +88,13 @@ import com.example.data.model.GameCatalog
 import com.example.data.model.RarityTier
 import com.example.data.model.VehicleSighting
 import com.example.ui.components.LocalLowEndMode
+import com.example.ui.components.MachinedActionButton
 import com.example.ui.components.MachinedIconButton
 import com.example.ui.components.MachinedPanel
 import com.example.ui.components.PhotoScanOverlay
+import com.example.ui.components.tactilePress
 import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.CarbonElevated
-import com.example.ui.theme.CrimsonRed
-import com.example.ui.theme.GraphiteBorder
+import com.example.ui.theme.LocalCaringPalette
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.PureWhiteBright
@@ -120,6 +120,7 @@ fun CameraSpotScreen(
     weeklyResetCountdown: String = GameCatalog.formatWeeklyResetCountdown(),
     todayQuestTitle: String = "DAILY RECONNAISSANCE",
     activeCardSkin: String = "skin_carbon",
+    activeCardHolder: String = "holder_sleeve",
     wishlistModels: List<String> = emptyList(),
     spotterUsername: String = "Spotter",
     onBitmapCaptured: (android.graphics.Bitmap) -> Unit,
@@ -155,6 +156,7 @@ fun CameraSpotScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val lowEndMode = LocalLowEndMode.current
+    val palette = LocalCaringPalette.current
     val weeklyLimitReached = weeklyCaptureCount >= weeklyCaptureLimit
 
     var hasCameraPermission by remember {
@@ -189,6 +191,7 @@ fun CameraSpotScreen(
             userXp = userXp,
             verifiedGarage = garage.filter { !it.imported },
             activeCardSkin = activeCardSkin,
+            activeCardHolder = activeCardHolder,
             wishlistModels = wishlistModels,
             spotterUsername = spotterUsername,
             onSelectVehicle = onSelectVehicle,
@@ -228,7 +231,7 @@ fun CameraSpotScreen(
             ) {
                 Column {
                     Text("S T U D I O", style = MaterialTheme.typography.headlineSmall, color = PureWhiteBright)
-                    Text("FRAME CALIBRATION & AUDIT", style = MaterialTheme.typography.labelSmall, color = CrimsonRed)
+                    Text("FRAME CALIBRATION & AUDIT", style = MaterialTheme.typography.labelSmall, color = palette.accent)
                 }
                 MachinedIconButton(onClick = onResetCapture) {
                     Icon(Icons.Default.Close, contentDescription = "Discard photo", tint = PureWhite, modifier = Modifier.size(18.dp))
@@ -240,7 +243,7 @@ fun CameraSpotScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(270.dp)
-                        .background(Color(0xFF0A0B0D))
+                        .background(palette.background)
                 ) {
                     Image(
                         bitmap = imgBmp,
@@ -257,9 +260,9 @@ fun CameraSpotScreen(
             ) {
                 OutlinedButton(
                     onClick = onRotatePhoto,
-                    border = BorderStroke(1.dp, GraphiteBorder),
+                    border = BorderStroke(1.dp, palette.border),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).tactilePress()
                 ) {
                     Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = null, tint = PureWhite, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
@@ -267,9 +270,9 @@ fun CameraSpotScreen(
                 }
                 OutlinedButton(
                     onClick = { onCropPhoto(4f / 3f) },
-                    border = BorderStroke(1.dp, GraphiteBorder),
+                    border = BorderStroke(1.dp, palette.border),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).tactilePress()
                 ) {
                     Icon(Icons.Default.Crop, contentDescription = null, tint = PureWhite, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
@@ -277,9 +280,9 @@ fun CameraSpotScreen(
                 }
                 OutlinedButton(
                     onClick = { onCropPhoto(1f) },
-                    border = BorderStroke(1.dp, GraphiteBorder),
+                    border = BorderStroke(1.dp, palette.border),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).tactilePress()
                 ) {
                     Icon(Icons.Default.Crop, contentDescription = null, tint = PureWhite, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
@@ -325,8 +328,8 @@ fun CameraSpotScreen(
             if (captureState.errorMessage != null) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = CrimsonRed.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, CrimsonRed)
+                    color = palette.accent.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, palette.accent)
                 ) {
                     Text(
                         text = captureState.errorMessage,
@@ -337,20 +340,16 @@ fun CameraSpotScreen(
                 }
             }
 
-            Button(
+            MachinedActionButton(
+                text = "RETRY SCAN",
                 onClick = onAnalyzePhoto,
                 enabled = !captureState.isAnalyzing,
-                colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
-                shape = RoundedCornerShape(999.dp),
+                leadingIcon = Icons.Default.AutoAwesome,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
                     .testTag("analyze_car_button")
-            ) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CrimsonRed)
-                Spacer(Modifier.width(8.dp))
-                Text("RETRY SCAN", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-            }
+            )
         }
         return
     }
@@ -486,7 +485,7 @@ fun CameraSpotScreen(
 
                 // Tiny Center Aim Dot
                 drawCircle(
-                    color = CrimsonRed.copy(alpha = 0.85f),
+                    color = palette.accent.copy(alpha = 0.85f),
                     radius = 2.5.dp.toPx(),
                     center = Offset(w / 2f, h / 2f)
                 )
@@ -499,7 +498,7 @@ fun CameraSpotScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Icon(Icons.Default.CameraAlt, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(64.dp))
+                Icon(Icons.Default.CameraAlt, contentDescription = null, tint = palette.accent, modifier = Modifier.size(64.dp))
                 Spacer(Modifier.height(14.dp))
                 Text("SPOT VEHICLES LIVE OR UPLOAD", style = MaterialTheme.typography.headlineSmall, color = PureWhiteBright, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(8.dp))
@@ -510,16 +509,11 @@ fun CameraSpotScreen(
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(18.dp))
-                Button(
+                MachinedActionButton(
+                    text = "ENABLE CAMERA VIEWFINDER",
                     onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
-                    colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                ) {
-                    Text("ENABLE CAMERA VIEWFINDER", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                }
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
@@ -540,7 +534,7 @@ fun CameraSpotScreen(
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = ObsidianBlack.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, GraphiteBorder)
+                        border = BorderStroke(1.dp, palette.border)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -554,13 +548,13 @@ fun CameraSpotScreen(
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = ObsidianBlack.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, GraphiteBorder)
+                        border = BorderStroke(1.dp, palette.border)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Bolt, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Default.Bolt, contentDescription = null, tint = palette.accent, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("$userCoins", style = MaterialTheme.typography.labelMedium, color = PureWhiteBright)
                         }
@@ -568,12 +562,12 @@ fun CameraSpotScreen(
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = ObsidianBlack.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, if (weeklyLimitReached) CrimsonRed else GraphiteBorder)
+                        border = BorderStroke(1.dp, if (weeklyLimitReached) palette.accent else palette.border)
                     ) {
                         Text(
                             text = "$weeklyCaptureCount/$weeklyCaptureLimit WK",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (weeklyLimitReached) CrimsonRed else TitaniumSilver,
+                            color = if (weeklyLimitReached) palette.accent else TitaniumSilver,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                         )
@@ -602,7 +596,7 @@ fun CameraSpotScreen(
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = ObsidianBlack.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, CrimsonRed),
+                        border = BorderStroke(1.dp, palette.accent),
                         modifier = Modifier.testTag("weekly_limit_banner")
                     ) {
                         Column(
@@ -613,7 +607,7 @@ fun CameraSpotScreen(
                             Text(
                                 text = "WEEKLY CAPTURE LIMIT REACHED ($weeklyCaptureCount/$weeklyCaptureLimit)",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = CrimsonRed,
+                                color = palette.accent,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
                             )
@@ -651,7 +645,7 @@ fun CameraSpotScreen(
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = ObsidianBlack.copy(alpha = 0.88f),
-                border = BorderStroke(1.dp, CrimsonRed),
+                border = BorderStroke(1.dp, palette.accent),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(24.dp)
@@ -689,7 +683,7 @@ fun CameraSpotScreen(
                     else -> "CAMERA DISABLED"
                 },
                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
-                color = if (weeklyLimitReached) CrimsonRed else TitaniumSilver
+                color = if (weeklyLimitReached) palette.accent else TitaniumSilver
             )
 
             // Flash Toggle Square
@@ -697,7 +691,7 @@ fun CameraSpotScreen(
                 Icon(
                     imageVector = if (flashOn) Icons.Default.FlashOn else Icons.Default.FlashOff,
                     contentDescription = "Toggle flash",
-                    tint = if (flashOn) CrimsonRed else PureWhite,
+                    tint = if (flashOn) palette.accent else PureWhite,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -706,8 +700,8 @@ fun CameraSpotScreen(
         if (importState.errorMessage != null && !importState.isDetecting) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = CarbonElevated,
-                border = BorderStroke(1.2.dp, CrimsonRed),
+                color = palette.surfaceElevated,
+                border = BorderStroke(1.2.dp, palette.accent),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
@@ -723,7 +717,7 @@ fun CameraSpotScreen(
                         Text(
                             text = "Not Detected — Not Added to Garage",
                             style = MaterialTheme.typography.titleSmall,
-                            color = CrimsonRed,
+                            color = palette.accent,
                             fontWeight = FontWeight.Bold
                         )
                         Text(importState.errorMessage, style = MaterialTheme.typography.bodySmall, color = PureWhite)

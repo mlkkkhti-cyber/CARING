@@ -1,8 +1,17 @@
 package com.example.ui.screens
 
 import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,27 +37,29 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.MonetizationOn
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingBag
-import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -68,7 +79,6 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,8 +89,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +101,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.BuildConfig
 import com.example.core.DetectorMethod
+import com.example.core.GitHubUpdateInfo
 import com.example.data.model.AchievementDefinition
 import com.example.data.model.GameCatalog
 import com.example.data.model.LeagueTier
@@ -96,23 +109,26 @@ import com.example.data.model.PrivateUser
 import com.example.data.model.PublicProfile
 import com.example.data.model.RarityTier
 import com.example.data.model.VehicleSighting
+import com.example.ui.components.CardHolderChooserSection
 import com.example.ui.components.CaringCarbonBackground
 import com.example.ui.components.CollectibleCarCard
 import com.example.ui.components.LeagueCrestBadge
+import com.example.ui.components.MachinedActionButton
 import com.example.ui.components.MachinedIconButton
 import com.example.ui.components.MachinedPanel
+import com.example.ui.components.MachinedPillButton
 import com.example.ui.components.MachinedStatTile
 import com.example.ui.components.ReleaseNotesSection
+import com.example.ui.components.SegmentedCapsuleTabs
+import com.example.ui.components.ShopCategoryFilter
+import com.example.ui.components.ThemeChooserSection
 import com.example.ui.components.ValueGrowthChartCard
+import com.example.ui.components.tactilePress
 import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.CarbonCard
-import com.example.ui.theme.CarbonElevated
-import com.example.ui.theme.CarbonInnerTile
-import com.example.ui.theme.CrimsonRed
+import com.example.ui.theme.CaringAppTheme
 import com.example.ui.theme.CyanTelemetry
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.GraphiteBorder
-import com.example.ui.theme.GraphiteSpecHighlight
+import com.example.ui.theme.LocalCaringPalette
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.PureWhiteBright
@@ -124,10 +140,16 @@ import com.example.ui.viewmodel.GitHubUpdateUiState
 
 enum class ProfileSectionTab(val label: String) {
     OVERVIEW("OVERVIEW"),
-    LEAGUES("LEAGUES"),
-    MEDALS("MEDALS"),
+    CUSTOMIZE("CUSTOMIZE"),
     SHOP("SHOP"),
-    SETTINGS("ACCOUNT")
+    PROGRESS("PROGRESS"),
+    SYSTEM("SYSTEM"),
+    ACCOUNT("ACCOUNT")
+}
+
+private enum class ProgressSubTab(val label: String) {
+    LEAGUES("LEAGUES"),
+    MEDALS("MEDALS")
 }
 
 @Composable
@@ -140,12 +162,15 @@ fun ProfileScreen(
     detectorMethod: DetectorMethod = DetectorMethod.CROP_ENSEMBLE_38,
     githubRepo: String = "",
     githubUpdateState: GitHubUpdateUiState = GitHubUpdateUiState.Idle,
+    appTheme: CaringAppTheme = CaringAppTheme.OBSIDIAN_CRIMSON,
+    activeCardHolder: String = "holder_sleeve",
     initialSection: ProfileSectionTab = ProfileSectionTab.OVERVIEW,
     onClose: () -> Unit,
     onToggleLowEndMode: (Boolean) -> Unit = {},
     onSelectDetectorMethod: (DetectorMethod) -> Unit = {},
     onCheckGithubUpdates: (String?) -> Unit = {},
-    onMarkUpdateDownloadDispatched: () -> Unit = {},
+    onSelectOrUnlockTheme: (CaringAppTheme) -> Unit = {},
+    onSelectOrUnlockCardHolder: (String) -> Unit = {},
     onPurchaseOrEquipCosmetic: (String) -> Unit,
     onPurchaseStreakFreeze: () -> Unit = {},
     onUpdateSettings: (String, String, String, String, Boolean, Boolean) -> Unit,
@@ -155,23 +180,18 @@ fun ProfileScreen(
     BackHandler(onBack = onClose)
 
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val palette = LocalCaringPalette.current
     val user = (userState as? DataUiState.Success)?.data
     var activeSection by remember(initialSection) { mutableStateOf(initialSection) }
+    var progressSubTab by remember { mutableStateOf(ProgressSubTab.LEAGUES) }
+    var shopFilter by remember { mutableStateOf(ShopCategoryFilter.ALL) }
+
     var showEditDialog by remember { mutableStateOf(false) }
     var showAppealDialog by remember { mutableStateOf(false) }
     var showRepoConfigDialog by remember { mutableStateOf(false) }
-
-    LaunchedEffect(githubUpdateState) {
-        val ready = githubUpdateState as? GitHubUpdateUiState.Ready ?: return@LaunchedEffect
-        if (ready.info.isUpdateAvailable && !ready.autoDownloadDispatched) {
-            onMarkUpdateDownloadDispatched()
-            runCatching {
-                context.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse(ready.info.downloadUrl))
-                )
-            }
-        }
-    }
+    var inAppReleaseNotesInfo by remember { mutableStateOf<GitHubUpdateInfo?>(null) }
+    var copiedReleaseUrl by remember { mutableStateOf(false) }
 
     val garageValueUsd = remember(garage) { GameCatalog.estimateGarageValueUsd(garage) }
     val myRank = remember(leaderboard, user) {
@@ -187,1184 +207,1448 @@ fun ProfileScreen(
     }
 
     CaringCarbonBackground {
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .windowInsetsPadding(WindowInsets.navigationBars),
-            contentPadding = PaddingValues(bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .windowInsetsPadding(WindowInsets.navigationBars)
         ) {
             // Top Modal Header: Username + X close button
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = (user?.username ?: "SPOTTER").uppercase().toCharArray().joinToString(" "),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = PureWhiteBright,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (user != null) {
+                        val crewPrefix = if (user.crewTag.isNotBlank()) "[${user.crewTag}]  •  " else ""
                         Text(
-                            text = (user?.username ?: "SPOTTER").uppercase().toCharArray().joinToString(" "),
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = PureWhiteBright,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = "$crewPrefix${user.activeTitle.uppercase()}  •  ${user.coins} COINS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.accent
                         )
-                        if (user != null) {
-                            val crewPrefix = if (user.crewTag.isNotBlank()) "[${user.crewTag}]  •  " else ""
-                            Text(
-                                text = "$crewPrefix${user.activeTitle.uppercase()}  •  ${user.coins} COINS",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = CrimsonRed
-                            )
-                        }
                     }
-                    MachinedIconButton(onClick = onClose, modifier = Modifier.testTag("profile_close_button")) {
-                        Icon(Icons.Default.Close, contentDescription = "Close profile", tint = PureWhite, modifier = Modifier.size(20.dp))
-                    }
+                }
+                MachinedIconButton(onClick = onClose, modifier = Modifier.testTag("profile_close_button")) {
+                    Icon(Icons.Default.Close, contentDescription = "Close profile", tint = PureWhite, modifier = Modifier.size(20.dp))
                 }
             }
 
-            // Section Sub-Tabs (OVERVIEW | LEAGUES | MEDALS | SHOP | ACCOUNT)
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ProfileSectionTab.entries.forEach { tab ->
-                        val selected = activeSection == tab
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (selected) Color(0xFF232730) else CarbonInnerTile,
-                            border = BorderStroke(1.dp, if (selected) GraphiteSpecHighlight else GraphiteBorder),
-                            modifier = Modifier.clickable { activeSection = tab }
-                        ) {
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) PureWhiteBright else TitaniumMuted,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                            )
-                        }
-                    }
+            // Organized Category Tabs (OVERVIEW | CUSTOMIZE | SHOP | PROGRESS | SYSTEM | ACCOUNT)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ProfileSectionTab.entries.forEach { tab ->
+                    MachinedPillButton(
+                        text = tab.label,
+                        selected = activeSection == tab,
+                        onClick = { activeSection = tab },
+                        modifier = Modifier.testTag("profile_tab_${tab.name.lowercase()}")
+                    )
                 }
             }
+
+            Spacer(Modifier.height(8.dp))
 
             if (user != null) {
-                when (activeSection) {
-                    ProfileSectionTab.OVERVIEW -> {
-                        // Main Profile Hero Card (Shield + LV + #GLOBAL + Stat Tiles + Edit/Share)
-                        item {
-                            val leagueTier = LeagueTier.fromLevel(user.level)
-                            MachinedPanel(
-                                cornerRadius = 22.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
+                AnimatedContent(
+                    targetState = activeSection,
+                    transitionSpec = {
+                        if (lowEndMode) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            val forward = targetState.ordinal >= initialState.ordinal
+                            (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { if (forward) it / 16 else -it / 16 }) togetherWith
+                                (fadeOut(tween(150)) + slideOutHorizontally(tween(160)) { if (forward) -it / 20 else it / 20 })
+                        }
+                    },
+                    label = "profileCategorySwitch",
+                    modifier = Modifier.weight(1f)
+                ) { section ->
+                    when (section) {
+                        ProfileSectionTab.OVERVIEW -> {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                item {
+                                    val leagueTier = LeagueTier.fromLevel(user.level)
+                                    MachinedPanel(
+                                        cornerRadius = 22.dp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp)
                                     ) {
-                                        LeagueCrestBadge(
-                                            tier = leagueTier,
-                                            size = 78.dp,
-                                            modifier = Modifier.clickable { activeSection = ProfileSectionTab.LEAGUES }
-                                        )
                                         Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = "LV ${user.level}",
-                                                style = MaterialTheme.typography.displaySmall.copy(fontSize = 27.sp),
-                                                color = PureWhiteBright,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Surface(
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    color = PureWhiteBright
-                                                ) {
-                                                    Text(
-                                                        text = "#${myRank ?: "—"} GLOBAL",
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                                        color = ObsidianBlack,
-                                                        fontWeight = FontWeight.Bold,
-                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                                    )
-                                                }
-                                                Text(
-                                                    text = listOf(user.city, user.country).filter { it.isNotBlank() }.joinToString(", ").uppercase()
-                                                        .ifBlank { "GLOBAL" },
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = TitaniumMuted,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            Text(
-                                                text = "${user.totalSpots} VERIFIED   |   ${user.followingUids.size} FOLLOWING",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                                color = TitaniumSilver
-                                            )
-                                        }
-                                    }
-
-                                    // 3 Inner Stat Tiles: CARDS / VALUE / STREAK
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        MachinedStatTile("${garage.size}", "CARDS", Modifier.weight(1f))
-                                        MachinedStatTile(GameCatalog.formatCompactUsd(garageValueUsd), "VALUE", Modifier.weight(1f))
-                                        MachinedStatTile("${user.spotStreak.coerceAtLeast(user.dailyStreak)}D", "STREAK", Modifier.weight(1f))
-                                    }
-
-                                    // Showcase strip
-                                    if (user.favoriteVehicle.isNotBlank()) {
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = CarbonInnerTile,
-                                            border = BorderStroke(1.dp, GraphiteBorder),
-                                            modifier = Modifier.fillMaxWidth()
+                                            modifier = Modifier.padding(18.dp),
+                                            verticalArrangement = Arrangement.spacedBy(16.dp)
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Text(user.favoriteVehicle, style = MaterialTheme.typography.labelMedium, color = PureWhiteBright)
-                                                }
-                                                Text("SHOWCASE", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
-                                            }
-                                        }
-                                    }
-
-                                    // EDIT PROFILE + White SHARE buttons
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        OutlinedButton(
-                                            onClick = { showEditDialog = true },
-                                            border = BorderStroke(1.dp, GraphiteSpecHighlight),
-                                            shape = RoundedCornerShape(14.dp),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(48.dp)
-                                        ) {
-                                            Text("EDIT PROFILE", style = MaterialTheme.typography.labelSmall, color = PureWhiteBright)
-                                        }
-                                        Button(
-                                            onClick = {
-                                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                                    type = "text/plain"
-                                                    putExtra(
-                                                        Intent.EXTRA_TEXT,
-                                                        "Check out ${user.username} on CARING — Level ${user.level} (${LeagueTier.divisionLabel(user.level)}), ${garage.size} cars valued at ${GameCatalog.formatCompactUsd(garageValueUsd)}!"
-                                                    )
-                                                }
-                                                context.startActivity(Intent.createChooser(shareIntent, "Share Spotter Card"))
-                                            },
-                                            colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
-                                            shape = RoundedCornerShape(14.dp),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(48.dp)
-                                        ) {
-                                            Text("SHARE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Garage Value Growth Chart
-                        if (garage.isNotEmpty()) {
-                            item {
-                                ValueGrowthChartCard(
-                                    garage = garage,
-                                    modifier = Modifier.padding(horizontal = 16.dp)
-                                )
-                            }
-                        }
-
-                        // 3-Card Fanned Collector Showcase Spread (cloned from Profile screenshot!)
-                        if (topShowcaseCars.isNotEmpty()) {
-                            item {
-                                FannedShowcaseSpread(
-                                    cars = topShowcaseCars,
-                                    activeCardSkin = user.activeCardSkin
-                                )
-                            }
-                        }
-
-                        // Quick Navigation Cards to Leagues & Medals
-                        item {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                MachinedPanel(
-                                    cornerRadius = 18.dp,
-                                    onClick = { activeSection = ProfileSectionTab.LEAGUES },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text("LEAGUES", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
-                                        Text(LeagueTier.divisionLabel(user.level).uppercase(), style = MaterialTheme.typography.titleMedium, color = LeagueTier.fromLevel(user.level).color, fontWeight = FontWeight.Bold)
-                                        Text("View ladder →", style = MaterialTheme.typography.labelSmall, color = TitaniumSilver)
-                                    }
-                                }
-                                MachinedPanel(
-                                    cornerRadius = 18.dp,
-                                    onClick = { activeSection = ProfileSectionTab.MEDALS },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text("MEDAL CASE", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
-                                        Text("${user.unlockedAchievements.size} / ${GameCatalog.achievements.size}", style = MaterialTheme.typography.titleMedium, color = PureWhiteBright, fontWeight = FontWeight.Bold)
-                                        Text("Open case →", style = MaterialTheme.typography.labelSmall, color = TitaniumSilver)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    ProfileSectionTab.LEAGUES -> {
-                        // Current Season & The Leagues Vertical Timeline (cloned from 01-03-53)
-                        item {
-                            val curTier = LeagueTier.fromLevel(user.level)
-                            val nextTierIdx = (LeagueTier.entries.indexOf(curTier) + 1).coerceAtMost(LeagueTier.entries.lastIndex)
-                            val nextTier = LeagueTier.entries[nextTierIdx]
-                            val nextTierXp = GameCatalog.xpForLevel(nextTier.minLevel)
-                            val xpToNextTier = (nextTierXp - user.xp).coerceAtLeast(0L)
-
-                            MachinedPanel(
-                                cornerRadius = 20.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Text("CURRENT DIVISION", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = LeagueTier.divisionLabel(user.level).uppercase(),
-                                            style = MaterialTheme.typography.displaySmall,
-                                            color = curTier.color,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text("LV ${user.level}", style = MaterialTheme.typography.titleLarge, color = PureWhiteBright, fontWeight = FontWeight.Bold)
-                                    }
-                                    LinearProgressIndicator(
-                                        progress = {
-                                            if (curTier == nextTier) 1f
-                                            else {
-                                                val floorXp = GameCatalog.xpForLevel(curTier.minLevel)
-                                                val span = (nextTierXp - floorXp).coerceAtLeast(1L)
-                                                ((user.xp - floorXp).toFloat() / span.toFloat()).coerceIn(0.05f, 1f)
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(5.dp)
-                                            .clip(RoundedCornerShape(3.dp)),
-                                        color = PureWhiteBright,
-                                        trackColor = Color(0xFF232730)
-                                    )
-                                    Text(
-                                        text = if (curTier == nextTier) "TOP DIVISION REACHED" else "${GameCatalog.formatSpacedNumber(xpToNextTier)} XP TO ${nextTier.label.uppercase()}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TitaniumMuted
-                                    )
-                                }
-                            }
-                        }
-
-                        item {
-                            Text(
-                                text = "T H E   L E A G U E S",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = PureWhiteBright,
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
-                        }
-
-                        items(LeagueTier.entries.reversed(), key = { it.label }) { tier ->
-                            val isCurrent = LeagueTier.fromLevel(user.level) == tier
-                            val reached = user.level >= tier.minLevel
-                            val tierXp = GameCatalog.xpForLevel(tier.minLevel)
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // Timeline Node
-                                Box(
-                                    modifier = Modifier.width(24.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(if (isCurrent) 12.dp else 9.dp)
-                                            .clip(RoundedCornerShape(3.dp))
-                                            .background(if (reached) PureWhiteBright else Color(0xFF252830))
-                                            .border(1.dp, if (isCurrent) CrimsonRed else GraphiteBorder, RoundedCornerShape(3.dp))
-                                    )
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                MachinedPanel(
-                                    cornerRadius = 16.dp,
-                                    borderColor = if (isCurrent) PureWhiteBright else GraphiteBorder,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(14.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            LeagueCrestBadge(tier = tier, size = 38.dp)
-                                            Spacer(Modifier.width(12.dp))
-                                            Column {
-                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                LeagueCrestBadge(
+                                                    tier = leagueTier,
+                                                    size = 78.dp,
+                                                    modifier = Modifier.tactilePress {
+                                                        progressSubTab = ProgressSubTab.LEAGUES
+                                                        activeSection = ProfileSectionTab.PROGRESS
+                                                    }
+                                                )
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
                                                     Text(
-                                                        text = tier.label.uppercase(),
-                                                        style = MaterialTheme.typography.titleMedium,
-                                                        color = if (reached) PureWhiteBright else TitaniumMuted,
+                                                        text = "LV ${user.level}",
+                                                        style = MaterialTheme.typography.displaySmall.copy(fontSize = 27.sp),
+                                                        color = PureWhiteBright,
                                                         fontWeight = FontWeight.Bold
                                                     )
-                                                    if (isCurrent) {
-                                                        Surface(shape = RoundedCornerShape(4.dp), color = PureWhiteBright) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(6.dp),
+                                                            color = PureWhiteBright
+                                                        ) {
                                                             Text(
-                                                                text = "YOU",
-                                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                                                text = "#${myRank ?: "—"} GLOBAL",
+                                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                                                                 color = ObsidianBlack,
                                                                 fontWeight = FontWeight.Bold,
-                                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                                             )
                                                         }
+                                                        Text(
+                                                            text = listOf(user.city, user.country).filter { it.isNotBlank() }.joinToString(", ").uppercase()
+                                                                .ifBlank { "GLOBAL" },
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = TitaniumMuted,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = "${user.totalSpots} VERIFIED   |   ${user.followingUids.size} FOLLOWING",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                                        color = TitaniumSilver
+                                                    )
+                                                }
+                                            }
+
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                MachinedStatTile("${garage.size}", "CARDS", Modifier.weight(1f))
+                                                MachinedStatTile(GameCatalog.formatCompactUsd(garageValueUsd), "VALUE", Modifier.weight(1f))
+                                                MachinedStatTile("${user.spotStreak.coerceAtLeast(user.dailyStreak)}D", "STREAK", Modifier.weight(1f))
+                                            }
+
+                                            if (user.favoriteVehicle.isNotBlank()) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = palette.innerTile,
+                                                    border = BorderStroke(1.dp, palette.border),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                                            Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                                            Spacer(Modifier.width(8.dp))
+                                                            Text(user.favoriteVehicle, style = MaterialTheme.typography.labelMedium, color = PureWhiteBright)
+                                                        }
+                                                        Text("SHOWCASE", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
                                                     }
                                                 }
+                                            }
+
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                OutlinedButton(
+                                                    onClick = { showEditDialog = true },
+                                                    border = BorderStroke(1.dp, palette.borderHighlight),
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(48.dp)
+                                                        .tactilePress()
+                                                ) {
+                                                    Text("EDIT PROFILE", style = MaterialTheme.typography.labelSmall, color = PureWhiteBright)
+                                                }
+                                                MachinedActionButton(
+                                                    text = "SHARE",
+                                                    onClick = {
+                                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                            type = "text/plain"
+                                                            putExtra(
+                                                                Intent.EXTRA_TEXT,
+                                                                "Check out ${user.username} on CARING — Level ${user.level} (${LeagueTier.divisionLabel(user.level)}), ${garage.size} cars valued at ${GameCatalog.formatCompactUsd(garageValueUsd)}!"
+                                                            )
+                                                        }
+                                                        context.startActivity(Intent.createChooser(shareIntent, "Share Spotter Card"))
+                                                    },
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (garage.isNotEmpty()) {
+                                    item {
+                                        ValueGrowthChartCard(
+                                            garage = garage,
+                                            modifier = Modifier.padding(horizontal = 16.dp)
+                                        )
+                                    }
+                                }
+
+                                if (topShowcaseCars.isNotEmpty()) {
+                                    item {
+                                        FannedShowcaseSpread(
+                                            cars = topShowcaseCars,
+                                            activeCardSkin = user.activeCardSkin,
+                                            activeCardHolder = activeCardHolder
+                                        )
+                                    }
+                                }
+
+                                // Quick Category Navigation Tiles
+                                item {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        MachinedPanel(
+                                            cornerRadius = 18.dp,
+                                            onClick = { activeSection = ProfileSectionTab.CUSTOMIZE },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Icon(Icons.Default.Palette, contentDescription = null, tint = palette.accent, modifier = Modifier.size(14.dp))
+                                                    Text("STYLE STUDIO", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                                                }
+                                                Text(appTheme.displayName, style = MaterialTheme.typography.titleSmall, color = PureWhiteBright, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text("Themes & Holders →", style = MaterialTheme.typography.labelSmall, color = TitaniumSilver)
+                                            }
+                                        }
+                                        MachinedPanel(
+                                            cornerRadius = 18.dp,
+                                            onClick = {
+                                                progressSubTab = ProgressSubTab.MEDALS
+                                                activeSection = ProfileSectionTab.PROGRESS
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Icon(Icons.Default.MilitaryTech, contentDescription = null, tint = RarityLegendary, modifier = Modifier.size(14.dp))
+                                                    Text("MEDALS & LEAGUES", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                                                }
+                                                Text("${user.unlockedAchievements.size}/${GameCatalog.achievements.size} • ${LeagueTier.divisionLabel(user.level)}", style = MaterialTheme.typography.titleSmall, color = PureWhiteBright, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text("Open progress →", style = MaterialTheme.typography.labelSmall, color = TitaniumSilver)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        ProfileSectionTab.CUSTOMIZE -> {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
+                                verticalArrangement = Arrangement.spacedBy(18.dp)
+                            ) {
+                                // Active Loadout Summary Bar
+                                item {
+                                    MachinedPanel(
+                                        cornerRadius = 18.dp,
+                                        borderColor = palette.accent.copy(alpha = 0.5f),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text("PERSONALIZATION STUDIO", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
                                                 Text(
-                                                    text = "UNIFORM TIER  •  MIN LV ${tier.minLevel}",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                    text = "Balance: ${user.coins} Coins • Switch themes & protective casings live",
+                                                    style = MaterialTheme.typography.bodySmall,
                                                     color = TitaniumMuted
                                                 )
                                             }
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = palette.innerTile,
+                                                border = BorderStroke(1.dp, palette.accent),
+                                                modifier = Modifier.tactilePress { activeSection = ProfileSectionTab.SHOP }
+                                            ) {
+                                                Text(
+                                                    text = "OPEN SHOP",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = palette.accentBright,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                                )
+                                            }
                                         }
-                                        Text(
-                                            text = "${GameCatalog.formatSpacedNumber(tierXp)} XP",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (reached) PureWhite else TitaniumMuted
-                                        )
                                     }
+                                }
+
+                                // Interactive Theme Chooser
+                                item {
+                                    ThemeChooserSection(
+                                        activeTheme = appTheme,
+                                        unlockedCosmetics = user.unlockedCosmetics,
+                                        userCoins = user.coins,
+                                        onSelectOrUnlockTheme = onSelectOrUnlockTheme,
+                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                    )
+                                }
+
+                                // Interactive Card Holder Chooser with live card casing preview
+                                item {
+                                    CardHolderChooserSection(
+                                        activeHolderId = activeCardHolder,
+                                        activeCardSkin = user.activeCardSkin,
+                                        showcaseCar = topShowcaseCars.firstOrNull(),
+                                        unlockedCosmetics = user.unlockedCosmetics,
+                                        userCoins = user.coins,
+                                        onSelectOrUnlockHolder = onSelectOrUnlockCardHolder,
+                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                    )
                                 }
                             }
                         }
-                    }
 
-                    ProfileSectionTab.MEDALS -> {
-                        // NEXT MEDAL progress box + 3-column METALLIC MEDAL CASE (cloned from 01-03-06)
-                        val lockedList = GameCatalog.achievements.filter { it.key !in user.unlockedAchievements }
-                        val nextMedal = lockedList.firstOrNull()
-                        item {
-                            if (nextMedal != null) {
-                                MachinedPanel(
-                                    cornerRadius = 20.dp,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp)
-                                ) {
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        Text(
-                                            text = "NEXT MEDAL",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = PureWhite,
-                                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
-                                        )
-                                        HorizontalDivider(color = GraphiteBorder)
-                                        Column(
-                                            modifier = Modifier.padding(18.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ProfileSectionTab.SHOP -> {
+                            val filteredShopItems = remember(shopFilter) {
+                                GameCatalog.cosmetics.filter { item ->
+                                    shopFilter.categoryKey == null || item.category == shopFilter.categoryKey
+                                }
+                            }
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                item {
+                                    MachinedPanel(
+                                        cornerRadius = 18.dp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.Default.Whatshot, contentDescription = null, tint = PureWhiteBright, modifier = Modifier.size(16.dp))
-                                                Spacer(Modifier.width(8.dp))
-                                                Text(nextMedal.title.uppercase(), style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("PADDOCK COSMETIC SHOP", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
+                                                Text(
+                                                    text = "${GameCatalog.cosmetics.size} items across Holders, Themes, Skins, Frames & Titles",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = TitaniumMuted
+                                                )
                                             }
-                                            Text(nextMedal.description, style = MaterialTheme.typography.bodyMedium, color = TitaniumSilver)
-                                            Text(
-                                                text = "PAYS +${nextMedal.rewardXp} XP  •  +${nextMedal.rewardCoins} COINS",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = TitaniumMuted
+                                            Spacer(Modifier.width(10.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = palette.innerTile,
+                                                border = BorderStroke(1.dp, palette.border)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(Icons.Default.MonetizationOn, contentDescription = null, tint = RarityLegendary, modifier = Modifier.size(15.dp))
+                                                    Spacer(Modifier.width(5.dp))
+                                                    Text("${user.coins}", style = MaterialTheme.typography.labelMedium, color = PureWhiteBright)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Category Filter Chips
+                                item {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        ShopCategoryFilter.entries.forEach { filter ->
+                                            MachinedPillButton(
+                                                text = filter.label,
+                                                selected = shopFilter == filter,
+                                                onClick = { shopFilter = filter },
+                                                modifier = Modifier.testTag("shop_filter_${filter.name.lowercase()}")
                                             )
                                         }
                                     }
                                 }
-                            }
-                        }
 
-                        item {
-                            MachinedPanel(
-                                cornerRadius = 22.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 18.dp, vertical = 12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text("MEDAL CASE", style = MaterialTheme.typography.labelMedium, color = PureWhite)
-                                        Text("${user.unlockedAchievements.size}/${GameCatalog.achievements.size}", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
-                                    }
-                                    HorizontalDivider(color = GraphiteBorder)
-                                    Column(
-                                        modifier = Modifier.padding(18.dp),
-                                        verticalArrangement = Arrangement.spacedBy(18.dp)
-                                    ) {
-                                        GameCatalog.achievements.chunked(3).forEach { rowAchs ->
+                                // Streak Freeze Consumable Item
+                                if (shopFilter == ShopCategoryFilter.ALL) {
+                                    item {
+                                        val canBuyFreeze = user.streakFreezes < GameCatalog.MAX_STREAK_FREEZES &&
+                                            user.coins >= GameCatalog.STREAK_FREEZE_COST_COINS
+                                        MachinedPanel(
+                                            cornerRadius = 16.dp,
+                                            borderColor = CyanTelemetry.copy(alpha = 0.6f),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp)
+                                        ) {
                                             Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                modifier = Modifier.padding(14.dp),
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                rowAchs.forEach { ach ->
-                                                    val unlocked = ach.key in user.unlockedAchievements
-                                                    MedalTile(
-                                                        achievement = ach,
-                                                        unlocked = unlocked,
-                                                        modifier = Modifier.weight(1f)
+                                                Icon(
+                                                    imageVector = Icons.Default.AcUnit,
+                                                    contentDescription = "Streak Freeze",
+                                                    tint = CyanTelemetry
+                                                )
+                                                Spacer(Modifier.width(12.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = "Streak Freeze (${user.streakFreezes}/${GameCatalog.MAX_STREAK_FREEZES})",
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        color = PureWhiteBright
+                                                    )
+                                                    Text(
+                                                        text = "Auto-shields your Spotter Streak if you miss 1 day.",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = TitaniumMuted
                                                     )
                                                 }
-                                                repeat(3 - rowAchs.size) {
-                                                    Spacer(modifier = Modifier.weight(1f))
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    ProfileSectionTab.SHOP -> {
-                        item {
-                            MachinedPanel(
-                                cornerRadius = 18.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column {
-                                        Text("PADDOCK COSMETIC SHOP", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
-                                        Text("Spend Coins on Card Skins, Frames, Banners & Streak Freezes", style = MaterialTheme.typography.bodySmall, color = TitaniumMuted)
-                                    }
-                                    Surface(shape = RoundedCornerShape(999.dp), color = CarbonInnerTile, border = BorderStroke(1.dp, GraphiteBorder)) {
-                                        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.MonetizationOn, contentDescription = null, tint = RarityLegendary, modifier = Modifier.size(15.dp))
-                                            Spacer(Modifier.width(5.dp))
-                                            Text("${user.coins}", style = MaterialTheme.typography.labelMedium, color = PureWhiteBright)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Streak Freeze Consumable Item
-                        item {
-                            val canBuyFreeze = user.streakFreezes < GameCatalog.MAX_STREAK_FREEZES &&
-                                user.coins >= GameCatalog.STREAK_FREEZE_COST_COINS
-                            MachinedPanel(
-                                cornerRadius = 16.dp,
-                                borderColor = CyanTelemetry.copy(alpha = 0.6f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.AcUnit,
-                                        contentDescription = "Streak Freeze",
-                                        tint = CyanTelemetry
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Streak Freeze (${user.streakFreezes}/${GameCatalog.MAX_STREAK_FREEZES})",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = PureWhiteBright
-                                        )
-                                        Text(
-                                            text = "Auto-shields your Spotter Streak if you miss 1 day.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = TitaniumMuted
-                                        )
-                                    }
-                                    Button(
-                                        onClick = onPurchaseStreakFreeze,
-                                        enabled = canBuyFreeze,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (user.streakFreezes >= GameCatalog.MAX_STREAK_FREEZES) CarbonElevated else PureWhiteBright,
-                                            contentColor = if (user.streakFreezes >= GameCatalog.MAX_STREAK_FREEZES) PureWhite else ObsidianBlack
-                                        ),
-                                        shape = RoundedCornerShape(999.dp),
-                                        modifier = Modifier.testTag("buy_streak_freeze_button")
-                                    ) {
-                                        if (user.streakFreezes >= GameCatalog.MAX_STREAK_FREEZES) {
-                                            Text("MAX", style = MaterialTheme.typography.labelSmall)
-                                        } else {
-                                            Text("${GameCatalog.STREAK_FREEZE_COST_COINS} C", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        items(GameCatalog.cosmetics, key = { it.id }) { item ->
-                            val owned = item.id in user.unlockedCosmetics
-                            val equipped = user.activeFrame == item.id ||
-                                user.activeBackground == item.id ||
-                                user.activeTitle == item.name ||
-                                user.activeCardSkin == item.id
-                            MachinedPanel(
-                                cornerRadius = 16.dp,
-                                borderColor = if (equipped) CrimsonRed else GraphiteBorder,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = if (equipped) Icons.Default.CheckCircle else Icons.Default.ShoppingBag,
-                                        contentDescription = null,
-                                        tint = if (equipped) CrimsonRed else TitaniumSilver
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text("${item.name} (${item.category})", style = MaterialTheme.typography.titleMedium, color = PureWhiteBright)
-                                            if (item.limitedEdition) {
-                                                Spacer(Modifier.width(6.dp))
-                                                Text("LIMITED", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = RarityLegendary)
-                                            }
-                                        }
-                                        Text(item.description, style = MaterialTheme.typography.bodySmall, color = TitaniumMuted)
-                                    }
-                                    Button(
-                                        onClick = { onPurchaseOrEquipCosmetic(item.id) },
-                                        enabled = !equipped && (owned || user.coins >= item.costCoins),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (equipped) CarbonElevated else PureWhiteBright,
-                                            contentColor = if (equipped) PureWhite else ObsidianBlack
-                                        ),
-                                        shape = RoundedCornerShape(999.dp)
-                                    ) {
-                                        if (equipped) {
-                                            Text("EQUIPPED", style = MaterialTheme.typography.labelSmall)
-                                        } else if (owned) {
-                                            Text("EQUIP", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                        } else {
-                                            Text("${item.costCoins} C", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    ProfileSectionTab.SETTINGS -> {
-                        // AI Detector Engine Selector
-                        item {
-                            MachinedPanel(
-                                cornerRadius = 20.dp,
-                                borderColor = CrimsonRed.copy(alpha = 0.65f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                                    .testTag("detector_method_panel")
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 18.dp, vertical = 12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Memory, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(8.dp))
-                                            Text("AI DETECTOR ENGINE", style = MaterialTheme.typography.labelMedium, color = PureWhite)
-                                        }
-                                        Text(
-                                            text = "ACTIVE",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                            color = CrimsonRed,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    HorizontalDivider(color = GraphiteBorder)
-                                    Column(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        DetectorMethod.entries.forEach { method ->
-                                            val selected = detectorMethod == method
-                                            Surface(
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = if (selected) Color(0xFF20161B) else CarbonInnerTile,
-                                                border = BorderStroke(1.dp, if (selected) CrimsonRed else GraphiteBorder),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable { onSelectDetectorMethod(method) }
-                                                    .testTag("detector_method_${method.id}")
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(12.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                Button(
+                                                    onClick = onPurchaseStreakFreeze,
+                                                    enabled = canBuyFreeze,
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = if (user.streakFreezes >= GameCatalog.MAX_STREAK_FREEZES) palette.surfaceElevated else PureWhiteBright,
+                                                        contentColor = if (user.streakFreezes >= GameCatalog.MAX_STREAK_FREEZES) PureWhite else ObsidianBlack
+                                                    ),
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    modifier = Modifier
+                                                        .tactilePress(enabled = canBuyFreeze)
+                                                        .testTag("buy_streak_freeze_button")
                                                 ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.CheckCircle,
-                                                        contentDescription = method.title,
-                                                        tint = if (selected) CrimsonRed else TitaniumMuted.copy(alpha = 0.35f),
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                        Text(
-                                                            text = method.title,
-                                                            style = MaterialTheme.typography.titleSmall,
-                                                            color = if (selected) PureWhiteBright else PureWhite,
-                                                            fontWeight = FontWeight.Bold
-                                                        )
-                                                        Text(
-                                                            text = method.subtitle,
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = TitaniumMuted
-                                                        )
+                                                    if (user.streakFreezes >= GameCatalog.MAX_STREAK_FREEZES) {
+                                                        Text("MAX", style = MaterialTheme.typography.labelSmall)
+                                                    } else {
+                                                        Text("${GameCatalog.STREAK_FREEZE_COST_COINS} C", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                                     }
                                                 }
                                             }
                                         }
                                     }
                                 }
-                            }
-                        }
 
-                        // One-Tap GitHub App Updates Card
-                        item {
-                            MachinedPanel(
-                                cornerRadius = 20.dp,
-                                borderColor = CyanTelemetry.copy(alpha = 0.55f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                                    .testTag("github_update_panel")
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Row(
+                                items(filteredShopItems, key = { it.id }) { item ->
+                                    val owned = item.costCoins == 0L || item.id in user.unlockedCosmetics
+                                    val equipped = user.activeFrame == item.id ||
+                                        user.activeBackground == item.id ||
+                                        user.activeTitle == item.name ||
+                                        user.activeCardSkin == item.id ||
+                                        activeCardHolder == item.id ||
+                                        appTheme.id == item.id
+                                    MachinedPanel(
+                                        cornerRadius = 16.dp,
+                                        borderColor = if (equipped) palette.accent else palette.border,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .padding(horizontal = 16.dp)
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.CloudDownload, contentDescription = null, tint = CyanTelemetry, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(8.dp))
-                                            Text("APP UPDATES", style = MaterialTheme.typography.labelMedium, color = PureWhite)
-                                        }
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                text = "v${BuildConfig.VERSION_NAME} (#${BuildConfig.VERSION_CODE})",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = TitaniumSilver
+                                        Row(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = when {
+                                                    equipped -> Icons.Default.CheckCircle
+                                                    item.category == "CardHolder" -> Icons.Default.Style
+                                                    item.category == "AppTheme" -> Icons.Default.Palette
+                                                    else -> Icons.Default.ShoppingBag
+                                                },
+                                                contentDescription = null,
+                                                tint = if (equipped) palette.accent else TitaniumSilver
                                             )
-                                            IconButton(
-                                                onClick = { showRepoConfigDialog = true },
-                                                modifier = Modifier.testTag("configure_github_repo_button")
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(
+                                                        text = "${item.name} (${item.category})",
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        color = PureWhiteBright,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false)
+                                                    )
+                                                    if (item.limitedEdition) {
+                                                        Spacer(Modifier.width(6.dp))
+                                                        Text("LIMITED", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = RarityLegendary)
+                                                    }
+                                                }
+                                                Text(item.description, style = MaterialTheme.typography.bodySmall, color = TitaniumMuted)
+                                            }
+                                            Spacer(Modifier.width(8.dp))
+                                            Button(
+                                                onClick = {
+                                                    when (item.category) {
+                                                        "AppTheme" -> onSelectOrUnlockTheme(CaringAppTheme.fromId(item.id))
+                                                        "CardHolder" -> onSelectOrUnlockCardHolder(item.id)
+                                                        else -> onPurchaseOrEquipCosmetic(item.id)
+                                                    }
+                                                },
+                                                enabled = !equipped && (owned || user.coins >= item.costCoins),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = if (equipped) palette.surfaceElevated else PureWhiteBright,
+                                                    contentColor = if (equipped) PureWhite else ObsidianBlack
+                                                ),
+                                                shape = RoundedCornerShape(999.dp),
+                                                modifier = Modifier
+                                                    .tactilePress(enabled = !equipped && (owned || user.coins >= item.costCoins))
+                                                    .testTag("shop_item_${item.id}")
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Edit,
-                                                    contentDescription = "Change update repository",
-                                                    tint = TitaniumMuted,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
+                                                when {
+                                                    equipped -> Text("EQUIPPED", style = MaterialTheme.typography.labelSmall)
+                                                    owned -> Text("EQUIP", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                    else -> Text("${item.costCoins} C", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                }
                                             }
                                         }
                                     }
-                                    HorizontalDivider(color = GraphiteBorder)
-                                    Column(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Text(
-                                            text = if (githubRepo.isNotBlank()) {
-                                                "Checks $githubRepo for the latest release, verifies if v${BuildConfig.VERSION_NAME} is the newest build, and opens the latest APK download automatically if an update is available."
-                                            } else {
-                                                "Checks GitHub for the latest release, verifies if v${BuildConfig.VERSION_NAME} is the newest build, and downloads the latest APK when an update is found."
-                                            },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = TitaniumMuted
-                                        )
+                                }
+                            }
+                        }
 
-                                        Button(
-                                            onClick = {
-                                                if (githubRepo.isNotBlank()) {
-                                                    onCheckGithubUpdates(null)
-                                                } else {
-                                                    showRepoConfigDialog = true
-                                                }
-                                            },
-                                            enabled = githubUpdateState !is GitHubUpdateUiState.Checking,
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = PureWhiteBright,
-                                                contentColor = ObsidianBlack
-                                            ),
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(50.dp)
-                                                .testTag("check_github_updates_button")
-                                        ) {
-                                            if (githubUpdateState is GitHubUpdateUiState.Checking) {
-                                                CircularProgressIndicator(
-                                                    color = ObsidianBlack,
-                                                    strokeWidth = 2.dp,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(Modifier.width(8.dp))
-                                                Text("CHECKING LATEST VERSION...", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                            } else {
-                                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
-                                                Spacer(Modifier.width(8.dp))
-                                                Text("CHECK FOR UPDATES", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
+                        ProfileSectionTab.PROGRESS -> {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                                ) {
+                                    SegmentedCapsuleTabs(
+                                        options = ProgressSubTab.entries,
+                                        selected = progressSubTab,
+                                        labelFor = { it.label },
+                                        onSelect = { progressSubTab = it }
+                                    )
+                                }
 
-                                        when (val st = githubUpdateState) {
-                                            is GitHubUpdateUiState.Error -> {
-                                                Surface(
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    color = CrimsonRed.copy(alpha = 0.14f),
-                                                    border = BorderStroke(1.dp, CrimsonRed)
-                                                ) {
-                                                    Text(
-                                                        text = st.message,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = PureWhite,
-                                                        modifier = Modifier.padding(12.dp)
-                                                    )
-                                                }
-                                            }
-                                            is GitHubUpdateUiState.Ready -> {
-                                                val info = st.info
-                                                val badgeColor = if (info.isUpdateAvailable) CrimsonRed else EmeraldSuccess
-                                                Surface(
-                                                    shape = RoundedCornerShape(14.dp),
-                                                    color = CarbonInnerTile,
-                                                    border = BorderStroke(1.dp, badgeColor)
-                                                ) {
-                                                    Column(
-                                                        modifier = Modifier.padding(14.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                AnimatedContent(
+                                    targetState = progressSubTab,
+                                    transitionSpec = {
+                                        if (lowEndMode) EnterTransition.None togetherWith ExitTransition.None
+                                        else fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+                                    },
+                                    label = "progressSubSwitch",
+                                    modifier = Modifier.weight(1f)
+                                ) { subTab ->
+                                    when (subTab) {
+                                        ProgressSubTab.LEAGUES -> {
+                                            val curTier = LeagueTier.fromLevel(user.level)
+                                            val nextTierIdx = (LeagueTier.entries.indexOf(curTier) + 1).coerceAtMost(LeagueTier.entries.lastIndex)
+                                            val nextTier = LeagueTier.entries[nextTierIdx]
+                                            val nextTierXp = GameCatalog.xpForLevel(nextTier.minLevel)
+                                            val xpToNextTier = (nextTierXp - user.xp).coerceAtLeast(0L)
+
+                                            LazyColumn(
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentPadding = PaddingValues(top = 12.dp, bottom = 36.dp),
+                                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                            ) {
+                                                item {
+                                                    MachinedPanel(
+                                                        cornerRadius = 20.dp,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 16.dp)
                                                     ) {
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                                            verticalAlignment = Alignment.CenterVertically
+                                                        Column(
+                                                            modifier = Modifier.padding(18.dp),
+                                                            verticalArrangement = Arrangement.spacedBy(10.dp)
                                                         ) {
-                                                            Text(
-                                                                text = if (info.isUpdateAvailable) {
-                                                                    "NEW VERSION FOUND: v${info.remoteVersionName}"
-                                                                } else {
-                                                                    "UP TO DATE (LATEST: v${info.remoteVersionName})"
+                                                            Text("CURRENT DIVISION", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                Text(
+                                                                    text = LeagueTier.divisionLabel(user.level).uppercase(),
+                                                                    style = MaterialTheme.typography.displaySmall,
+                                                                    color = curTier.color,
+                                                                    fontWeight = FontWeight.Bold
+                                                                )
+                                                                Text("LV ${user.level}", style = MaterialTheme.typography.titleLarge, color = PureWhiteBright, fontWeight = FontWeight.Bold)
+                                                            }
+                                                            LinearProgressIndicator(
+                                                                progress = {
+                                                                    if (curTier == nextTier) 1f
+                                                                    else {
+                                                                        val floorXp = GameCatalog.xpForLevel(curTier.minLevel)
+                                                                        val span = (nextTierXp - floorXp).coerceAtLeast(1L)
+                                                                        ((user.xp - floorXp).toFloat() / span.toFloat()).coerceIn(0.05f, 1f)
+                                                                    }
                                                                 },
-                                                                style = MaterialTheme.typography.labelMedium,
-                                                                color = badgeColor,
-                                                                fontWeight = FontWeight.Bold
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .height(5.dp)
+                                                                    .clip(RoundedCornerShape(3.dp)),
+                                                                color = palette.accent,
+                                                                trackColor = palette.innerTile
                                                             )
                                                             Text(
-                                                                text = info.sourceLabel,
+                                                                text = if (curTier == nextTier) "TOP DIVISION REACHED" else "${GameCatalog.formatSpacedNumber(xpToNextTier)} XP TO ${nextTier.label.uppercase()}",
                                                                 style = MaterialTheme.typography.labelSmall,
                                                                 color = TitaniumMuted
                                                             )
                                                         }
-                                                        if (info.releaseTitle.isNotBlank()) {
-                                                            Text(info.releaseTitle, style = MaterialTheme.typography.titleSmall, color = PureWhiteBright)
-                                                        }
-                                                        Text(
-                                                            text = info.releaseNotes,
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = TitaniumSilver,
-                                                            maxLines = 6,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                        if (info.isUpdateAvailable) {
-                                                            Text(
-                                                                text = "Latest APK download started in your browser/Download Manager — tap the downloaded file to install.",
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = PureWhite
+                                                    }
+                                                }
+
+                                                item {
+                                                    Text(
+                                                        text = "T H E   L E A G U E S",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = PureWhiteBright,
+                                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                                    )
+                                                }
+
+                                                items(LeagueTier.entries.reversed(), key = { it.label }) { tier ->
+                                                    val isCurrent = LeagueTier.fromLevel(user.level) == tier
+                                                    val reached = user.level >= tier.minLevel
+                                                    val tierXp = GameCatalog.xpForLevel(tier.minLevel)
+
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 16.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier.width(24.dp),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(if (isCurrent) 12.dp else 9.dp)
+                                                                    .clip(RoundedCornerShape(3.dp))
+                                                                    .background(if (reached) PureWhiteBright else Color(0xFF252830))
+                                                                    .border(1.dp, if (isCurrent) palette.accent else palette.border, RoundedCornerShape(3.dp))
                                                             )
-                                                            Button(
-                                                                onClick = {
-                                                                    runCatching {
-                                                                        context.startActivity(
-                                                                            Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl))
-                                                                        )
-                                                                    }
-                                                                },
-                                                                colors = ButtonDefaults.buttonColors(
-                                                                    containerColor = CrimsonRed,
-                                                                    contentColor = PureWhiteBright
-                                                                ),
-                                                                shape = RoundedCornerShape(12.dp),
+                                                        }
+                                                        Spacer(Modifier.width(10.dp))
+                                                        MachinedPanel(
+                                                            cornerRadius = 16.dp,
+                                                            borderColor = if (isCurrent) palette.accent else palette.border,
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            Row(
                                                                 modifier = Modifier
                                                                     .fillMaxWidth()
-                                                                    .height(48.dp)
-                                                                    .testTag("download_github_update_button")
+                                                                    .padding(14.dp),
+                                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                                verticalAlignment = Alignment.CenterVertically
                                                             ) {
-                                                                Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                                                Spacer(Modifier.width(8.dp))
-                                                                Text(
-                                                                    text = "DOWNLOAD & INSTALL (${info.assetName})",
-                                                                    style = MaterialTheme.typography.labelSmall,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis
-                                                                )
-                                                            }
-                                                        }
-                                                        if (info.htmlUrl.isNotBlank() && info.htmlUrl != info.downloadUrl) {
-                                                            TextButton(
-                                                                onClick = {
-                                                                    runCatching {
-                                                                        context.startActivity(
-                                                                            Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl))
+                                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                                    LeagueCrestBadge(tier = tier, size = 38.dp)
+                                                                    Spacer(Modifier.width(12.dp))
+                                                                    Column {
+                                                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                                            Text(
+                                                                                text = tier.label.uppercase(),
+                                                                                style = MaterialTheme.typography.titleMedium,
+                                                                                color = if (reached) PureWhiteBright else TitaniumMuted,
+                                                                                fontWeight = FontWeight.Bold
+                                                                            )
+                                                                            if (isCurrent) {
+                                                                                Surface(shape = RoundedCornerShape(4.dp), color = palette.accent) {
+                                                                                    Text(
+                                                                                        text = "YOU",
+                                                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                                                                        color = PureWhiteBright,
+                                                                                        fontWeight = FontWeight.Bold,
+                                                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                                                                    )
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                        Text(
+                                                                            text = "UNIFORM TIER  •  MIN LV ${tier.minLevel}",
+                                                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                                            color = TitaniumMuted
                                                                         )
                                                                     }
-                                                                },
-                                                                modifier = Modifier.align(Alignment.End)
-                                                            ) {
-                                                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = TitaniumSilver, modifier = Modifier.size(14.dp))
-                                                                Spacer(Modifier.width(4.dp))
-                                                                Text("VIEW RELEASE NOTES", style = MaterialTheme.typography.labelSmall, color = TitaniumSilver)
+                                                                }
+                                                                Text(
+                                                                    text = "${GameCatalog.formatSpacedNumber(tierXp)} XP",
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = if (reached) PureWhite else TitaniumMuted
+                                                                )
                                                             }
                                                         }
                                                     }
                                                 }
                                             }
-                                            else -> Unit
+                                        }
+
+                                        ProgressSubTab.MEDALS -> {
+                                            val lockedList = GameCatalog.achievements.filter { it.key !in user.unlockedAchievements }
+                                            val nextMedal = lockedList.firstOrNull()
+                                            LazyColumn(
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentPadding = PaddingValues(top = 12.dp, bottom = 36.dp),
+                                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                                            ) {
+                                                if (nextMedal != null) {
+                                                    item {
+                                                        MachinedPanel(
+                                                            cornerRadius = 20.dp,
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(horizontal = 16.dp)
+                                                        ) {
+                                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                                                Text(
+                                                                    text = "NEXT MEDAL",
+                                                                    style = MaterialTheme.typography.labelMedium,
+                                                                    color = PureWhite,
+                                                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
+                                                                )
+                                                                HorizontalDivider(color = palette.border)
+                                                                Column(
+                                                                    modifier = Modifier.padding(18.dp),
+                                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                                ) {
+                                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                                        Icon(Icons.Default.Whatshot, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                                                        Spacer(Modifier.width(8.dp))
+                                                                        Text(nextMedal.title.uppercase(), style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
+                                                                    }
+                                                                    Text(nextMedal.description, style = MaterialTheme.typography.bodyMedium, color = TitaniumSilver)
+                                                                    Text(
+                                                                        text = "PAYS +${nextMedal.rewardXp} XP  •  +${nextMedal.rewardCoins} COINS",
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = TitaniumMuted
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                item {
+                                                    MachinedPanel(
+                                                        cornerRadius = 22.dp,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 16.dp)
+                                                    ) {
+                                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                                            Row(
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                                                                horizontalArrangement = Arrangement.SpaceBetween
+                                                            ) {
+                                                                Text("MEDAL CASE", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                                                Text("${user.unlockedAchievements.size}/${GameCatalog.achievements.size}", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                                                            }
+                                                            HorizontalDivider(color = palette.border)
+                                                            Column(
+                                                                modifier = Modifier.padding(18.dp),
+                                                                verticalArrangement = Arrangement.spacedBy(18.dp)
+                                                            ) {
+                                                                GameCatalog.achievements.chunked(3).forEach { rowAchs ->
+                                                                    Row(
+                                                                        modifier = Modifier.fillMaxWidth(),
+                                                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                                    ) {
+                                                                        rowAchs.forEach { ach ->
+                                                                            val unlocked = ach.key in user.unlockedAchievements
+                                                                            MedalTile(
+                                                                                achievement = ach,
+                                                                                unlocked = unlocked,
+                                                                                modifier = Modifier.weight(1f)
+                                                                            )
+                                                                        }
+                                                                        repeat(3 - rowAchs.size) {
+                                                                            Spacer(modifier = Modifier.weight(1f))
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // Performance & Low-End Mode Card + Weekly Quota Card
-                        item {
-                            MachinedPanel(
-                                cornerRadius = 20.dp,
-                                borderColor = if (lowEndMode) EmeraldSuccess else GraphiteBorder,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
+                        ProfileSectionTab.SYSTEM -> {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Row(
+                                // In-App Release & Update Checker (zero browser/external redirects)
+                                item {
+                                    MachinedPanel(
+                                        cornerRadius = 20.dp,
+                                        borderColor = palette.secondaryAccent.copy(alpha = 0.55f),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 18.dp, vertical = 12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .padding(horizontal = 16.dp)
+                                            .testTag("github_update_panel")
                                     ) {
-                                        Text(
-                                            text = "PERFORMANCE & GRAPHICS",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = PureWhite
-                                        )
-                                        Text(
-                                            text = if (lowEndMode) "LOW-END ACTIVE" else "STANDARD",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                            color = if (lowEndMode) EmeraldSuccess else CrimsonRed,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(Icons.Default.CloudDownload, contentDescription = null, tint = palette.secondaryAccent, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("IN-APP UPDATES", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                                }
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(
+                                                        text = "v${BuildConfig.VERSION_NAME} (#${BuildConfig.VERSION_CODE})",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = TitaniumSilver
+                                                    )
+                                                    IconButton(
+                                                        onClick = { showRepoConfigDialog = true },
+                                                        modifier = Modifier.testTag("configure_github_repo_button")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Edit,
+                                                            contentDescription = "Change update repository",
+                                                            tint = TitaniumMuted,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            HorizontalDivider(color = palette.border)
+                                            Column(
+                                                modifier = Modifier.padding(16.dp),
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (githubRepo.isNotBlank()) {
+                                                        "Verifies $githubRepo releases and builds/versions.json directly inside CARING without redirecting out to external browsers."
+                                                    } else {
+                                                        "Link owner/CARING once (or set GITHUB_REPO in Secrets) to verify latest releases directly inside the app."
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = TitaniumMuted
+                                                )
+
+                                                Button(
+                                                    onClick = {
+                                                        copiedReleaseUrl = false
+                                                        if (githubRepo.isNotBlank()) {
+                                                            onCheckGithubUpdates(null)
+                                                        } else {
+                                                            showRepoConfigDialog = true
+                                                        }
+                                                    },
+                                                    enabled = githubUpdateState !is GitHubUpdateUiState.Checking,
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = PureWhiteBright,
+                                                        contentColor = ObsidianBlack
+                                                    ),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(50.dp)
+                                                        .tactilePress(enabled = githubUpdateState !is GitHubUpdateUiState.Checking)
+                                                        .testTag("check_github_updates_button")
+                                                ) {
+                                                    if (githubUpdateState is GitHubUpdateUiState.Checking) {
+                                                        CircularProgressIndicator(
+                                                            color = ObsidianBlack,
+                                                            strokeWidth = 2.dp,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Text("CHECKING LATEST VERSION...", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                    } else {
+                                                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Text("CHECK FOR UPDATES", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+
+                                                when (val st = githubUpdateState) {
+                                                    is GitHubUpdateUiState.Error -> {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            color = palette.accent.copy(alpha = 0.14f),
+                                                            border = BorderStroke(1.dp, palette.accent)
+                                                        ) {
+                                                            Text(
+                                                                text = st.message,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = PureWhite,
+                                                                modifier = Modifier.padding(12.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                    is GitHubUpdateUiState.Ready -> {
+                                                        val info = st.info
+                                                        val badgeColor = if (info.isUpdateAvailable) palette.accent else EmeraldSuccess
+                                                        Surface(
+                                                            shape = RoundedCornerShape(14.dp),
+                                                            color = palette.innerTile,
+                                                            border = BorderStroke(1.dp, badgeColor)
+                                                        ) {
+                                                            Column(
+                                                                modifier = Modifier.padding(14.dp),
+                                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                            ) {
+                                                                Row(
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                                    verticalAlignment = Alignment.CenterVertically
+                                                                ) {
+                                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                                        Icon(
+                                                                            imageVector = if (info.isUpdateAvailable) Icons.Default.CloudDownload else Icons.Default.CloudDone,
+                                                                            contentDescription = null,
+                                                                            tint = badgeColor,
+                                                                            modifier = Modifier.size(16.dp)
+                                                                        )
+                                                                        Text(
+                                                                            text = if (info.isUpdateAvailable) {
+                                                                                "NEW VERSION: v${info.remoteVersionName}"
+                                                                            } else {
+                                                                                "UP TO DATE (v${info.remoteVersionName})"
+                                                                            },
+                                                                            style = MaterialTheme.typography.labelMedium,
+                                                                            color = badgeColor,
+                                                                            fontWeight = FontWeight.Bold
+                                                                        )
+                                                                    }
+                                                                    Text(
+                                                                        text = info.sourceLabel,
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = TitaniumMuted
+                                                                    )
+                                                                }
+                                                                if (info.releaseTitle.isNotBlank()) {
+                                                                    Text(info.releaseTitle, style = MaterialTheme.typography.titleSmall, color = PureWhiteBright)
+                                                                }
+                                                                Text(
+                                                                    text = info.releaseNotes,
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = TitaniumSilver,
+                                                                    maxLines = 4,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                                Text(
+                                                                    text = "Package: ${info.assetName} • Staying inside CARING (no external app redirect).",
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = TitaniumMuted
+                                                                )
+                                                                Row(
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                                ) {
+                                                                    OutlinedButton(
+                                                                        onClick = { inAppReleaseNotesInfo = info },
+                                                                        border = BorderStroke(1.dp, palette.borderHighlight),
+                                                                        shape = RoundedCornerShape(10.dp),
+                                                                        modifier = Modifier
+                                                                            .weight(1f)
+                                                                            .testTag("inapp_release_notes_button")
+                                                                    ) {
+                                                                        Icon(Icons.Default.Article, contentDescription = null, tint = PureWhiteBright, modifier = Modifier.size(15.dp))
+                                                                        Spacer(Modifier.width(5.dp))
+                                                                        Text("NOTES", style = MaterialTheme.typography.labelSmall, color = PureWhiteBright)
+                                                                    }
+                                                                    Button(
+                                                                        onClick = {
+                                                                            clipboard.setText(AnnotatedString(info.downloadUrl))
+                                                                            copiedReleaseUrl = true
+                                                                        },
+                                                                        colors = ButtonDefaults.buttonColors(
+                                                                            containerColor = if (copiedReleaseUrl) EmeraldSuccess else palette.accent,
+                                                                            contentColor = PureWhiteBright
+                                                                        ),
+                                                                        shape = RoundedCornerShape(10.dp),
+                                                                        modifier = Modifier
+                                                                            .weight(1f)
+                                                                            .testTag("copy_release_url_button")
+                                                                    ) {
+                                                                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                                        Spacer(Modifier.width(5.dp))
+                                                                        Text(
+                                                                            text = if (copiedReleaseUrl) "COPIED" else "COPY URL",
+                                                                            style = MaterialTheme.typography.labelSmall,
+                                                                            fontWeight = FontWeight.Bold
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    else -> Unit
+                                                }
+                                            }
+                                        }
                                     }
-                                    HorizontalDivider(color = GraphiteBorder)
-                                    Row(
+                                }
+
+                                // AI Detector Engine Selector
+                                item {
+                                    MachinedPanel(
+                                        cornerRadius = 20.dp,
+                                        borderColor = palette.accent.copy(alpha = 0.65f),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(18.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .padding(horizontal = 16.dp)
+                                            .testTag("detector_method_panel")
+                                    ) {
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(Icons.Default.Memory, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("AI DETECTOR ENGINE", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                                }
+                                                Text(
+                                                    text = "ACTIVE",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                    color = palette.accent,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            HorizontalDivider(color = palette.border)
+                                            Column(
+                                                modifier = Modifier.padding(14.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                DetectorMethod.entries.forEach { method ->
+                                                    val selected = detectorMethod == method
+                                                    Surface(
+                                                        shape = RoundedCornerShape(14.dp),
+                                                        color = if (selected) palette.surfaceElevated else palette.innerTile,
+                                                        border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .tactilePress(pressedScale = 0.98f) { onSelectDetectorMethod(method) }
+                                                            .testTag("detector_method_${method.id}")
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.padding(12.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.CheckCircle,
+                                                                contentDescription = method.title,
+                                                                tint = if (selected) palette.accent else TitaniumMuted.copy(alpha = 0.35f),
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                                Text(
+                                                                    text = method.title,
+                                                                    style = MaterialTheme.typography.titleSmall,
+                                                                    color = if (selected) PureWhiteBright else PureWhite,
+                                                                    fontWeight = FontWeight.Bold
+                                                                )
+                                                                Text(
+                                                                    text = method.subtitle,
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = TitaniumMuted
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Performance & Low-End Mode
+                                item {
+                                    MachinedPanel(
+                                        cornerRadius = 20.dp,
+                                        borderColor = if (lowEndMode) EmeraldSuccess else palette.border,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp)
+                                    ) {
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("PERFORMANCE & GRAPHICS", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                                Text(
+                                                    text = if (lowEndMode) "LOW-END ACTIVE" else "STANDARD",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                    color = if (lowEndMode) EmeraldSuccess else palette.accent,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            HorizontalDivider(color = palette.border)
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(18.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .padding(end = 12.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Text("Low-End Device Mode", style = MaterialTheme.typography.titleMedium, color = PureWhiteBright)
+                                                    Text(
+                                                        text = "Disables carbon dot canvas weave, multi-stop gradients, shadows, 3D card flips, and downsamples card bitmaps for smoother FPS.",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = TitaniumMuted
+                                                    )
+                                                }
+                                                Switch(
+                                                    checked = lowEndMode,
+                                                    onCheckedChange = onToggleLowEndMode,
+                                                    colors = SwitchDefaults.colors(checkedTrackColor = EmeraldSuccess),
+                                                    modifier = Modifier.testTag("low_end_mode_switch")
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Weekly Capture Quota
+                                item {
+                                    val weeklyCount = GameCatalog.effectiveWeeklyCaptureCount(user)
+                                    val weeklyRatio = (weeklyCount.toFloat() / GameCatalog.WEEKLY_CAPTURE_LIMIT.toFloat()).coerceIn(0f, 1f)
+                                    val resetIn = GameCatalog.formatWeeklyResetCountdown()
+                                    MachinedPanel(
+                                        cornerRadius = 20.dp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp)
                                     ) {
                                         Column(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .padding(end = 12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            modifier = Modifier.padding(18.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Text(
-                                                text = "Low-End Device Mode",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = PureWhiteBright
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("WEEKLY CAPTURE QUOTA", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                                Text(
+                                                    text = "$weeklyCount / ${GameCatalog.WEEKLY_CAPTURE_LIMIT}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (weeklyCount >= GameCatalog.WEEKLY_CAPTURE_LIMIT) palette.accent else PureWhiteBright,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            LinearProgressIndicator(
+                                                progress = { weeklyRatio.coerceAtLeast(0.02f) },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(5.dp)
+                                                    .clip(RoundedCornerShape(3.dp)),
+                                                color = if (weeklyCount >= GameCatalog.WEEKLY_CAPTURE_LIMIT) palette.accent else PureWhiteBright,
+                                                trackColor = palette.innerTile
                                             )
                                             Text(
-                                                text = "Disables carbon dot canvas weave, multi-stop gradients, shadows, 3D card flips, and downsamples card bitmaps (RGB_565) & CameraX preview for smoother FPS and lower RAM usage.",
+                                                text = "250 live captures max per week • Resets every Monday at 00:00 ($resetIn remaining).",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = TitaniumMuted
                                             )
                                         }
-                                        Switch(
-                                            checked = lowEndMode,
-                                            onCheckedChange = onToggleLowEndMode,
-                                            colors = SwitchDefaults.colors(checkedTrackColor = EmeraldSuccess),
-                                            modifier = Modifier.testTag("low_end_mode_switch")
-                                        )
+                                    }
+                                }
+
+                                // In-App Release Notes
+                                item {
+                                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                        ReleaseNotesSection()
                                     }
                                 }
                             }
                         }
 
-                        item {
-                            val weeklyCount = GameCatalog.effectiveWeeklyCaptureCount(user)
-                            val weeklyRatio = (weeklyCount.toFloat() / GameCatalog.WEEKLY_CAPTURE_LIMIT.toFloat()).coerceIn(0f, 1f)
-                            val resetIn = GameCatalog.formatWeeklyResetCountdown()
-                            MachinedPanel(
-                                cornerRadius = 20.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
+                        ProfileSectionTab.ACCOUNT -> {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text("WEEKLY CAPTURE QUOTA", style = MaterialTheme.typography.labelMedium, color = PureWhite)
-                                        Text(
-                                            text = "$weeklyCount / ${GameCatalog.WEEKLY_CAPTURE_LIMIT}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (weeklyCount >= GameCatalog.WEEKLY_CAPTURE_LIMIT) CrimsonRed else PureWhiteBright,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    LinearProgressIndicator(
-                                        progress = { weeklyRatio.coerceAtLeast(0.02f) },
+                                item {
+                                    MachinedPanel(
+                                        cornerRadius = 20.dp,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(5.dp)
-                                            .clip(RoundedCornerShape(3.dp)),
-                                        color = if (weeklyCount >= GameCatalog.WEEKLY_CAPTURE_LIMIT) CrimsonRed else PureWhiteBright,
-                                        trackColor = Color(0xFF232730)
-                                    )
-                                    Text(
-                                        text = "250 live captures max per week • Resets every Monday at 00:00 ($resetIn remaining).",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TitaniumMuted
-                                    )
-                                }
-                            }
-                        }
-
-                        // Privacy & Account Cards (cloned from 01-02-52, 01-03-10, 01-03-19)
-                        item {
-                            MachinedPanel(
-                                cornerRadius = 20.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Text(
-                                        text = "ACCOUNT & SYNC",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = PureWhite,
-                                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
-                                    )
-                                    HorizontalDivider(color = GraphiteBorder)
-                                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        if (!userEmail.isNullOrBlank()) {
-                                            Surface(
-                                                shape = RoundedCornerShape(12.dp),
-                                                color = CarbonInnerTile,
-                                                border = BorderStroke(1.dp, GraphiteBorder),
-                                                modifier = Modifier.fillMaxWidth()
+                                            .padding(horizontal = 16.dp)
+                                    ) {
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text(
-                                                    text = userEmail,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = PureWhiteBright,
-                                                    textAlign = TextAlign.Center,
-                                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 14.dp)
-                                                )
+                                                Text("ACCOUNT & PRIVACY", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                                TextButton(onClick = { showEditDialog = true }) {
+                                                    Text("EDIT", style = MaterialTheme.typography.labelSmall, color = palette.accent)
+                                                }
+                                            }
+                                            HorizontalDivider(color = palette.border)
+                                            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                if (!userEmail.isNullOrBlank()) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        color = palette.innerTile,
+                                                        border = BorderStroke(1.dp, palette.border),
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Text(
+                                                            text = userEmail,
+                                                            style = MaterialTheme.typography.titleMedium,
+                                                            color = PureWhiteBright,
+                                                            textAlign = TextAlign.Center,
+                                                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 14.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                    Text("SIGN-IN METHOD", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                                                    Text("GOOGLE IDENTITY", style = MaterialTheme.typography.labelSmall, color = PureWhite)
+                                                }
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                    Text("PUBLIC PROFILE & BOARD", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                                                    Switch(
+                                                        checked = user.publicGarage,
+                                                        onCheckedChange = {
+                                                            onUpdateSettings(user.username, user.country, user.city, user.favoriteVehicle, user.shareLocationDefault, it)
+                                                        },
+                                                        colors = SwitchDefaults.colors(checkedTrackColor = palette.accent)
+                                                    )
+                                                }
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                    Text("AUTO-ATTACH LOCATION", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
+                                                    Switch(
+                                                        checked = user.shareLocationDefault,
+                                                        onCheckedChange = {
+                                                            onUpdateSettings(user.username, user.country, user.city, user.favoriteVehicle, it, user.publicGarage)
+                                                        },
+                                                        colors = SwitchDefaults.colors(checkedTrackColor = palette.accent)
+                                                    )
+                                                }
                                             }
                                         }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("SIGN-IN METHOD", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
-                                            Text("GOOGLE IDENTITY", style = MaterialTheme.typography.labelSmall, color = PureWhite)
-                                        }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text("PUBLIC PROFILE & BOARD", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
-                                            Switch(
-                                                checked = user.publicGarage,
-                                                onCheckedChange = {
-                                                    onUpdateSettings(user.username, user.country, user.city, user.favoriteVehicle, user.shareLocationDefault, it)
-                                                },
-                                                colors = SwitchDefaults.colors(checkedTrackColor = CrimsonRed)
-                                            )
-                                        }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text("AUTO-ATTACH LOCATION", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
-                                            Switch(
-                                                checked = user.shareLocationDefault,
-                                                onCheckedChange = {
-                                                    onUpdateSettings(user.username, user.country, user.city, user.favoriteVehicle, it, user.publicGarage)
-                                                },
-                                                colors = SwitchDefaults.colors(checkedTrackColor = CrimsonRed)
-                                            )
+                                    }
+                                }
+
+                                item {
+                                    MachinedPanel(
+                                        cornerRadius = 20.dp,
+                                        borderColor = if (user.flagCount > 0) AmberWarning else palette.border,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(16.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Shield,
+                                                    contentDescription = null,
+                                                    tint = if (user.flagCount == 0L) EmeraldSuccess else AmberWarning
+                                                )
+                                                Spacer(Modifier.width(10.dp))
+                                                Column {
+                                                    Text(
+                                                        text = if (user.flagCount == 0L) "Fair-Play Standing: Verified" else "Review Flags: ${user.flagCount}",
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        color = PureWhiteBright
+                                                    )
+                                                    Text(
+                                                        text = "Perceptual dHash & rate-limit shield active.",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = TitaniumMuted
+                                                    )
+                                                }
+                                            }
+                                            TextButton(onClick = { showAppealDialog = true }) {
+                                                Icon(Icons.Default.Gavel, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("APPEAL", style = MaterialTheme.typography.labelSmall, color = palette.accent)
+                                            }
                                         }
                                     }
                                 }
-                            }
-                        }
 
-                        // Fair-Play Shield & Appeal Card
-                        item {
-                            MachinedPanel(
-                                cornerRadius = 20.dp,
-                                borderColor = if (user.flagCount > 0) AmberWarning else GraphiteBorder,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(16.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                        Icon(
-                                            imageVector = Icons.Default.Shield,
-                                            contentDescription = null,
-                                            tint = if (user.flagCount == 0L) EmeraldSuccess else AmberWarning
+                                item {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = onSignOut,
+                                            border = BorderStroke(1.dp, palette.accent),
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(50.dp)
+                                                .tactilePress()
+                                                .testTag("sign_out_button")
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = palette.accent)
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("SIGN OUT", style = MaterialTheme.typography.labelMedium, color = palette.accent, fontWeight = FontWeight.Bold)
+                                        }
+                                        Text(
+                                            text = "CARING  v${BuildConfig.VERSION_NAME}  (BUILD ${BuildConfig.VERSION_CODE})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TitaniumMuted,
+                                            modifier = Modifier.align(Alignment.CenterHorizontally)
                                         )
-                                        Spacer(Modifier.width(10.dp))
-                                        Column {
-                                            Text(
-                                                text = if (user.flagCount == 0L) "Fair-Play Standing: Verified" else "Review Flags: ${user.flagCount}",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = PureWhiteBright
-                                            )
-                                            Text(
-                                                text = "Perceptual dHash & rate-limit shield active.",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = TitaniumMuted
-                                            )
-                                        }
-                                    }
-                                    TextButton(onClick = { showAppealDialog = true }) {
-                                        Icon(Icons.Default.Gavel, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("APPEAL", style = MaterialTheme.typography.labelSmall, color = CrimsonRed)
                                     }
                                 }
-                            }
-                        }
-
-                        // Release Notes
-                        item {
-                            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                ReleaseNotesSection()
-                            }
-                        }
-
-                        // Sign Out
-                        item {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = onSignOut,
-                                    border = BorderStroke(1.dp, CrimsonRed),
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(50.dp)
-                                        .testTag("sign_out_button")
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = CrimsonRed)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("SIGN OUT", style = MaterialTheme.typography.labelMedium, color = CrimsonRed, fontWeight = FontWeight.Bold)
-                                }
-                                Text(
-                                    text = "CARING  v${BuildConfig.VERSION_NAME}  (BUILD ${BuildConfig.VERSION_CODE})",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TitaniumMuted,
-                                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                                )
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    // In-App Release Notes Viewer Modal (keeps everything strictly inside CARING)
+    inAppReleaseNotesInfo?.let { info ->
+        AlertDialog(
+            onDismissRequest = { inAppReleaseNotesInfo = null },
+            containerColor = palette.surfaceElevated,
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "RELEASE v${info.remoteVersionName}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = PureWhiteBright,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${info.sourceLabel} • ${info.assetName}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.secondaryAccent
+                    )
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (info.releaseTitle.isNotBlank()) {
+                        Text(info.releaseTitle, style = MaterialTheme.typography.titleSmall, color = PureWhiteBright)
+                    }
+                    Text(info.releaseNotes, style = MaterialTheme.typography.bodySmall, color = TitaniumSilver)
+                    HorizontalDivider(color = palette.border)
+                    Text(
+                        text = "Endpoint: ${info.downloadUrl}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TitaniumMuted
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(info.downloadUrl))
+                        copiedReleaseUrl = true
+                        inAppReleaseNotesInfo = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = PureWhiteBright)
+                ) {
+                    Text("COPY LINK", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { inAppReleaseNotesInfo = null }) {
+                    Text("Close", color = TitaniumSilver)
+                }
+            }
+        )
     }
 
     // Edit Profile Dialog
@@ -1378,7 +1662,7 @@ fun ProfileScreen(
 
         AlertDialog(
             onDismissRequest = { showEditDialog = false },
-            containerColor = CarbonElevated,
+            containerColor = palette.surfaceElevated,
             title = { Text("EDIT PROFILE", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1412,11 +1696,11 @@ fun ProfileScreen(
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Default Location Sharing", color = TitaniumSilver, style = MaterialTheme.typography.bodyMedium)
-                        Switch(checked = shareLoc, onCheckedChange = { shareLoc = it }, colors = SwitchDefaults.colors(checkedTrackColor = CrimsonRed))
+                        Switch(checked = shareLoc, onCheckedChange = { shareLoc = it }, colors = SwitchDefaults.colors(checkedTrackColor = palette.accent))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Public Garage & Leaderboards", color = TitaniumSilver, style = MaterialTheme.typography.bodyMedium)
-                        Switch(checked = publicGarage, onCheckedChange = { publicGarage = it }, colors = SwitchDefaults.colors(checkedTrackColor = CrimsonRed))
+                        Switch(checked = publicGarage, onCheckedChange = { publicGarage = it }, colors = SwitchDefaults.colors(checkedTrackColor = palette.accent))
                     }
                 }
             },
@@ -1443,7 +1727,7 @@ fun ProfileScreen(
         var explanation by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showAppealDialog = false },
-            containerColor = CarbonElevated,
+            containerColor = palette.surfaceElevated,
             title = { Text("SUBMIT FAIR-PLAY APPEAL", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1470,7 +1754,7 @@ fun ProfileScreen(
                         onSubmitAppeal(summary, explanation)
                         showAppealDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed)
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
                 ) {
                     Text("Submit Appeal")
                 }
@@ -1481,17 +1765,17 @@ fun ProfileScreen(
         )
     }
 
-    // One-Time Link / Change GitHub Update Repository Dialog
+    // Link / Change GitHub Update Repository Dialog
     if (showRepoConfigDialog) {
         var repoDraft by remember(githubRepo) { mutableStateOf(githubRepo) }
         AlertDialog(
             onDismissRequest = { showRepoConfigDialog = false },
-            containerColor = CarbonElevated,
+            containerColor = palette.surfaceElevated,
             title = { Text("UPDATE REPOSITORY", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Enter your GitHub repository once (e.g. username/CARING). Future clicks on Check for Updates will run automatically.",
+                        text = "Enter your GitHub repository once (e.g. username/CARING). Future clicks on Check for Updates verify directly in-app.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TitaniumMuted
                     )
@@ -1530,13 +1814,14 @@ fun ProfileScreen(
 @Composable
 private fun FannedShowcaseSpread(
     cars: List<VehicleSighting>,
-    activeCardSkin: String = "skin_carbon"
+    activeCardSkin: String = "skin_carbon",
+    activeCardHolder: String = "holder_sleeve"
 ) {
     val lowEndMode = com.example.ui.components.LocalLowEndMode.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(236.dp)
+            .height(250.dp)
             .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -1544,6 +1829,7 @@ private fun FannedShowcaseSpread(
             CollectibleCarCard(
                 sighting = cars[1],
                 activeCardSkin = activeCardSkin,
+                activeCardHolder = activeCardHolder,
                 onClick = {},
                 modifier = Modifier
                     .width(136.dp)
@@ -1555,6 +1841,7 @@ private fun FannedShowcaseSpread(
             CollectibleCarCard(
                 sighting = cars[2],
                 activeCardSkin = activeCardSkin,
+                activeCardHolder = activeCardHolder,
                 onClick = {},
                 modifier = Modifier
                     .width(136.dp)
@@ -1565,6 +1852,7 @@ private fun FannedShowcaseSpread(
         CollectibleCarCard(
             sighting = cars.first(),
             activeCardSkin = activeCardSkin,
+            activeCardHolder = activeCardHolder,
             onClick = {},
             modifier = Modifier
                 .width(152.dp)
@@ -1579,6 +1867,7 @@ private fun MedalTile(
     unlocked: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalCaringPalette.current
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1592,12 +1881,12 @@ private fun MedalTile(
                     if (unlocked) {
                         Brush.verticalGradient(listOf(Color(0xFFF3F4F6), Color(0xFFAEB4C0)))
                     } else {
-                        Brush.verticalGradient(listOf(Color(0xFF1E222A), Color(0xFF13161B)))
+                        Brush.verticalGradient(listOf(palette.surfaceElevated, palette.innerTile))
                     }
                 )
                 .border(
                     1.dp,
-                    if (unlocked) PureWhiteBright else GraphiteBorder,
+                    if (unlocked) PureWhiteBright else palette.border,
                     RoundedCornerShape(16.dp)
                 ),
             contentAlignment = Alignment.Center

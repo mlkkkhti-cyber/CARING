@@ -67,11 +67,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GameCatalog
 import com.example.data.model.RarityTier
-import com.example.ui.theme.CarbonElevated
-import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.GraphiteBorder
-import com.example.ui.theme.GraphiteSpecHighlight
+import com.example.ui.theme.LocalCaringPalette
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.PureWhiteBright
@@ -95,6 +92,7 @@ fun PhotoScanOverlay(
     modifier: Modifier = Modifier
 ) {
     val lowEndMode = LocalLowEndMode.current
+    val palette = LocalCaringPalette.current
     val imgBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
 
     val scanFraction = if (lowEndMode) {
@@ -116,7 +114,7 @@ fun PhotoScanOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ObsidianBlack)
+            .background(palette.background)
             .testTag("photo_scan_overlay")
     ) {
         if (imgBitmap != null) {
@@ -158,6 +156,7 @@ fun PhotoScanOverlay(
             val arcRadius = 10.dp.toPx()
             val stroke = 2.2.dp.toPx()
             val reticleColor = PureWhiteBright.copy(alpha = 0.75f)
+            val beamColor = palette.accent
 
             drawLine(reticleColor, Offset(left + arcRadius, top), Offset(left + cornerLen, top), stroke, cap = StrokeCap.Round)
             drawLine(reticleColor, Offset(left, top + arcRadius), Offset(left, top + cornerLen), stroke, cap = StrokeCap.Round)
@@ -175,15 +174,15 @@ fun PhotoScanOverlay(
             drawLine(reticleColor, Offset(right, bottom - cornerLen), Offset(right, bottom - arcRadius), stroke, cap = StrokeCap.Round)
             drawArc(reticleColor, 0f, 90f, false, Offset(right - arcRadius * 2, bottom - arcRadius * 2), Size(arcRadius * 2, arcRadius * 2), style = Stroke(stroke))
 
-            // Horizontal crimson telemetry scan beam + glow halo
+            // Horizontal telemetry scan beam + glow halo
             val scanY = top + frameH * scanFraction
             drawRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        CrimsonRed.copy(alpha = 0.28f),
-                        CrimsonRed.copy(alpha = 0.55f),
-                        CrimsonRed.copy(alpha = 0.28f),
+                        beamColor.copy(alpha = 0.28f),
+                        beamColor.copy(alpha = 0.58f),
+                        beamColor.copy(alpha = 0.28f),
                         Color.Transparent
                     ),
                     startY = scanY - 38.dp.toPx(),
@@ -193,7 +192,7 @@ fun PhotoScanOverlay(
                 size = Size(frameW - 8.dp.toPx(), 76.dp.toPx())
             )
             drawLine(
-                color = CrimsonRed,
+                color = beamColor,
                 start = Offset(left + 6.dp.toPx(), scanY),
                 end = Offset(right - 6.dp.toPx(), scanY),
                 strokeWidth = 2.6.dp.toPx(),
@@ -212,7 +211,7 @@ fun PhotoScanOverlay(
         Surface(
             shape = RoundedCornerShape(999.dp),
             color = ObsidianBlack.copy(alpha = 0.84f),
-            border = BorderStroke(1.dp, CrimsonRed.copy(alpha = 0.8f)),
+            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.85f)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 116.dp)
@@ -223,7 +222,7 @@ fun PhotoScanOverlay(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 CircularProgressIndicator(
-                    color = CrimsonRed,
+                    color = palette.accent,
                     strokeWidth = 2.dp,
                     modifier = Modifier.size(16.dp)
                 )
@@ -312,7 +311,8 @@ fun RarityRevealCard(
             Color(0xFF13151A)
         )
     )
-    val borderColor = if (revealed) rarity.color.copy(alpha = 0.85f) else GraphiteSpecHighlight
+    val palette = LocalCaringPalette.current
+    val borderColor = if (revealed) rarity.color.copy(alpha = 0.85f) else palette.borderHighlight
 
     Surface(
         modifier = modifier
@@ -322,8 +322,8 @@ fun RarityRevealCard(
                 scaleX = scale
                 scaleY = scale
             }
+            .tactilePress(pressedScale = 0.96f, onClick = onTap)
             .clip(RoundedCornerShape(24.dp))
-            .clickable(onClick = onTap)
             .testTag("rarity_reveal_card"),
         shape = RoundedCornerShape(24.dp),
         color = Color.Transparent,
@@ -414,11 +414,12 @@ fun DiscoveryAndXpFlipCard(
     val gaugeProgress = ((projectedXp - curBase).toFloat() / span.toFloat()).coerceIn(0f, 1f)
     val toNext = (nextBase - projectedXp).coerceAtLeast(0L)
 
+    val palette = LocalCaringPalette.current
     val metalBrush = Brush.verticalGradient(
         listOf(
-            Color(0xFF252830),
-            Color(0xFF181A20),
-            Color(0xFF111317)
+            palette.surfaceCard,
+            palette.surfaceElevated,
+            palette.surface
         )
     )
 
@@ -430,8 +431,8 @@ fun DiscoveryAndXpFlipCard(
                 rotationY = if (lowEndMode) 0f else rotation
                 cameraDistance = 12f * density
             }
+            .tactilePress(pressedScale = 0.97f, onClick = onFlip)
             .clip(RoundedCornerShape(24.dp))
-            .clickable(onClick = onFlip)
             .testTag("discovery_flip_card"),
         shape = RoundedCornerShape(24.dp),
         color = Color.Transparent,
@@ -473,9 +474,9 @@ fun DiscoveryAndXpFlipCard(
                         .size(72.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(
-                            Brush.verticalGradient(listOf(Color(0xFF343844), Color(0xFF1D2028)))
+                            Brush.verticalGradient(listOf(palette.surfaceCard, palette.innerTile))
                         )
-                        .border(1.2.dp, if (isNewModel) EmeraldSuccess else GraphiteSpecHighlight, RoundedCornerShape(18.dp)),
+                        .border(1.2.dp, if (isNewModel) EmeraldSuccess else palette.borderHighlight, RoundedCornerShape(18.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -615,10 +616,12 @@ fun CatchCollectiblePreviewCard(
     locationCity: String,
     badgeLabel: String? = null,
     activeCardSkin: String = "skin_carbon",
+    activeCardHolder: String = "holder_sleeve",
     paintColor: String = "",
     modifier: Modifier = Modifier
 ) {
     val lowEndMode = LocalLowEndMode.current
+    val palette = LocalCaringPalette.current
     val imgBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
     val dateLabel = remember {
         SimpleDateFormat("MMM d yyyy", Locale.US).format(Date()).uppercase()
@@ -626,152 +629,159 @@ fun CatchCollectiblePreviewCard(
     val serialText = qualityScore.coerceIn(1, 999).toString().padStart(3, '0')
     val skin = resolveCardSkinVisuals(activeCardSkin, craftedFoil = false, fallbackAccent = rarity.color)
 
-    Surface(
+    CardHolderFrame(
+        holderId = activeCardHolder,
+        accentColor = skin.accentColor,
+        compact = false,
         modifier = modifier
             .widthIn(max = 316.dp)
-            .fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = Color(0xFF14161C),
-        border = if (!lowEndMode && skin.hasHoloSheen) BorderStroke(1.8.dp, skin.borderBrush) else BorderStroke(1.6.dp, rarity.color.copy(alpha = 0.85f)),
-        shadowElevation = if (lowEndMode) 0.dp else 18.dp
+            .fillMaxWidth()
     ) {
-        Column {
-            // Photo Header
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(248.dp)
-                    .background(Color(0xFF0A0B0E))
-            ) {
-                if (imgBitmap != null) {
-                    Image(
-                        bitmap = imgBitmap,
-                        contentDescription = "$manufacturer $modelTitle",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = ObsidianBlack.copy(alpha = 0.8f),
-                    border = BorderStroke(0.8.dp, GraphiteBorder),
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = palette.surface,
+            border = if (!lowEndMode && skin.hasHoloSheen) BorderStroke(1.8.dp, skin.borderBrush) else BorderStroke(1.6.dp, rarity.color.copy(alpha = 0.85f)),
+            shadowElevation = if (lowEndMode) 0.dp else 18.dp
+        ) {
+            Column {
+                // Photo Header
+                Box(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(10.dp)
+                        .fillMaxWidth()
+                        .height(248.dp)
+                        .background(palette.background)
                 ) {
-                    Text(
-                        text = serialText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = PureWhite,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                    )
-                }
-                if (!badgeLabel.isNullOrBlank()) {
+                    if (imgBitmap != null) {
+                        Image(
+                            bitmap = imgBitmap,
+                            contentDescription = "$manufacturer $modelTitle",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = ObsidianBlack.copy(alpha = 0.82f),
-                        border = BorderStroke(0.8.dp, CrimsonRed.copy(alpha = 0.8f)),
+                        color = ObsidianBlack.copy(alpha = 0.8f),
+                        border = BorderStroke(0.8.dp, palette.border),
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
+                            .align(Alignment.TopStart)
                             .padding(10.dp)
                     ) {
                         Text(
-                            text = badgeLabel.uppercase(),
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                            color = PureWhiteBright,
+                            text = serialText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = PureWhite,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                         )
                     }
+                    if (!badgeLabel.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = ObsidianBlack.copy(alpha = 0.82f),
+                            border = BorderStroke(0.8.dp, palette.accent.copy(alpha = 0.8f)),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp)
+                        ) {
+                            Text(
+                                text = badgeLabel.uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                color = PureWhiteBright,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                 }
-            }
 
-            // Rarity Strip + 7 LED Segments
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(rarity.color.copy(alpha = 0.18f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = rarity.label.uppercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp, fontSize = 10.sp),
-                    color = rarity.color,
-                    fontWeight = FontWeight.Bold
-                )
-                RaritySegmentMeter(rarity = rarity)
-            }
-
-            HorizontalDivider(thickness = 1.dp, color = rarity.color.copy(alpha = 0.35f))
-
-            // Make / Model / Caught Footer
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(rarity.color.copy(alpha = 0.09f), Color(0xFF101216))
-                        )
-                    )
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Text(
-                    text = manufacturer.uppercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
-                    color = TitaniumMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = modelTitle.ifBlank { "Vehicle" },
-                    style = MaterialTheme.typography.titleLarge,
-                    color = PureWhiteBright,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (subtitle.isNotBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TitaniumSilver,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (paintColor.isNotBlank()) {
-                    Text(
-                        text = "Paint: $paintColor",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = skin.accentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                HorizontalDivider(color = GraphiteBorder.copy(alpha = 0.7f))
-                Spacer(Modifier.height(4.dp))
+                // Rarity Strip + 7 LED Segments
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(rarity.color.copy(alpha = 0.18f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (locationCity.isNotBlank()) "CAUGHT  $dateLabel  •  ${locationCity.uppercase()}" else "CAUGHT  $dateLabel",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.9.sp),
+                        text = rarity.label.uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp, fontSize = 10.sp),
+                        color = rarity.color,
+                        fontWeight = FontWeight.Bold
+                    )
+                    RaritySegmentMeter(rarity = rarity)
+                }
+
+                HorizontalDivider(thickness = 1.dp, color = rarity.color.copy(alpha = 0.35f))
+
+                // Make / Model / Caught Footer
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(rarity.color.copy(alpha = 0.09f), palette.surface)
+                            )
+                        )
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = manufacturer.uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
                         color = TitaniumMuted,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.width(8.dp))
-                    CaringApexEmblem(
-                        modifier = Modifier.size(13.dp),
-                        tint = PureWhite.copy(alpha = 0.78f),
-                        sparkColor = CrimsonRed
+                    Text(
+                        text = modelTitle.ifBlank { "Vehicle" },
+                        style = MaterialTheme.typography.titleLarge,
+                        color = PureWhiteBright,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    if (subtitle.isNotBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TitaniumSilver,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (paintColor.isNotBlank()) {
+                        Text(
+                            text = "Paint: $paintColor",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = skin.accentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    HorizontalDivider(color = palette.border.copy(alpha = 0.7f))
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (locationCity.isNotBlank()) "CAUGHT  $dateLabel  •  ${locationCity.uppercase()}" else "CAUGHT  $dateLabel",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.9.sp),
+                            color = TitaniumMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        CaringApexEmblem(
+                            modifier = Modifier.size(13.dp),
+                            tint = PureWhite.copy(alpha = 0.78f),
+                            sparkColor = palette.accent
+                        )
+                    }
                 }
             }
         }

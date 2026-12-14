@@ -127,7 +127,7 @@ class CaringRepository(
                     "activeFrame" to "carbon_std",
                     "activeBackground" to "obsidian",
                     "activeCardSkin" to "skin_carbon",
-                    "unlockedCosmetics" to listOf("carbon_std", "obsidian", "title_street", "skin_carbon"),
+                    "unlockedCosmetics" to listOf("carbon_std", "obsidian", "title_street", "skin_carbon", "holder_sleeve", "theme_obsidian_crimson"),
                     "unlockedAchievements" to emptyList<String>(),
                     "followingUids" to emptyList<String>(),
                     "wishlistModels" to emptyList<String>(),
@@ -1016,7 +1016,7 @@ class CaringRepository(
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
         val item = GameCatalog.cosmetics.firstOrNull { it.id == itemId }
             ?: return Result.failure(IllegalArgumentException("Unknown cosmetic item"))
-        val alreadyOwned = itemId in user.unlockedCosmetics
+        val alreadyOwned = item.costCoins == 0L || itemId in user.unlockedCosmetics
         if (!alreadyOwned && user.coins < item.costCoins) {
             return Result.failure(IllegalStateException("Insufficient coins (${item.costCoins} required)"))
         }

@@ -318,4 +318,24 @@ class ExampleUnitTest {
     assertEquals(DetectorMethod.SINGLE_SHOT_HYDROGEN, DetectorMethod.fromId("single_shot_hydrogen"))
     assertEquals(DetectorMethod.TURBO_LITE_35, DetectorMethod.fromId("turbo_lite_35"))
   }
+
+  @Test
+  fun appThemesCardHoldersAndExpandedCosmeticsMatchCatalogRules() {
+    assertEquals(5, com.example.ui.theme.CaringAppTheme.entries.size)
+    assertEquals(com.example.ui.theme.CaringAppTheme.OBSIDIAN_CRIMSON, com.example.ui.theme.CaringAppTheme.fromId(null))
+    assertEquals(com.example.ui.theme.CaringAppTheme.OBSIDIAN_CRIMSON, com.example.ui.theme.CaringAppTheme.fromId("missing_theme"))
+    assertEquals(com.example.ui.theme.CaringAppTheme.PAPAYA_TRACK, com.example.ui.theme.CaringAppTheme.fromId("theme_papaya_track"))
+
+    // Firestore security rule cap allows up to 40 unlocked cosmetics per user profile
+    assertTrue(GameCatalog.cosmetics.size <= 40)
+    assertTrue(GameCatalog.cosmetics.any { it.category == "CardHolder" && it.id == "holder_sleeve" })
+    assertTrue(GameCatalog.cosmetics.count { it.category == "CardHolder" } >= 6)
+    assertTrue(GameCatalog.cosmetics.any { it.category == "AppTheme" && it.id == "theme_obsidian_crimson" })
+    assertEquals(5, GameCatalog.cosmetics.count { it.category == "AppTheme" })
+
+    val starter = com.example.data.model.PrivateUser()
+    assertTrue("holder_sleeve" in starter.unlockedCosmetics)
+    assertTrue("theme_obsidian_crimson" in starter.unlockedCosmetics)
+    assertTrue("skin_carbon" in starter.unlockedCosmetics)
+  }
 }

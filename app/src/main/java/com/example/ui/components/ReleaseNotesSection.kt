@@ -40,6 +40,19 @@ data class AppReleaseEntry(
 
 private val appReleaseEntries = listOf(
     AppReleaseEntry(
+        versionName = "1.9",
+        versionCode = 10,
+        title = "Studio Personalization, Theme & Card Holder Choosers, Categorized Hub",
+        changes = listOf(
+            "Polished UI motion & tactile feedback with spring-press buttons, smooth tab/screen transitions, and unified machined accent styling across every screen.",
+            "Added Live App Theme Chooser with 5 selectable motorsport palettes (Obsidian Crimson, Monaco Midnight, British Racing Green, Papaya Track, Frost Titanium) persisted locally and unlockable in the Paddock Shop.",
+            "Added Card Holder Chooser with 6 collector casings (Track Sleeve, One-Touch Mag Case, Graded Telemetry Slab, Paddock Crimson Loader, Forged Carbon Vault, 24K Concours Display) rendered around cards in Garage, Cardex, Showcase, Catch Reveal, and Card Viewer.",
+            "Expanded the Paddock Shop to 34 personalization items across Frames, Banners, Titles, Card Skins, Card Holders, and App Themes with category filter pills.",
+            "Reorganized screens by category across Profile (Overview, Customize, Shop, Progress, System, Account), Garage filter pills, Cardex (Sets, Makes, Wishlist, All), and Events (Daily & Bounty, Weekly Ops, Quota & Bonus).",
+            "Kept update checks, full release notes inspection, and release URL copying strictly inside CARING with zero redirects to external browsers or apps."
+        )
+    ),
+    AppReleaseEntry(
         versionName = "1.8",
         versionCode = 9,
         title = "One-Tap Automatic Update Check & Latest APK Download",

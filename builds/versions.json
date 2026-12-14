@@ -1,9 +1,27 @@
 {
   "app": "CARING",
   "applicationId": "com.aistudio.caring.vxkmqp",
-  "latestVersion": "1.8",
-  "latestVersionCode": 9,
+  "latestVersion": "1.9",
+  "latestVersionCode": 10,
   "versions": [
+    {
+      "versionName": "1.9",
+      "versionCode": 10,
+      "date": "2026-12-14",
+      "title": "Studio Personalization, Theme & Card Holder Choosers, Categorized Hub",
+      "variant": "debug",
+      "apk": "CARING-v1.9-code10-debug.apk",
+      "modifications": [
+        "Upgraded UI responsiveness with tactile spring-press controls, smoother AnimatedContent and NavHost transitions, and consistent dynamic theme palette styling.",
+        "Added a live App Theme Chooser featuring 5 motorsport palettes (Obsidian Crimson, Monaco Midnight, British Racing Green, Papaya Track, Frost Titanium).",
+        "Added a Card Holder Chooser with 6 protective collector casings rendered on collectible cards across Garage, Cardex, Profile Fanned Showcase, Catch Reveal, and Card Viewer.",
+        "Expanded the Paddock Shop to 34 items across Frames, Banners, Titles, Card Skins, Card Holders, and App Themes with category filter pills.",
+        "Organized pages cleanly by category across Profile (Overview, Customize, Shop, Progress, System, Account), Garage category chips, Cardex (Sets, Makes, Wishlist, All), and Events (Daily & Bounty, Weekly Ops, Quota & Bonus)."
+      ],
+      "fixes": [
+        "Removed external browser/app redirects from the update checker: release checks, changelog inspection, and release URL copying all stay inside CARING."
+      ]
+    },
     {
       "versionName": "1.8",
       "versionCode": 9,

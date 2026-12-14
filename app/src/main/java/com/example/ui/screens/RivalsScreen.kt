@@ -90,20 +90,17 @@ import com.example.data.model.VehicleSighting
 import com.example.ui.components.Base64VehicleImage
 import com.example.ui.components.CaringTopBar
 import com.example.ui.components.LeagueCrestBadge
+import com.example.ui.components.MachinedActionButton
 import com.example.ui.components.MachinedIconButton
 import com.example.ui.components.MachinedPanel
 import com.example.ui.components.RaritySegmentMeter
 import com.example.ui.components.SegmentedCapsuleTabs
 import com.example.ui.components.SpotterMapSection
+import com.example.ui.components.tactilePress
 import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.CarbonCard
-import com.example.ui.theme.CarbonElevated
-import com.example.ui.theme.CarbonInnerTile
-import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.CyanTelemetry
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.GraphiteBorder
-import com.example.ui.theme.GraphiteSpecHighlight
+import com.example.ui.theme.LocalCaringPalette
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.PureWhiteBright
@@ -152,6 +149,7 @@ fun RivalsScreen(
     onOpenCamera: () -> Unit
 ) {
     val context = LocalContext.current
+    val palette = LocalCaringPalette.current
     var activeTab by remember { mutableStateOf(RivalsTab.FEED) }
     var boardScope by remember { mutableStateOf(BoardScope.ALL_TIME) }
     var regionFilter by remember { mutableStateOf("Global") }
@@ -251,7 +249,7 @@ fun RivalsScreen(
                             Icon(
                                 imageVector = Icons.Default.Language,
                                 contentDescription = "Live Web Spec Encyclopedia",
-                                tint = CrimsonRed,
+                                tint = palette.accent,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -260,9 +258,9 @@ fun RivalsScreen(
                     Box {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = CarbonElevated,
-                            border = BorderStroke(1.dp, GraphiteBorder),
-                            modifier = Modifier.clickable { showRegionMenu = true }
+                            color = palette.surfaceElevated,
+                            border = BorderStroke(1.dp, palette.border),
+                            modifier = Modifier.tactilePress { showRegionMenu = true }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -276,11 +274,11 @@ fun RivalsScreen(
                         DropdownMenu(
                             expanded = showRegionMenu,
                             onDismissRequest = { showRegionMenu = false },
-                            modifier = Modifier.background(CarbonElevated)
+                            modifier = Modifier.background(palette.surfaceElevated)
                         ) {
                             listOf("Global", "Country", "City", "Friends").forEach { scopeOpt ->
                                 DropdownMenuItem(
-                                    text = { Text(scopeOpt, color = if (scopeOpt == regionFilter) CrimsonRed else PureWhite) },
+                                    text = { Text(scopeOpt, color = if (scopeOpt == regionFilter) palette.accent else PureWhite) },
                                     onClick = {
                                         regionFilter = scopeOpt
                                         showRegionMenu = false
@@ -298,7 +296,7 @@ fun RivalsScreen(
                 if (discoverState is DataUiState.Loading) {
                     item {
                         Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = CrimsonRed)
+                            CircularProgressIndicator(color = palette.accent)
                         }
                     }
                 } else if (filteredPosts.isEmpty()) {
@@ -320,13 +318,10 @@ fun RivalsScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TitaniumMuted
                                 )
-                                Button(
-                                    onClick = onOpenCamera,
-                                    colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
-                                    shape = RoundedCornerShape(999.dp)
-                                ) {
-                                    Text("SPOT NOW", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                }
+                                MachinedActionButton(
+                                    text = "SPOT NOW",
+                                    onClick = onOpenCamera
+                                )
                             }
                         }
                     }
@@ -378,9 +373,9 @@ fun RivalsScreen(
                                         // Tactile Fire Reaction Button
                                         Surface(
                                             shape = RoundedCornerShape(10.dp),
-                                            color = if (isLiked) CrimsonRed.copy(alpha = 0.22f) else Color(0xFF14171D),
-                                            border = BorderStroke(1.dp, if (isLiked) CrimsonRed else GraphiteBorder),
-                                            modifier = Modifier.clickable { onToggleLike(post.id) }
+                                            color = if (isLiked) palette.accent.copy(alpha = 0.22f) else palette.innerTile,
+                                            border = BorderStroke(1.dp, if (isLiked) palette.accent else palette.border),
+                                            modifier = Modifier.tactilePress { onToggleLike(post.id) }
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -389,7 +384,7 @@ fun RivalsScreen(
                                                 Icon(
                                                     imageVector = if (isLiked) Icons.Default.LocalFireDepartment else Icons.Outlined.LocalFireDepartment,
                                                     contentDescription = "Fire reaction",
-                                                    tint = if (isLiked) CrimsonRed else TitaniumSilver,
+                                                    tint = if (isLiked) palette.accent else TitaniumSilver,
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                                 if (post.likesCount > 0L) {
@@ -405,9 +400,9 @@ fun RivalsScreen(
                                         // Tactile Comment Button
                                         Surface(
                                             shape = RoundedCornerShape(10.dp),
-                                            color = Color(0xFF14171D),
-                                            border = BorderStroke(1.dp, GraphiteBorder),
-                                            modifier = Modifier.clickable { activeCommentPost = post }
+                                            color = palette.innerTile,
+                                            border = BorderStroke(1.dp, palette.border),
+                                            modifier = Modifier.tactilePress { activeCommentPost = post }
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -543,7 +538,7 @@ fun RivalsScreen(
                                 modifier = Modifier
                                     .height(64.dp)
                                     .padding(horizontal = 12.dp),
-                                color = GraphiteBorder
+                                color = palette.border
                             )
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -602,7 +597,7 @@ fun RivalsScreen(
                                 Icon(
                                     imageVector = Icons.Default.Search,
                                     contentDescription = "Search Leaderboard",
-                                    tint = if (showSearchField) CrimsonRed else PureWhite,
+                                    tint = if (showSearchField) palette.accent else PureWhite,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -615,8 +610,8 @@ fun RivalsScreen(
                                 placeholder = { Text("Search spotter or city...", color = TitaniumMuted) },
                                 singleLine = true,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = CrimsonRed,
-                                    unfocusedBorderColor = GraphiteBorder,
+                                    focusedBorderColor = palette.accent,
+                                    unfocusedBorderColor = palette.border,
                                     focusedTextColor = PureWhite,
                                     unfocusedTextColor = PureWhite
                                 ),
@@ -630,7 +625,7 @@ fun RivalsScreen(
                 if (leaderboardState is DataUiState.Loading) {
                     item {
                         Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = CrimsonRed)
+                            CircularProgressIndicator(color = palette.accent)
                         }
                     }
                 } else {
@@ -643,7 +638,7 @@ fun RivalsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(if (isMe) CarbonElevated else Color.Transparent)
+                                .background(if (isMe) palette.surfaceElevated else Color.Transparent)
                                 .padding(horizontal = 18.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -705,7 +700,7 @@ fun RivalsScreen(
                                     Icon(
                                         imageVector = if (isFollowing) Icons.Default.PersonRemove else Icons.Default.PersonAdd,
                                         contentDescription = if (isFollowing) "Unfollow" else "Follow",
-                                        tint = if (isFollowing) CrimsonRed else TitaniumMuted,
+                                        tint = if (isFollowing) palette.accent else TitaniumMuted,
                                         modifier = Modifier.size(17.dp)
                                     )
                                 }
@@ -713,7 +708,7 @@ fun RivalsScreen(
                                 Spacer(Modifier.width(10.dp))
                             }
                         }
-                        HorizontalDivider(color = GraphiteBorder.copy(alpha = 0.45f), modifier = Modifier.padding(horizontal = 16.dp))
+                        HorizontalDivider(color = palette.border.copy(alpha = 0.45f), modifier = Modifier.padding(horizontal = 16.dp))
                     }
                 }
             }
@@ -738,7 +733,7 @@ fun RivalsScreen(
                     }
                     MachinedPanel(
                         cornerRadius = 20.dp,
-                        borderColor = if (myCrew != null) CyanTelemetry.copy(alpha = 0.65f) else GraphiteBorder,
+                        borderColor = if (myCrew != null) CyanTelemetry.copy(alpha = 0.65f) else palette.border,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
@@ -757,7 +752,7 @@ fun RivalsScreen(
                                         Icon(Icons.Default.Groups, contentDescription = null, tint = CyanTelemetry, modifier = Modifier.size(20.dp))
                                         Text("[${myCrew.tag}] ${myCrew.name.uppercase()}", style = MaterialTheme.typography.titleMedium, color = PureWhiteBright, fontWeight = FontWeight.Bold)
                                     }
-                                    Surface(shape = RoundedCornerShape(999.dp), color = CarbonInnerTile) {
+                                    Surface(shape = RoundedCornerShape(999.dp), color = palette.innerTile) {
                                         Text(
                                             text = "${myCrew.memberUids.size}/${GameCatalog.MAX_CREW_MEMBERS} MEMBERS",
                                             style = MaterialTheme.typography.labelSmall,
@@ -783,11 +778,11 @@ fun RivalsScreen(
                                 }
                                 OutlinedButton(
                                     onClick = { onLeaveCrew(myCrew) },
-                                    border = BorderStroke(1.dp, CrimsonRed.copy(alpha = 0.8f)),
+                                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.8f)),
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().tactilePress()
                                 ) {
-                                    Text("LEAVE CREW", style = MaterialTheme.typography.labelSmall, color = CrimsonRed, fontWeight = FontWeight.Bold)
+                                    Text("LEAVE CREW", style = MaterialTheme.typography.labelSmall, color = palette.accent, fontWeight = FontWeight.Bold)
                                 }
                             } else {
                                 Row(
@@ -806,8 +801,9 @@ fun RivalsScreen(
                                     Spacer(Modifier.width(8.dp))
                                     Button(
                                         onClick = { showCreateCrewDialog = true },
-                                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
-                                        shape = RoundedCornerShape(12.dp)
+                                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.tactilePress()
                                     ) {
                                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
@@ -836,7 +832,7 @@ fun RivalsScreen(
                             Text("WEEKLY CREW WARS", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
                             if (crewsState is DataUiState.Loading) {
                                 Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(color = CrimsonRed, modifier = Modifier.size(22.dp))
+                                    CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(22.dp))
                                 }
                             } else if (sortedCrews.isEmpty()) {
                                 Text(
@@ -850,8 +846,8 @@ fun RivalsScreen(
                                     val canJoin = currentUser?.crewId.isNullOrBlank() && crew.memberUids.size < GameCatalog.MAX_CREW_MEMBERS
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = CarbonInnerTile,
-                                        border = BorderStroke(1.dp, if (isInCrew) CyanTelemetry else GraphiteBorder),
+                                        color = palette.innerTile,
+                                        border = BorderStroke(1.dp, if (isInCrew) CyanTelemetry else palette.border),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
@@ -879,7 +875,7 @@ fun RivalsScreen(
                                                     onClick = { onJoinCrew(crew) },
                                                     colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
                                                     shape = RoundedCornerShape(10.dp),
-                                                    modifier = Modifier.height(34.dp)
+                                                    modifier = Modifier.height(34.dp).tactilePress()
                                                 ) {
                                                     Text("JOIN", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                                 }
@@ -919,7 +915,7 @@ fun RivalsScreen(
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).tactilePress()
                                 ) {
                                     Text("COUNTRY BOARD", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                 }
@@ -928,9 +924,9 @@ fun RivalsScreen(
                                         regionFilter = "Friends"
                                         activeTab = RivalsTab.BOARD
                                     },
-                                    border = BorderStroke(1.dp, GraphiteSpecHighlight),
+                                    border = BorderStroke(1.dp, palette.borderHighlight),
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).tactilePress()
                                 ) {
                                     Text("FOLLOWING", style = MaterialTheme.typography.labelSmall, color = PureWhiteBright)
                                 }
@@ -981,7 +977,7 @@ fun RivalsScreen(
         var crewTag by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showCreateCrewDialog = false },
-            containerColor = CarbonElevated,
+            containerColor = palette.surfaceElevated,
             title = { Text("Found a Spotter Crew", color = PureWhiteBright) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1013,7 +1009,7 @@ fun RivalsScreen(
                         showCreateCrewDialog = false
                     },
                     enabled = crewName.trim().length >= 3 && crewTag.trim().length in 2..5,
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed)
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
                 ) {
                     Text("Create Crew")
                 }
@@ -1030,7 +1026,7 @@ fun RivalsScreen(
         var commentText by remember { mutableStateOf("") }
         ModalBottomSheet(
             onDismissRequest = { activeCommentPost = null },
-            containerColor = CarbonElevated
+            containerColor = palette.surfaceElevated
         ) {
             Column(
                 modifier = Modifier
@@ -1045,12 +1041,12 @@ fun RivalsScreen(
                     comments.forEach { c ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = CarbonCard,
-                            border = BorderStroke(1.dp, GraphiteBorder),
+                            color = palette.surface,
+                            border = BorderStroke(1.dp, palette.border),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(Modifier.padding(12.dp)) {
-                                Text(c.authorUsername.uppercase(), style = MaterialTheme.typography.labelSmall, color = CrimsonRed, fontWeight = FontWeight.Bold)
+                                Text(c.authorUsername.uppercase(), style = MaterialTheme.typography.labelSmall, color = palette.accent, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.height(2.dp))
                                 Text(c.text, style = MaterialTheme.typography.bodyMedium, color = PureWhite)
                             }
@@ -1070,8 +1066,8 @@ fun RivalsScreen(
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CrimsonRed,
-                            unfocusedBorderColor = GraphiteBorder,
+                            focusedBorderColor = palette.accent,
+                            unfocusedBorderColor = palette.border,
                             focusedTextColor = PureWhite,
                             unfocusedTextColor = PureWhite
                         )
@@ -1085,7 +1081,7 @@ fun RivalsScreen(
                             }
                         }
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send comment", tint = CrimsonRed)
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send comment", tint = palette.accent)
                     }
                 }
             }
@@ -1097,7 +1093,7 @@ fun RivalsScreen(
         var query by remember { mutableStateOf(researchState.query.ifBlank { "Porsche 911 GT3 RS 992" }) }
         ModalBottomSheet(
             onDismissRequest = { showEncyclopediaModal = false },
-            containerColor = CarbonElevated
+            containerColor = palette.surfaceElevated
         ) {
             Column(
                 modifier = Modifier
@@ -1117,8 +1113,8 @@ fun RivalsScreen(
                     placeholder = { Text("e.g. Mercedes-AMG CLS 63 C218 vs W219", color = TitaniumMuted) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CrimsonRed,
-                        unfocusedBorderColor = GraphiteBorder,
+                        focusedBorderColor = palette.accent,
+                        unfocusedBorderColor = palette.border,
                         focusedTextColor = PureWhite,
                         unfocusedTextColor = PureWhite
                     ),
@@ -1129,7 +1125,7 @@ fun RivalsScreen(
                     enabled = !researchState.isLoading && query.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
                     shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().tactilePress()
                 ) {
                     if (researchState.isLoading) {
                         CircularProgressIndicator(color = ObsidianBlack, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
@@ -1139,7 +1135,7 @@ fun RivalsScreen(
                         Text("RESEARCH ONLINE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     }
                 }
-                researchState.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = CrimsonRed) }
+                researchState.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = palette.accent) }
                 researchState.result?.let { res ->
                     MachinedPanel(cornerRadius = 14.dp) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1148,7 +1144,7 @@ fun RivalsScreen(
                                 Text(
                                     text = "↗ ${src.title}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = CrimsonRed,
+                                    color = palette.accent,
                                     modifier = Modifier.clickable {
                                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.url))) }
                                     }

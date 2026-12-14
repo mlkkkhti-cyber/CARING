@@ -4,6 +4,22 @@ Every code modification or fix increments `versionCode` and `versionName` in `ap
 
 ---
 
+## v1.9 (Build 10) — 2026-12-14
+**Title:** Studio Personalization, Theme & Card Holder Choosers, Categorized Hub  
+**APK:** `builds/CARING-v1.9-code10-debug.apk` *(debug-signed)*
+
+### Modifications
+- **Smoother UI, Animations & Tactile Controls:** Added spring-scaled tactile press feedback (`MachinedActionButton`, `MachinedPillButton`, `tactilePress`), smoother `AnimatedContent` tab switches, and full dynamic color theming (`LocalCaringPalette`).
+- **Live App Theme Chooser (5 Palettes):** Switch anytime between **Obsidian Crimson**, **Monaco Midnight**, **British Racing Green**, **Papaya Track**, and **Frost Titanium** with instant live UI re-theming and DataStore persistence.
+- **Card Holder Chooser (6 Collector Casings):** Equip **Track Sleeve**, **One-Touch Mag Case**, **Graded Telemetry Slab**, **Paddock Crimson Loader**, **Forged Carbon Vault**, or **24K Concours Display** around collectible cards in Garage, Cardex, Fanned Showcase, Catch Reveal, and the Card Viewer.
+- **Expanded Paddock Shop (34 Items):** Added new Frames, Banners, Titles, Card Skins, Card Holders, and App Themes with quick category filter pills.
+- **Categorized Screen Organization:** Structured Profile (`Overview`, `Customize`, `Shop`, `Progress`, `System`, `Account`), Garage category chips (`All`, `Developed`, `Verified`, `Favorites`, `Rare Paint`, `Imported`), Cardex (`Sets`, `Makes`, `Wishlist`, `All`), and Events (`Daily & Bounty`, `Weekly Ops`, `Quota & Bonus`).
+
+### Fixes
+- **Strictly In-App Update Inspection:** Replaced external browser redirects during update checks with in-app version verification, a full release notes dialog, and one-tap clipboard URL copying inside Profile -> System.
+
+---
+
 ## v1.8 (Build 9) — 2026-12-13
 **Title:** One-Tap Automatic Update Check & Latest APK Download  
 **APK:** `builds/CARING-v1.8-code9-debug.apk` *(debug-signed)*

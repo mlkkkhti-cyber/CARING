@@ -78,13 +78,10 @@ import com.example.data.model.RarityTier
 import com.example.data.model.VehicleSighting
 import com.example.data.repository.CraftAction
 import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.CarbonCard
-import com.example.ui.theme.CarbonElevated
-import com.example.ui.theme.CarbonInnerTile
 import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.CyanTelemetry
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.GraphiteBorder
+import com.example.ui.theme.LocalCaringPalette
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.PureWhiteBright
@@ -141,6 +138,13 @@ fun resolveCardSkinVisuals(
             accentColor = Color(0xFF40C4FF),
             hasHoloSheen = true
         )
+        "skin_emerald" -> CardSkinVisuals(
+            skinId = skinId,
+            label = "MONZA EMERALD",
+            borderBrush = Brush.linearGradient(listOf(EmeraldSuccess, Color(0xFF34D399), Color(0xFF065F46))),
+            accentColor = EmeraldSuccess,
+            hasHoloSheen = true
+        )
         "skin_gold" -> CardSkinVisuals(
             skinId = skinId,
             label = "LE MANS GOLD",
@@ -160,20 +164,202 @@ fun resolveCardSkinVisuals(
     }
 }
 
+data class CardHolderVisuals(
+    val holderId: String,
+    val label: String,
+    val shortBadge: String,
+    val shellBrush: Brush,
+    val rimBrush: Brush,
+    val claspColor: Color,
+    val hasHeaderSlab: Boolean = false,
+    val hasCornerRivets: Boolean = false,
+    val hasMagClasp: Boolean = false
+)
+
+fun resolveCardHolderVisuals(holderId: String): CardHolderVisuals {
+    return when (holderId) {
+        "holder_magnetic" -> CardHolderVisuals(
+            holderId = holderId,
+            label = "One-Touch Mag Case",
+            shortBadge = "MAG • UV",
+            shellBrush = Brush.verticalGradient(listOf(Color(0xFF28303D), Color(0xFF151921), Color(0xFF222934))),
+            rimBrush = Brush.linearGradient(listOf(Color(0xFFE2E8F0), Color(0xFF64748B), Color(0xFFCBD5E1))),
+            claspColor = RarityLegendary,
+            hasMagClasp = true
+        )
+        "holder_graded_slab" -> CardHolderVisuals(
+            holderId = holderId,
+            label = "Graded Telemetry Slab",
+            shortBadge = "CARING • GEM 10",
+            shellBrush = Brush.verticalGradient(listOf(Color(0xFF20242C), Color(0xFF111318), Color(0xFF1B1F27))),
+            rimBrush = Brush.linearGradient(listOf(Color(0xFFCBD5E1), Color(0xFF475569), Color(0xFFE2E8F0))),
+            claspColor = CyanTelemetry,
+            hasHeaderSlab = true
+        )
+        "holder_crimson_toploader" -> CardHolderVisuals(
+            holderId = holderId,
+            label = "Paddock Crimson Loader",
+            shortBadge = "GT LOCK",
+            shellBrush = Brush.verticalGradient(listOf(Color(0xFF331117), Color(0xFF150B0E), Color(0xFF280D12))),
+            rimBrush = Brush.linearGradient(listOf(Color(0xFFFF4D58), Color(0xFF8E121B), Color(0xFFE62B37))),
+            claspColor = Color(0xFFFF5C67),
+            hasCornerRivets = true
+        )
+        "holder_forged_carbon" -> CardHolderVisuals(
+            holderId = holderId,
+            label = "Forged Carbon Vault",
+            shortBadge = "FORGED CF",
+            shellBrush = Brush.linearGradient(listOf(Color(0xFF23252B), Color(0xFF0E1014), Color(0xFF2A2D34))),
+            rimBrush = Brush.linearGradient(listOf(Color(0xFF6B7280), Color(0xFF1F2937), Color(0xFF9CA3AF))),
+            claspColor = PureWhiteBright,
+            hasCornerRivets = true
+        )
+        "holder_24k_showcase" -> CardHolderVisuals(
+            holderId = holderId,
+            label = "24K Concours Display",
+            shortBadge = "CONCOURS • 24K",
+            shellBrush = Brush.verticalGradient(listOf(Color(0xFF382C14), Color(0xFF1A150B), Color(0xFF2C2210))),
+            rimBrush = Brush.linearGradient(listOf(Color(0xFFFDE047), Color(0xFFB45309), Color(0xFFFACC15))),
+            claspColor = Color(0xFFFDE047),
+            hasHeaderSlab = true,
+            hasCornerRivets = true
+        )
+        else -> CardHolderVisuals(
+            holderId = "holder_sleeve",
+            label = "Track Sleeve",
+            shortBadge = "SLEEVE",
+            shellBrush = Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)),
+            rimBrush = Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)),
+            claspColor = TitaniumMuted
+        )
+    }
+}
+
+@Composable
+fun CardHolderFrame(
+    holderId: String,
+    accentColor: Color,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val lowEndMode = LocalLowEndMode.current
+    if (holderId == "holder_sleeve" || holderId.isBlank()) {
+        Box(modifier = modifier) { content() }
+        return
+    }
+    val visuals = resolveCardHolderVisuals(holderId)
+    val outerRadius = if (compact) 17.dp else 28.dp
+    val innerPad = if (compact) 4.dp else 8.dp
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(outerRadius))
+            .background(visuals.shellBrush)
+            .border(
+                width = if (compact) 1.2.dp else 1.8.dp,
+                brush = visuals.rimBrush,
+                shape = RoundedCornerShape(outerRadius)
+            )
+            .padding(
+                start = innerPad,
+                end = innerPad,
+                top = if (visuals.hasHeaderSlab) (if (compact) 4.dp else 7.dp) else innerPad,
+                bottom = innerPad
+            )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (visuals.hasHeaderSlab) {
+                Surface(
+                    shape = RoundedCornerShape(if (compact) 6.dp else 10.dp),
+                    color = Color(0xFF0A0B0E).copy(alpha = 0.88f),
+                    border = BorderStroke(0.8.dp, visuals.claspColor.copy(alpha = 0.65f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(
+                            horizontal = if (compact) 6.dp else 12.dp,
+                            vertical = if (compact) 3.dp else 5.dp
+                        ),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = visuals.shortBadge,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = if (compact) 7.sp else 9.sp,
+                                letterSpacing = 1.2.sp
+                            ),
+                            color = visuals.claspColor,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(if (compact) 6.dp else 8.dp)
+                                .clip(CircleShape)
+                                .background(accentColor)
+                        )
+                    }
+                }
+            } else if (visuals.hasMagClasp) {
+                Box(
+                    modifier = Modifier
+                        .width(if (compact) 28.dp else 44.dp)
+                        .height(if (compact) 5.dp else 7.dp)
+                        .clip(CircleShape)
+                        .background(visuals.claspColor)
+                        .border(0.8.dp, PureWhiteBright.copy(alpha = 0.6f), CircleShape)
+                )
+            }
+
+            Box(modifier = Modifier.fillMaxWidth()) {
+                content()
+                if (visuals.hasCornerRivets && !lowEndMode) {
+                    val rivetSize = if (compact) 4.5.dp else 7.dp
+                    val rivetPad = if (compact) 4.dp else 7.dp
+                    listOf(
+                        Alignment.TopStart,
+                        Alignment.TopEnd,
+                        Alignment.BottomStart,
+                        Alignment.BottomEnd
+                    ).forEach { align ->
+                        Box(
+                            modifier = Modifier
+                                .align(align)
+                                .padding(rivetPad)
+                                .size(rivetSize)
+                                .clip(CircleShape)
+                                .background(visuals.claspColor.copy(alpha = 0.9f))
+                                .border(0.6.dp, ObsidianBlack, CircleShape)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun StreakAndFreezeBanner(
     spotStreak: Long,
     streakFreezes: Long,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalCaringPalette.current
     val mult = GameCatalog.streakXpMultiplier(spotStreak)
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = CarbonCard,
+        color = palette.surfaceCard,
         border = BorderStroke(
             1.dp,
-            if (spotStreak >= 3L) RarityLegendary.copy(alpha = 0.7f) else GraphiteBorder
+            if (spotStreak >= 3L) RarityLegendary.copy(alpha = 0.7f) else palette.border
         )
     ) {
         Row(
@@ -192,7 +378,7 @@ fun StreakAndFreezeBanner(
                         .size(34.dp)
                         .clip(CircleShape)
                         .background(
-                            if (spotStreak > 0L) CrimsonRed.copy(alpha = 0.2f) else CarbonInnerTile
+                            if (spotStreak > 0L) palette.accent.copy(alpha = 0.2f) else palette.innerTile
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -219,7 +405,7 @@ fun StreakAndFreezeBanner(
 
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = CarbonInnerTile,
+                color = palette.innerTile,
                 border = BorderStroke(1.dp, CyanTelemetry.copy(alpha = if (streakFreezes > 0) 0.7f else 0.25f))
             ) {
                 Row(
@@ -253,12 +439,13 @@ fun DailyBountyCard(
     onHuntClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalCaringPalette.current
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("daily_bounty_card"),
         shape = RoundedCornerShape(18.dp),
-        color = CarbonCard,
+        color = palette.surfaceCard,
         border = BorderStroke(1.2.dp, if (claimedToday) EmeraldSuccess.copy(alpha = 0.75f) else RarityLegendary.copy(alpha = 0.8f))
     ) {
         Column(
@@ -267,7 +454,7 @@ fun DailyBountyCard(
                     Brush.horizontalGradient(
                         listOf(
                             (if (claimedToday) EmeraldSuccess else RarityLegendary).copy(alpha = 0.14f),
-                            CarbonCard
+                            palette.surfaceCard
                         )
                     )
                 )
@@ -297,7 +484,7 @@ fun DailyBountyCard(
                 }
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = (if (claimedToday) EmeraldSuccess else CrimsonRed).copy(alpha = 0.22f)
+                    color = (if (claimedToday) EmeraldSuccess else palette.accent).copy(alpha = 0.22f)
                 ) {
                     Text(
                         text = if (claimedToday) "CLAIMED" else "3X XP • 2X COINS",
@@ -335,9 +522,9 @@ fun DailyBountyCard(
                     Spacer(Modifier.width(8.dp))
                     Button(
                         onClick = onHuntClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = PureWhiteBright),
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.height(36.dp)
+                        modifier = Modifier.height(36.dp).tactilePress()
                     ) {
                         Text("HUNT", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     }
@@ -352,6 +539,7 @@ fun ValueGrowthChartCard(
     garage: List<VehicleSighting>,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalCaringPalette.current
     var windowDays by remember { mutableIntStateOf(7) }
     val series = remember(garage, windowDays) {
         GameCatalog.buildValueHistorySeries(garage, windowDays)
@@ -365,8 +553,8 @@ fun ValueGrowthChartCard(
             .fillMaxWidth()
             .testTag("value_growth_chart_card"),
         shape = RoundedCornerShape(18.dp),
-        color = CarbonCard,
-        border = BorderStroke(1.dp, GraphiteBorder)
+        color = palette.surfaceCard,
+        border = BorderStroke(1.dp, palette.border)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -394,9 +582,9 @@ fun ValueGrowthChartCard(
                         val selected = windowDays == w
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (selected) CrimsonRed else CarbonInnerTile,
-                            border = BorderStroke(1.dp, if (selected) CrimsonRed else GraphiteBorder),
-                            modifier = Modifier.clickable { windowDays = w }
+                            color = if (selected) palette.accent else palette.innerTile,
+                            border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
+                            modifier = Modifier.tactilePress { windowDays = w }
                         ) {
                             Text(
                                 text = "${w}D",
@@ -415,7 +603,7 @@ fun ValueGrowthChartCard(
                     .fillMaxWidth()
                     .height(104.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(CarbonInnerTile)
+                    .background(palette.innerTile)
                     .padding(horizontal = 10.dp, vertical = 12.dp)
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -449,7 +637,7 @@ fun ValueGrowthChartCard(
 
                     // Reference grid line
                     drawLine(
-                        color = GraphiteBorder.copy(alpha = 0.5f),
+                        color = palette.border.copy(alpha = 0.5f),
                         start = Offset(0f, size.height * 0.5f),
                         end = Offset(size.width, size.height * 0.5f),
                         strokeWidth = 1.dp.toPx(),
@@ -506,6 +694,7 @@ fun CraftingWorkshopSheet(
     onCraft: (List<VehicleSighting>, CraftAction) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val palette = LocalCaringPalette.current
     val craftGroups = remember(garage) {
         garage.groupBy {
             GameCatalog.canonicalVehicleKey(it.manufacturer, it.displayModelTitle())
@@ -515,7 +704,7 @@ fun CraftingWorkshopSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = CarbonElevated
+        containerColor = palette.surfaceElevated
     ) {
         Column(
             modifier = Modifier
@@ -549,8 +738,8 @@ fun CraftingWorkshopSheet(
             if (craftGroups.isEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = CarbonCard,
-                    border = BorderStroke(1.dp, GraphiteBorder),
+                    color = palette.surfaceCard,
+                    border = BorderStroke(1.dp, palette.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -581,7 +770,7 @@ fun CraftingWorkshopSheet(
 
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = CarbonCard,
+                            color = palette.surfaceCard,
                             border = BorderStroke(1.dp, rarity.color.copy(alpha = 0.65f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -609,7 +798,7 @@ fun CraftingWorkshopSheet(
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = CarbonInnerTile
+                                        color = palette.innerTile
                                     ) {
                                         Text(
                                             text = "×${group.size}",
@@ -628,9 +817,9 @@ fun CraftingWorkshopSheet(
                                     if (upgradable && nextRarity != null) {
                                         Button(
                                             onClick = { onCraft(group, CraftAction.UPGRADE_RARITY) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
+                                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = PureWhiteBright),
                                             shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier.weight(1f).tactilePress()
                                         ) {
                                             Text(
                                                 "UPGRADE -> ${nextRarity.label.uppercase()}",
@@ -684,6 +873,7 @@ fun SpotterMapSection(
     discoverPosts: List<DiscoverPost>,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalCaringPalette.current
     var filterMode by remember { mutableIntStateOf(0) } // 0 = All, 1 = Mine, 2 = Community
     var zoom by remember { mutableFloatStateOf(1f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
@@ -749,9 +939,9 @@ fun SpotterMapSection(
                 val selected = filterMode == idx
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = if (selected) CrimsonRed else CarbonCard,
-                    border = BorderStroke(1.dp, if (selected) CrimsonRed else GraphiteBorder),
-                    modifier = Modifier.clickable { filterMode = idx }
+                    color = if (selected) palette.accent else palette.surfaceCard,
+                    border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
+                    modifier = Modifier.tactilePress { filterMode = idx }
                 ) {
                     Text(
                         text = label,
@@ -769,8 +959,8 @@ fun SpotterMapSection(
                 .fillMaxWidth()
                 .height(330.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(ObsidianBlack)
-                .border(1.dp, GraphiteBorder, RoundedCornerShape(18.dp))
+                .background(palette.background)
+                .border(1.dp, palette.border, RoundedCornerShape(18.dp))
                 .onSizeChanged { canvasSize = it }
                 .pointerInput(visiblePins) {
                     detectTransformGestures { _, pan, zoomChange, _ ->
@@ -812,7 +1002,7 @@ fun SpotterMapSection(
                 val w = size.width
                 val h = size.height
                 // Latitude & Longitude telemetry grid lines
-                val gridColor = GraphiteBorder.copy(alpha = 0.42f)
+                val gridColor = palette.border.copy(alpha = 0.42f)
                 for (lonStep in -150..150 step 30) {
                     val baseX = ((lonStep + 180f) / 360f) * w
                     val px = (baseX - w / 2f) * zoom + w / 2f + panOffset.x
@@ -830,7 +1020,7 @@ fun SpotterMapSection(
                 // Equator & Prime Meridian highlights
                 val eqY = (0.5f * h - h / 2f) * zoom + h / 2f + panOffset.y
                 if (eqY in 0f..h) {
-                    drawLine(CrimsonRed.copy(alpha = 0.35f), Offset(0f, eqY), Offset(w, eqY), strokeWidth = 1.2.dp.toPx())
+                    drawLine(palette.accent.copy(alpha = 0.35f), Offset(0f, eqY), Offset(w, eqY), strokeWidth = 1.2.dp.toPx())
                 }
 
                 visiblePins.forEach { pin ->
@@ -862,8 +1052,8 @@ fun SpotterMapSection(
             // Legend Pill
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = CarbonElevated.copy(alpha = 0.88f),
-                border = BorderStroke(1.dp, GraphiteBorder),
+                color = palette.surfaceElevated.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, palette.border),
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(10.dp)
@@ -874,7 +1064,7 @@ fun SpotterMapSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(CrimsonRed))
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(palette.accent))
                         Text("Mine", style = MaterialTheme.typography.labelSmall, color = PureWhite)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -893,9 +1083,9 @@ fun SpotterMapSection(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = CarbonElevated.copy(alpha = 0.9f),
-                    border = BorderStroke(1.dp, GraphiteBorder),
-                    modifier = Modifier.size(36.dp).clickable { zoom = (zoom * 1.4f).coerceAtMost(8f) }
+                    color = palette.surfaceElevated.copy(alpha = 0.9f),
+                    border = BorderStroke(1.dp, palette.border),
+                    modifier = Modifier.size(36.dp).tactilePress { zoom = (zoom * 1.4f).coerceAtMost(8f) }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Add, contentDescription = "Zoom in", tint = PureWhite, modifier = Modifier.size(18.dp))
@@ -903,9 +1093,9 @@ fun SpotterMapSection(
                 }
                 Surface(
                     shape = CircleShape,
-                    color = CarbonElevated.copy(alpha = 0.9f),
-                    border = BorderStroke(1.dp, GraphiteBorder),
-                    modifier = Modifier.size(36.dp).clickable { zoom = (zoom / 1.4f).coerceAtLeast(1f) }
+                    color = palette.surfaceElevated.copy(alpha = 0.9f),
+                    border = BorderStroke(1.dp, palette.border),
+                    modifier = Modifier.size(36.dp).tactilePress { zoom = (zoom / 1.4f).coerceAtLeast(1f) }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Remove, contentDescription = "Zoom out", tint = PureWhite, modifier = Modifier.size(18.dp))
@@ -913,9 +1103,9 @@ fun SpotterMapSection(
                 }
                 Surface(
                     shape = CircleShape,
-                    color = CarbonElevated.copy(alpha = 0.9f),
-                    border = BorderStroke(1.dp, GraphiteBorder),
-                    modifier = Modifier.size(36.dp).clickable {
+                    color = palette.surfaceElevated.copy(alpha = 0.9f),
+                    border = BorderStroke(1.dp, palette.border),
+                    modifier = Modifier.size(36.dp).tactilePress {
                         zoom = 1f
                         panOffset = Offset.Zero
                     }
@@ -929,8 +1119,8 @@ fun SpotterMapSection(
             if (visiblePins.isEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = CarbonElevated.copy(alpha = 0.9f),
-                    border = BorderStroke(1.dp, GraphiteBorder),
+                    color = palette.surfaceElevated.copy(alpha = 0.9f),
+                    border = BorderStroke(1.dp, palette.border),
                     modifier = Modifier.align(Alignment.Center).padding(24.dp)
                 ) {
                     Column(
@@ -953,7 +1143,7 @@ fun SpotterMapSection(
         selectedPin?.let { pin ->
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = CarbonCard,
+                color = palette.surfaceCard,
                 border = BorderStroke(1.dp, pin.rarity.color.copy(alpha = 0.8f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
