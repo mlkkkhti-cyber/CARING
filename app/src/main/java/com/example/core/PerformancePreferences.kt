@@ -12,22 +12,50 @@ import kotlinx.coroutines.flow.map
 enum class DetectorMethod(
     val id: String,
     val title: String,
-    val subtitle: String
+    val subtitle: String,
+    val badgeLabel: String
 ) {
     CROP_ENSEMBLE_38(
         id = "crop_ensemble_38",
         title = "Dual-Stage Crop + Gemini 3.8 Flash",
-        subtitle = "Fast scout locates box first, then full-res crop zooms into Gemini 3.8 Flash."
+        subtitle = "Fast scout locates box first, then full-res crop zooms into Gemini 3.8 Flash.",
+        badgeLabel = "CROP 3.8"
+    ),
+    ML_KIT_HYBRID(
+        id = "ml_kit_hybrid",
+        title = "#1 ML Kit Box + Gemini Crop",
+        subtitle = "On-device ML Kit detects vehicle bounds offline first, then sends tight high-res crops to Gemini.",
+        badgeLabel = "ML KIT"
+    ),
+    BURST_FUSION(
+        id = "burst_fusion",
+        title = "#3 3-Frame Burst Consensus",
+        subtitle = "Snaps 3 rapid frames, ranks sharpness locally, and fuses best views in Gemini vision.",
+        badgeLabel = "BURST 3X"
+    ),
+    MULTI_CROP_BADGE(
+        id = "multi_crop_badge",
+        title = "#4 Badge, Grille & Trim Ensemble",
+        subtitle = "Extracts full profile + front grille, rear badge & wheel caliper crops for exact trim reading.",
+        badgeLabel = "MULTI-CROP"
+    ),
+    EXTERNAL_AUTO_VISION_API(
+        id = "external_auto_vision_api",
+        title = "#6 Dedicated Auto Vision API",
+        subtitle = "Queries your CAR_VISION_API_URL endpoint (from AI Studio Secrets) with Gemini fallback if unset.",
+        badgeLabel = "AUTO API"
     ),
     SINGLE_SHOT_HYDROGEN(
         id = "single_shot_hydrogen",
         title = "Single-Pass Gemini 4 Hydrogen",
-        subtitle = "Classic full-scene pass with conditional zoom refinement."
+        subtitle = "Classic full-scene pass with conditional zoom refinement.",
+        badgeLabel = "HYDROGEN"
     ),
     TURBO_LITE_35(
         id = "turbo_lite_35",
         title = "Turbo Gemini 3.5 Flash-Lite",
-        subtitle = "Lowest-latency detector for quick spot checks on mobile data."
+        subtitle = "Lowest-latency detector for quick spot checks on mobile data.",
+        badgeLabel = "LITE 3.5"
     );
 
     companion object {

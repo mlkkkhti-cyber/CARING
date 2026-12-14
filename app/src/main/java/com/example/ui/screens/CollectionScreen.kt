@@ -26,14 +26,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -73,7 +74,9 @@ import com.example.ui.components.CollectibleCarCard
 import com.example.ui.components.CollectibleCardViewerOverlay
 import com.example.ui.components.GhostCarCard
 import com.example.ui.components.MachinedIconButton
+import com.example.ui.components.MachinedIconSizes
 import com.example.ui.components.MachinedPanel
+import com.example.ui.components.MachinedToolbarButton
 import com.example.ui.components.RarityPill
 import com.example.ui.components.RaritySegmentMeter
 import com.example.ui.components.SegmentedCapsuleTabs
@@ -172,6 +175,7 @@ fun CollectionScreen(
     developState: DevelopState = DevelopState(),
     identifyingImportedId: String? = null,
     researchState: EncyclopediaResearchState = EncyclopediaResearchState(),
+    hasUnreadNotifications: Boolean = false,
     onOpenCamera: () -> Unit,
     onOpenMessages: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
@@ -258,7 +262,7 @@ fun CollectionScreen(
             CaringTopBar(
                 title = "CARDEX",
                 userInitial = userInitial,
-                hasUnreadNotifications = true,
+                hasUnreadNotifications = hasUnreadNotifications,
                 onOpenMessages = onOpenMessages,
                 onOpenNotifications = onOpenNotifications,
                 onOpenProfile = onOpenProfile
@@ -428,19 +432,25 @@ fun CollectionScreen(
                                     }
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(displayLabel, style = MaterialTheme.typography.labelSmall, color = PureWhiteBright)
-                                        Icon(
-                                            imageVector = Icons.Default.Bookmark,
-                                            contentDescription = "Remove from wishlist",
-                                            tint = palette.accent,
+                                        Box(
                                             modifier = Modifier
-                                                .size(13.dp)
+                                                .clip(androidx.compose.foundation.shape.CircleShape)
                                                 .clickable { onToggleGrailWishlist(makeArg, modelArg) }
-                                        )
+                                                .padding(4.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Remove from wishlist",
+                                                tint = palette.accent,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -465,29 +475,32 @@ fun CollectionScreen(
                 ) {
                     MachinedIconButton(onClick = { showSearch = !showSearch }) {
                         Icon(
-                            imageVector = Icons.Default.Search,
+                            imageVector = Icons.Outlined.Search,
                             contentDescription = "Search Cardex",
                             tint = if (showSearch) palette.accent else PureWhite,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(MachinedIconSizes.Toolbar)
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Box {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = palette.surfaceElevated,
-                                border = BorderStroke(1.dp, if (selectedRarity != "All") palette.accent else palette.border),
-                                modifier = Modifier.tactilePress { showFilterMenu = true }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Default.FilterList, contentDescription = "Rarity filter", tint = PureWhite, modifier = Modifier.size(16.dp))
-                                    if (selectedRarity != "All") {
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(selectedRarity.uppercase(), style = MaterialTheme.typography.labelSmall, color = PureWhite)
-                                    }
+                            if (selectedRarity != "All") {
+                                MachinedToolbarButton(
+                                    onClick = { showFilterMenu = true },
+                                    highlighted = true,
+                                    leadingIcon = Icons.Outlined.FilterList,
+                                    label = selectedRarity.uppercase()
+                                )
+                            } else {
+                                MachinedIconButton(onClick = { showFilterMenu = true }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.FilterList,
+                                        contentDescription = "Rarity filter",
+                                        tint = PureWhite,
+                                        modifier = Modifier.size(MachinedIconSizes.Toolbar)
+                                    )
                                 }
                             }
                             DropdownMenu(
@@ -509,10 +522,10 @@ fun CollectionScreen(
 
                         MachinedIconButton(onClick = { sortOwnedFirst = !sortOwnedFirst }) {
                             Icon(
-                                imageVector = Icons.Default.Sort,
+                                imageVector = Icons.AutoMirrored.Outlined.Sort,
                                 contentDescription = "Toggle collected first",
                                 tint = if (sortOwnedFirst) palette.accent else PureWhite,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(MachinedIconSizes.Toolbar)
                             )
                         }
                     }
@@ -523,7 +536,7 @@ fun CollectionScreen(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         placeholder = { Text("Search catalog model, make, or generation...", color = TitaniumMuted) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TitaniumMuted) },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = TitaniumMuted, modifier = Modifier.size(MachinedIconSizes.Toolbar)) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = palette.accent,
@@ -762,7 +775,10 @@ fun CollectionScreen(
                     }
                 }
 
-                // Online Spec Research Integration
+                // Online Spec Research Integration (scoped strictly to the currently selected vehicle query)
+                val targetQuery = "${entry.manufacturer} ${entry.model} ${entry.generation}"
+                val isCurrentResearch = researchState.query == targetQuery
+                val isLoadingThis = isCurrentResearch && researchState.isLoading
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = palette.surface,
@@ -781,11 +797,11 @@ fun CollectionScreen(
                                 Text("LIVE WEB RESEARCH", style = MaterialTheme.typography.labelMedium, color = PureWhite)
                             }
                             OutlinedButton(
-                                onClick = { onResearchOnline("${entry.manufacturer} ${entry.model} ${entry.generation}") },
+                                onClick = { onResearchOnline(targetQuery) },
                                 enabled = !researchState.isLoading,
                                 border = BorderStroke(1.dp, palette.border)
                             ) {
-                                if (researchState.isLoading) {
+                                if (isLoadingThis) {
                                     CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
                                 } else {
                                     Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = palette.accent, modifier = Modifier.size(14.dp))
@@ -794,17 +810,22 @@ fun CollectionScreen(
                                 }
                             }
                         }
-                        researchState.result?.let { res ->
-                            Text(res.summary, style = MaterialTheme.typography.bodySmall, color = TitaniumSilver)
-                            res.sources.take(3).forEach { src ->
-                                Text(
-                                    text = "↗ ${src.title}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.accent,
-                                    modifier = Modifier.clickable {
-                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.url))) }
-                                    }
-                                )
+                        if (isCurrentResearch) {
+                            researchState.error?.let { err ->
+                                Text(err, style = MaterialTheme.typography.bodySmall, color = palette.accent)
+                            }
+                            researchState.result?.let { res ->
+                                Text(res.summary, style = MaterialTheme.typography.bodySmall, color = TitaniumSilver)
+                                res.sources.take(3).forEach { src ->
+                                    Text(
+                                        text = "↗ ${src.title}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.accent,
+                                        modifier = Modifier.clickable {
+                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.url))) }
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -822,10 +843,10 @@ fun CollectionScreen(
                         modifier = Modifier.height(50.dp).tactilePress()
                     ) {
                         Icon(
-                            imageVector = if (isGhostWishlisted) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            imageVector = if (isGhostWishlisted) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                             contentDescription = "Pin to Grail Wishlist",
                             tint = if (isGhostWishlisted) palette.accent else PureWhite,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(MachinedIconSizes.Toolbar)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(

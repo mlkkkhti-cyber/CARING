@@ -16,22 +16,26 @@ android {
     applicationId = "com.aistudio.caring.vxkmqp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 10
-    versionName = "1.9"
+    versionCode = 12
+    versionName = "1.11"
 
-    val envFile = rootProject.file(".env")
-    val envGithubRepo = if (envFile.exists()) {
-      envFile.readLines()
-        .firstOrNull { it.trim().startsWith("GITHUB_REPO=") }
-        ?.substringAfter("=")
-        ?.trim()
-        ?.trim('"', '\'')
-        .orEmpty()
-    } else ""
-    val resolvedGithubRepo = envGithubRepo.ifBlank {
-      (System.getenv("GITHUB_REPO") ?: "").trim().trim('"', '\'')
+    fun readEnvSecret(key: String): String {
+      val envFile = rootProject.file(".env")
+      val fromFile = if (envFile.exists()) {
+        envFile.readLines()
+          .firstOrNull { it.trim().startsWith("$key=") }
+          ?.substringAfter("=")
+          ?.trim()
+          ?.trim('"', '\'')
+          .orEmpty()
+      } else ""
+      return fromFile.ifBlank {
+        (System.getenv(key) ?: "").trim().trim('"', '\'')
+      }.replace("\\", "\\\\").replace("\"", "\\\"")
     }
-    buildConfigField("String", "GITHUB_REPO", "\"$resolvedGithubRepo\"")
+    buildConfigField("String", "GITHUB_REPO", "\"${readEnvSecret("GITHUB_REPO")}\"")
+    buildConfigField("String", "CAR_VISION_API_URL", "\"${readEnvSecret("CAR_VISION_API_URL")}\"")
+    buildConfigField("String", "CAR_VISION_API_KEY", "\"${readEnvSecret("CAR_VISION_API_KEY")}\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -91,6 +95,8 @@ secrets {
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
   ignoreList.add("GITHUB_REPO")
+  ignoreList.add("CAR_VISION_API_URL")
+  ignoreList.add("CAR_VISION_API_KEY")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
@@ -134,7 +140,8 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
-  // implementation(libs.okhttp)
+  implementation(libs.okhttp)
+  implementation(libs.mlkit.obj.detection)
   implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

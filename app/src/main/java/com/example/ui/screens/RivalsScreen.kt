@@ -32,16 +32,16 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.PersonRemove
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.PersonRemove
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,6 +61,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,7 +93,9 @@ import com.example.ui.components.CaringTopBar
 import com.example.ui.components.LeagueCrestBadge
 import com.example.ui.components.MachinedActionButton
 import com.example.ui.components.MachinedIconButton
+import com.example.ui.components.MachinedIconSizes
 import com.example.ui.components.MachinedPanel
+import com.example.ui.components.MachinedToolbarButton
 import com.example.ui.components.RaritySegmentMeter
 import com.example.ui.components.SegmentedCapsuleTabs
 import com.example.ui.components.SpotterMapSection
@@ -133,6 +136,7 @@ fun RivalsScreen(
     crewsState: DataUiState<List<Crew>> = DataUiState.Loading,
     likedPostIds: Set<String>,
     researchState: EncyclopediaResearchState,
+    hasUnreadNotifications: Boolean = false,
     onOpenMessages: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenProfile: () -> Unit,
@@ -220,7 +224,7 @@ fun RivalsScreen(
             CaringTopBar(
                 title = "RIVALS",
                 userInitial = currentUser?.username ?: "C",
-                hasUnreadNotifications = true,
+                hasUnreadNotifications = hasUnreadNotifications,
                 onOpenMessages = onOpenMessages,
                 onOpenNotifications = onOpenNotifications,
                 onOpenProfile = onOpenProfile
@@ -247,30 +251,21 @@ fun RivalsScreen(
                     if (activeTab == RivalsTab.FEED) {
                         MachinedIconButton(onClick = { showEncyclopediaModal = true }) {
                             Icon(
-                                imageVector = Icons.Default.Language,
+                                imageVector = Icons.Outlined.Language,
                                 contentDescription = "Live Web Spec Encyclopedia",
                                 tint = palette.accent,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(MachinedIconSizes.Toolbar)
                             )
                         }
                     }
 
                     Box {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = palette.surfaceElevated,
-                            border = BorderStroke(1.dp, palette.border),
-                            modifier = Modifier.tactilePress { showRegionMenu = true }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Public, contentDescription = "Region scope", tint = TitaniumSilver, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(3.dp))
-                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = TitaniumMuted, modifier = Modifier.size(14.dp))
-                            }
-                        }
+                        MachinedToolbarButton(
+                            onClick = { showRegionMenu = true },
+                            highlighted = regionFilter != "Global",
+                            leadingIcon = Icons.Outlined.Public,
+                            trailingIcon = Icons.Default.KeyboardArrowDown
+                        )
                         DropdownMenu(
                             expanded = showRegionMenu,
                             onDismissRequest = { showRegionMenu = false },
@@ -382,10 +377,10 @@ fun RivalsScreen(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Icon(
-                                                    imageVector = if (isLiked) Icons.Default.LocalFireDepartment else Icons.Outlined.LocalFireDepartment,
+                                                    imageVector = if (isLiked) Icons.Filled.LocalFireDepartment else Icons.Outlined.LocalFireDepartment,
                                                     contentDescription = "Fire reaction",
                                                     tint = if (isLiked) palette.accent else TitaniumSilver,
-                                                    modifier = Modifier.size(16.dp)
+                                                    modifier = Modifier.size(MachinedIconSizes.Small)
                                                 )
                                                 if (post.likesCount > 0L) {
                                                     Spacer(Modifier.width(5.dp))
@@ -412,7 +407,7 @@ fun RivalsScreen(
                                                     imageVector = Icons.Outlined.ChatBubbleOutline,
                                                     contentDescription = "Comments",
                                                     tint = TitaniumSilver,
-                                                    modifier = Modifier.size(15.dp)
+                                                    modifier = Modifier.size(MachinedIconSizes.Small)
                                                 )
                                                 if (post.commentsCount > 0L) {
                                                     Spacer(Modifier.width(5.dp))
@@ -595,10 +590,10 @@ fun RivalsScreen(
                             }
                             MachinedIconButton(onClick = { showSearchField = !showSearchField }) {
                                 Icon(
-                                    imageVector = Icons.Default.Search,
+                                    imageVector = Icons.Outlined.Search,
                                     contentDescription = "Search Leaderboard",
                                     tint = if (showSearchField) palette.accent else PureWhite,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(MachinedIconSizes.Toolbar)
                                 )
                             }
                         }
@@ -695,13 +690,13 @@ fun RivalsScreen(
                             if (!isMe) {
                                 IconButton(
                                     onClick = { onToggleFollow(profile.userId) },
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Icon(
-                                        imageVector = if (isFollowing) Icons.Default.PersonRemove else Icons.Default.PersonAdd,
+                                        imageVector = if (isFollowing) Icons.Outlined.PersonRemove else Icons.Outlined.PersonAdd,
                                         contentDescription = if (isFollowing) "Unfollow" else "Follow",
                                         tint = if (isFollowing) palette.accent else TitaniumMuted,
-                                        modifier = Modifier.size(17.dp)
+                                        modifier = Modifier.size(MachinedIconSizes.Toolbar)
                                     )
                                 }
                             } else {

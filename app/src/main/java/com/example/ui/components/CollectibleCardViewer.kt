@@ -44,15 +44,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -617,10 +617,10 @@ fun CollectibleCardViewerOverlay(
                         modifier = Modifier.testTag("card_delete_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.DeleteOutline,
+                            imageVector = Icons.Outlined.DeleteOutline,
                             contentDescription = "Delete sighting",
                             tint = TitaniumSilver,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(MachinedIconSizes.CardAction)
                         )
                     }
 
@@ -629,10 +629,10 @@ fun CollectibleCardViewerOverlay(
                         modifier = Modifier.testTag("card_telemetry_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Edit,
+                            imageVector = Icons.Outlined.Edit,
                             contentDescription = "View telemetry and edit AI details",
                             tint = PureWhite,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(MachinedIconSizes.CardAction)
                         )
                     }
 
@@ -643,10 +643,10 @@ fun CollectibleCardViewerOverlay(
                         modifier = Modifier.testTag("card_favorite_button")
                     ) {
                         Icon(
-                            imageVector = if (item.favorite) Icons.Default.Star else Icons.Outlined.StarBorder,
+                            imageVector = if (item.favorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
                             contentDescription = "Favorite sighting",
                             tint = if (item.favorite) RarityLegendary else PureWhite,
-                            modifier = Modifier.size(21.dp)
+                            modifier = Modifier.size(MachinedIconSizes.CardAction)
                         )
                     }
 
@@ -658,10 +658,10 @@ fun CollectibleCardViewerOverlay(
                             modifier = Modifier.testTag("card_wishlist_button")
                         ) {
                             Icon(
-                                imageVector = if (isWishlisted) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                imageVector = if (isWishlisted) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                                 contentDescription = "Toggle Grail Wishlist",
                                 tint = if (isWishlisted) palette.accent else PureWhite,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(MachinedIconSizes.CardAction)
                             )
                         }
                     }
@@ -678,10 +678,10 @@ fun CollectibleCardViewerOverlay(
                         modifier = Modifier.testTag("card_poster_export_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Image,
+                            imageVector = Icons.Outlined.Image,
                             contentDescription = "Export Story Poster PNG",
                             tint = PureWhite,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(MachinedIconSizes.CardAction)
                         )
                     }
 

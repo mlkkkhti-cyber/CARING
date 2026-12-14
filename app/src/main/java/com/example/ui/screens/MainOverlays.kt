@@ -22,22 +22,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,10 +46,11 @@ import com.example.data.model.MissionState
 import com.example.data.model.PrivateUser
 import com.example.ui.components.CaringCarbonBackground
 import com.example.ui.components.LeagueCrestBadge
+import com.example.ui.components.MachinedIconBadge
 import com.example.ui.components.MachinedIconButton
+import com.example.ui.components.MachinedIconSizes
 import com.example.ui.components.MachinedPanel
 import com.example.ui.theme.CrimsonRed
-import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.GraphiteBorder
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.PureWhiteBright
@@ -97,7 +95,7 @@ fun NotificationsOverlayScreen(
                         color = PureWhiteBright
                     )
                     MachinedIconButton(onClick = onClose) {
-                        Icon(Icons.Default.Close, contentDescription = "Close notifications", tint = PureWhite, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Close, contentDescription = "Close notifications", tint = PureWhite, modifier = Modifier.size(MachinedIconSizes.TopBar))
                     }
                 }
             }
@@ -119,7 +117,11 @@ fun NotificationsOverlayScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Campaign, contentDescription = null, tint = TitaniumSilver, modifier = Modifier.size(22.dp))
+                        MachinedIconBadge(
+                            icon = Icons.Outlined.Campaign,
+                            tint = CrimsonRed,
+                            highlighted = true
+                        )
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
@@ -140,7 +142,7 @@ fun NotificationsOverlayScreen(
                                 color = TitaniumMuted
                             )
                         }
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = TitaniumMuted, modifier = Modifier.size(16.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = TitaniumMuted, modifier = Modifier.size(MachinedIconSizes.Small))
                     }
                 }
             }
@@ -163,7 +165,11 @@ fun NotificationsOverlayScreen(
                             .padding(horizontal = 18.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = RarityLegendary, modifier = Modifier.size(24.dp))
+                        MachinedIconBadge(
+                            icon = Icons.Outlined.AutoAwesome,
+                            tint = RarityLegendary,
+                            highlighted = true
+                        )
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -189,7 +195,7 @@ fun NotificationsOverlayScreen(
                         .padding(horizontal = 18.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LeagueCrestBadge(tier = tier, size = 34.dp)
+                    LeagueCrestBadge(tier = tier, size = 38.dp)
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -222,7 +228,11 @@ fun NotificationsOverlayScreen(
                             .padding(horizontal = 18.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.LocalFireDepartment, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(22.dp))
+                        MachinedIconBadge(
+                            icon = Icons.Outlined.LocalFireDepartment,
+                            tint = CrimsonRed,
+                            highlighted = true
+                        )
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -276,7 +286,7 @@ fun MessagesOverlayScreen(
                         color = PureWhiteBright
                     )
                     MachinedIconButton(onClick = onClose) {
-                        Icon(Icons.Default.Close, contentDescription = "Close community panel", tint = PureWhite, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Close, contentDescription = "Close community panel", tint = PureWhite, modifier = Modifier.size(MachinedIconSizes.TopBar))
                     }
                 }
             }
@@ -304,13 +314,16 @@ fun MessagesOverlayScreen(
                             modifier = Modifier.padding(18.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Groups, contentDescription = null, tint = TitaniumSilver, modifier = Modifier.size(24.dp))
+                            MachinedIconBadge(
+                                icon = Icons.Outlined.Groups,
+                                tint = TitaniumSilver
+                            )
                             Spacer(Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("FOLLOW TOP SPOTTERS", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
                                 Text("Head to Rivals Board to follow players and compare collections.", style = MaterialTheme.typography.bodySmall, color = TitaniumMuted)
                             }
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = TitaniumMuted, modifier = Modifier.size(16.dp))
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = TitaniumMuted, modifier = Modifier.size(MachinedIconSizes.Small))
                         }
                     }
                 }
@@ -334,7 +347,7 @@ fun MessagesOverlayScreen(
                                 color = TitaniumMuted
                             )
                         }
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = TitaniumMuted, modifier = Modifier.size(15.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = TitaniumMuted, modifier = Modifier.size(MachinedIconSizes.Small))
                     }
                     HorizontalDivider(color = GraphiteBorder.copy(alpha = 0.4f), modifier = Modifier.padding(horizontal = 16.dp))
                 }
@@ -352,13 +365,17 @@ fun MessagesOverlayScreen(
                         modifier = Modifier.padding(18.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Gavel, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(22.dp))
+                        MachinedIconBadge(
+                            icon = Icons.Outlined.Gavel,
+                            tint = CrimsonRed,
+                            highlighted = true
+                        )
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text("FAIR-PLAY APPEALS & SETTINGS", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
                             Text("Review duplicate shield standing or submit an appeal.", style = MaterialTheme.typography.bodySmall, color = TitaniumMuted)
                         }
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = TitaniumMuted, modifier = Modifier.size(16.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = TitaniumMuted, modifier = Modifier.size(MachinedIconSizes.Small))
                     }
                 }
             }

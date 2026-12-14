@@ -4,6 +4,34 @@ Every code modification or fix increments `versionCode` and `versionName` in `ap
 
 ---
 
+## v1.11 (Build 12) — 2026-12-14
+**Title:** ML Kit, 3-Frame Burst, Multi-Crop Badge AI & Camera Zoom/Focus  
+**APK:** `builds/CARING-v1.11-code12-debug.apk` *(debug-signed)*
+
+### Modifications
+- **4 New Selectable AI Detector Pipelines:**
+  - **#1 ML Kit Box + Gemini Crop (`ml_kit_hybrid`):** Runs on-device ML Kit Object Detection to isolate vehicle bounds first before sending tight high-res crops to Gemini 3.8 Flash.
+  - **#3 3-Frame Burst Consensus (`burst_fusion`):** Captures 3 rapid CameraX frames, ranks sharpness & exposure quality locally, and fuses the sharpest views together.
+  - **#4 Badge, Grille & Trim Ensemble (`multi_crop_badge`):** Extracts 4 high-resolution sub-crops (full profile, front grille/headlights, rear decklid/badges, and lower wheel/calipers) for trim & performance variant forensics.
+  - **#6 Dedicated Auto Vision API (`external_auto_vision_api`):** Calls your configurable `CAR_VISION_API_URL` & `CAR_VISION_API_KEY` Secrets endpoint via OkHttp, falling back automatically to Gemini Crop AI if Secrets are unconfigured.
+- **Smooth Camera Zoom & Manual Tap-to-Focus:** Added multi-touch pinch zoom, smooth linear zoom slider, quick optical zoom presets, continuous Auto-Focus (`AF`), and manual tap-to-focus (`FocusMeteringAction`) with animated lock reticle and one-tap return to Auto.
+
+---
+
+## v1.10 (Build 11) — 2026-12-14
+**Title:** Resilient Car Detection, Cohesive Machined Icons & Reliability Fixes  
+**APK:** `builds/CARING-v1.10-code11-debug.apk` *(debug-signed)*
+
+### Modifications
+- **Cohesive In-App Icon & Toolbar Overhaul:** Unified Garage, Cardex, Events, Rivals, Card Viewer, Profile, Shop, Notifications, and Messages around consistent Outlined/Filled Motorsport icon families, uniform `44dp` `MachinedToolbarButton` controls, `38dp` framed `MachinedIconBadge` tiles, and accessible `>= 48dp` interactive touch targets.
+- **Resilient Multi-Stage Car Detection:** Eliminated hard Scout aborts on dark, angled, or tight-crop shots by escalating uncertain Stage-1 frames cleanly to full-scene identification, added safe fenced/prose JSON extraction with automatic fallback on malformed/truncated responses, and increased Scout output headroom.
+
+### Fixes
+- **Smooth Capture & Off-Thread Image Pipeline:** Moved CameraX/gallery EXIF decoding (including flip/mirror orientations), photo quality scoring, dHash hashing, and bounding-box cropping onto background `IO`/`Default` dispatchers with immediate temp-file cleanup and bitmap recycling.
+- **UI & State Bug Fixes:** Scoped Ghost Car web research results strictly per vehicle, wired live unread notification & claimable mission badges instead of static dots, reset flash when toggling to the front camera, and replaced deprecated icon references.
+
+---
+
 ## v1.9 (Build 10) — 2026-12-14
 **Title:** Studio Personalization, Theme & Card Holder Choosers, Categorized Hub  
 **APK:** `builds/CARING-v1.9-code10-debug.apk` *(debug-signed)*

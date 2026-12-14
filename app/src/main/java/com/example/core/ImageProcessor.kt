@@ -24,6 +24,19 @@ data class PhotoQualityReport(
     val suspiciousFlatOrSynthetic: Boolean
 )
 
+data class RankedBurstFrame(
+    val bitmap: Bitmap,
+    val quality: PhotoQualityReport,
+    val originalIndex: Int
+)
+
+data class VehicleDetailSubCrops(
+    val profileCrop: Bitmap,
+    val frontGrilleCrop: Bitmap,
+    val rearBadgeCrop: Bitmap,
+    val wheelAeroCrop: Bitmap
+)
+
 object ImageProcessor {
     private val bitmapCache = object : LruCache<String, Bitmap>(24 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
@@ -78,13 +91,28 @@ object ImageProcessor {
             ExifInterface.ORIENTATION_NORMAL
         }
 
-        val degrees = when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-            else -> 0f
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.postScale(-1f, 1f)
+            }
+            else -> return raw
         }
-        return if (degrees == 0f) raw else rotateBitmap(raw, degrees)
+        val transformed = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+        if (transformed !== raw) {
+            raw.recycle()
+        }
+        return transformed
     }
 
     fun rotateBitmap(source: Bitmap, degrees: Float): Bitmap {
@@ -161,6 +189,7 @@ object ImageProcessor {
         }
         val avgEdge = edgeEnergy / total
         val flatRatio = flatCount.toDouble() / total
+        if (sample !== source) sample.recycle()
         return avgEdge < 0.7 && flatRatio > 0.97
     }
 
@@ -187,6 +216,7 @@ object ImageProcessor {
             scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos)
             quality -= 10
         } while (baos.size() > maxBytes && quality >= 32)
+        if (scaled !== source) scaled.recycle()
         return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
     }
 
@@ -231,6 +261,7 @@ object ImageProcessor {
                 bit++
             }
         }
+        if (small !== source) small.recycle()
         return hash.toString(16).padStart(16, '0')
     }
 
@@ -267,6 +298,7 @@ object ImageProcessor {
         val avgLum = sumLum / total
         val avgEdge = edgeEnergy / total
         val flatRatio = flatCount.toDouble() / total
+        if (sample !== source) sample.recycle()
 
         val lightingLabel = when {
             avgLum < 45 -> "Low Light / Night"
@@ -317,6 +349,85 @@ object ImageProcessor {
             resolutionLabel = resLabel,
             summaryTip = tip,
             suspiciousFlatOrSynthetic = suspicious
+        )
+    }
+
+    fun rankBurstFrames(frames: List<Bitmap>): List<RankedBurstFrame> {
+        if (frames.isEmpty()) return emptyList()
+        return frames.mapIndexed { idx, bmp ->
+            RankedBurstFrame(
+                bitmap = bmp,
+                quality = assessPhotoQuality(bmp),
+                originalIndex = idx
+            )
+        }.sortedWith(
+            compareByDescending<RankedBurstFrame> { it.quality.score }
+                .thenByDescending { !it.quality.suspiciousFlatOrSynthetic }
+                .thenByDescending {
+                    when (it.quality.sharpnessLabel) {
+                        "Crisp Detail" -> 2
+                        "Clear" -> 1
+                        else -> 0
+                    }
+                }
+                .thenBy { it.originalIndex }
+        )
+    }
+
+    fun selectBestBurstFrame(frames: List<Bitmap>): Bitmap? =
+        rankBurstFrames(frames).firstOrNull()?.bitmap
+
+    fun extractDetailSubCrops(
+        source: Bitmap,
+        ymin: Int,
+        xmin: Int,
+        ymax: Int,
+        xmax: Int
+    ): VehicleDetailSubCrops {
+        val safeXmin = xmin.coerceIn(0, 960)
+        val safeYmin = ymin.coerceIn(0, 960)
+        val safeXmax = xmax.coerceIn(safeXmin + 40, 1000)
+        val safeYmax = ymax.coerceIn(safeYmin + 40, 1000)
+        val boxW = safeXmax - safeXmin
+        val boxH = safeYmax - safeYmin
+
+        val profile = cropNormalizedBoxPadded(source, safeYmin, safeXmin, safeYmax, safeXmax, padFraction = 0.08f)
+
+        // Front/grille/headlight detail zone (left-to-center lower-mid band)
+        val frontGrille = cropNormalizedBoxPadded(
+            source = source,
+            ymin = safeYmin + (boxH * 0.28f).roundToInt(),
+            xmin = safeXmin,
+            ymax = safeYmin + (boxH * 0.88f).roundToInt(),
+            xmax = safeXmin + (boxW * 0.56f).roundToInt(),
+            padFraction = 0.03f
+        )
+
+        // Rear trunk/badge/taillight/diffuser detail zone (right/upper-mid to lower-right)
+        val rearBadge = cropNormalizedBoxPadded(
+            source = source,
+            ymin = safeYmin + (boxH * 0.22f).roundToInt(),
+            xmin = safeXmin + (boxW * 0.44f).roundToInt(),
+            ymax = safeYmin + (boxH * 0.86f).roundToInt(),
+            xmax = safeXmax,
+            padFraction = 0.03f
+        )
+
+        // Lower wheel, brake caliper & side aero band
+        val wheelAero = cropNormalizedBoxPadded(
+            source = source,
+            ymin = safeYmin + (boxH * 0.48f).roundToInt(),
+            xmin = safeXmin + (boxW * 0.08f).roundToInt(),
+            ymax = safeYmax,
+            xmax = safeXmin + (boxW * 0.92f).roundToInt(),
+            padFraction = 0.02f
+        )
+
+        return VehicleDetailSubCrops(
+            profileCrop = profile,
+            frontGrilleCrop = frontGrille,
+            rearBadgeCrop = rearBadge,
+            wheelAeroCrop = wheelAero
         )
     }
 

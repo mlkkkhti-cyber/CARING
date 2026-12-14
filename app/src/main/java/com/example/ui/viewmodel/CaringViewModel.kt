@@ -33,8 +33,10 @@ import com.example.data.repository.SightingSubmissionRequest
 import com.example.ui.theme.CaringAppTheme
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -56,6 +58,7 @@ sealed interface DataUiState<out T> {
 
 data class CapturePipelineState(
     val activeBitmap: Bitmap? = null,
+    val burstBitmaps: List<Bitmap> = emptyList(),
     val qualityReport: PhotoQualityReport? = null,
     val perceptualHash: String = "",
     val duplicateMatch: VehicleSighting? = null,
@@ -333,36 +336,76 @@ class CaringViewModel(
         }
     }
 
+    fun reportImportDecodeFailure(message: String) {
+        _statusBanner.value = message
+    }
+
+    fun clearResearchState() {
+        _encyclopediaResearch.value = EncyclopediaResearchState()
+    }
+
     fun setCapturedBitmap(bitmap: Bitmap, autoAnalyze: Boolean = true) {
+        setCapturedBurstBitmaps(listOf(bitmap), autoAnalyze = autoAnalyze)
+    }
+
+    fun setCapturedBurstBitmaps(bitmaps: List<Bitmap>, autoAnalyze: Boolean = true) {
+        if (bitmaps.isEmpty()) return
         analyzeJob?.cancel()
-        val report = ImageProcessor.assessPhotoQuality(bitmap)
-        val hash = ImageProcessor.computePerceptualHash(bitmap)
-        val existingGarage = (garageState.value as? DataUiState.Success)?.data.orEmpty().filter { !it.imported }
-        val duplicate = existingGarage.firstOrNull {
-            it.perceptualHash.isNotBlank() &&
-                ImageProcessor.hammingDistance(hash, it.perceptualHash) <= 6
-        }
+        val capturedNonce = System.nanoTime()
+        val primary = bitmaps.first()
         _captureState.value = CapturePipelineState(
-            activeBitmap = bitmap,
-            qualityReport = report,
-            perceptualHash = hash,
-            duplicateMatch = duplicate,
+            activeBitmap = primary,
+            burstBitmaps = bitmaps,
             isAnalyzing = autoAnalyze,
             currentStage = if (autoAnalyze) RecognitionStage.PREPROCESSING else null
         )
-        if (autoAnalyze) {
-            analyzeCurrentPhoto()
+        analyzeJob = viewModelScope.launch {
+            val ranked = withContext(Dispatchers.Default) {
+                ImageProcessor.rankBurstFrames(bitmaps)
+            }
+            val bestFrame = ranked.firstOrNull()?.bitmap ?: primary
+            val report = ranked.firstOrNull()?.quality ?: withContext(Dispatchers.Default) {
+                ImageProcessor.assessPhotoQuality(bestFrame)
+            }
+            val hash = withContext(Dispatchers.Default) {
+                ImageProcessor.computePerceptualHash(bestFrame)
+            }
+            if (_captureState.value.activeBitmap !== primary) return@launch
+            val existingGarage = (garageState.value as? DataUiState.Success)?.data.orEmpty().filter { !it.imported }
+            val duplicate = existingGarage.firstOrNull {
+                it.perceptualHash.isNotBlank() &&
+                    ImageProcessor.hammingDistance(hash, it.perceptualHash) <= 6
+            }
+            _captureState.update {
+                it.copy(
+                    activeBitmap = bestFrame,
+                    burstBitmaps = ranked.map { f -> f.bitmap }.ifEmpty { bitmaps },
+                    qualityReport = report,
+                    perceptualHash = hash,
+                    duplicateMatch = duplicate
+                )
+            }
+            if (autoAnalyze) {
+                runRecognitionPipeline(bestFrame, report, ranked.map { it.bitmap }.ifEmpty { bitmaps })
+            }
         }
+        Log.d(TAG, "Capture session updated ($capturedNonce, frames=${bitmaps.size})")
     }
 
     fun rotateCapturedPhoto() {
         val bmp = _captureState.value.activeBitmap ?: return
-        setCapturedBitmap(ImageProcessor.rotateBitmap(bmp, 90f), autoAnalyze = false)
+        viewModelScope.launch {
+            val rotated = withContext(Dispatchers.Default) { ImageProcessor.rotateBitmap(bmp, 90f) }
+            setCapturedBitmap(rotated, autoAnalyze = false)
+        }
     }
 
     fun cropCapturedPhoto(aspect: Float) {
         val bmp = _captureState.value.activeBitmap ?: return
-        setCapturedBitmap(ImageProcessor.cropCenterAspect(bmp, aspect), autoAnalyze = false)
+        viewModelScope.launch {
+            val cropped = withContext(Dispatchers.Default) { ImageProcessor.cropCenterAspect(bmp, aspect) }
+            setCapturedBitmap(cropped, autoAnalyze = false)
+        }
     }
 
     fun clearCaptureSession() {
@@ -379,7 +422,8 @@ class CaringViewModel(
                 errorMessage = null
             )
             try {
-                if (ImageProcessor.isUnusableBlankFrame(bitmap)) {
+                val blank = withContext(Dispatchers.Default) { ImageProcessor.isUnusableBlankFrame(bitmap) }
+                if (blank) {
                     _importState.value = ImportDetectionState(
                         isDetecting = false,
                         errorMessage = "Uploaded image is blank or unreadable. Pick a clearer photo."
@@ -387,7 +431,7 @@ class CaringViewModel(
                     return@launch
                 }
 
-                val report = ImageProcessor.assessPhotoQuality(bitmap)
+                val report = withContext(Dispatchers.Default) { ImageProcessor.assessPhotoQuality(bitmap) }
                 val result = aiEngine.analyzePhotograph(
                     bitmap = bitmap,
                     qualityHint = report,
@@ -409,8 +453,10 @@ class CaringViewModel(
                     return@launch
                 }
 
-                val hash = ImageProcessor.computePerceptualHash(bitmap)
-                val compressedBase64 = ImageProcessor.compressForFirestoreBase64(bitmap)
+                val (hash, compressedBase64) = withContext(Dispatchers.Default) {
+                    ImageProcessor.computePerceptualHash(bitmap) to
+                        ImageProcessor.compressForFirestoreBase64(bitmap)
+                }
                 val evidenceText = (lead.visualEvidence + listOfNotNull(
                     lead.disambiguationNote.takeIf { it.isNotBlank() },
                     lead.estimatedSpecs.takeIf { it.isNotBlank() }
@@ -464,14 +510,16 @@ class CaringViewModel(
 
     fun identifyImportedSighting(sighting: VehicleSighting) {
         if (!sighting.imported) return
-        val bmp = ImageProcessor.decodeBase64Bitmap(sighting.photoBase64) ?: run {
-            _statusBanner.value = "Could not decode imported photo."
-            return
-        }
         viewModelScope.launch {
             _identifyingImportedId.value = sighting.id
             try {
-                val report = ImageProcessor.assessPhotoQuality(bmp)
+                val bmp = withContext(Dispatchers.Default) {
+                    ImageProcessor.decodeBase64Bitmap(sighting.photoBase64)
+                } ?: run {
+                    _statusBanner.value = "Could not decode imported photo."
+                    return@launch
+                }
+                val report = withContext(Dispatchers.Default) { ImageProcessor.assessPhotoQuality(bmp) }
                 val result = aiEngine.analyzePhotograph(
                     bitmap = bmp,
                     qualityHint = report,
@@ -519,79 +567,90 @@ class CaringViewModel(
     }
 
     fun analyzeCurrentPhoto() {
-        val bmp = _captureState.value.activeBitmap ?: return
+        val state = _captureState.value
+        val bmp = state.activeBitmap ?: return
         analyzeJob?.cancel()
         analyzeJob = viewModelScope.launch {
-            if (ImageProcessor.isUnusableBlankFrame(bmp)) {
+            runRecognitionPipeline(bmp, state.qualityReport, state.burstBitmaps)
+        }
+    }
+
+    private suspend fun runRecognitionPipeline(
+        bmp: Bitmap,
+        qualityHint: com.example.core.PhotoQualityReport?,
+        burstBitmaps: List<Bitmap> = emptyList()
+    ) {
+        val isBlank = withContext(Dispatchers.Default) { ImageProcessor.isUnusableBlankFrame(bmp) }
+        if (isBlank) {
+            _captureState.update {
+                it.copy(
+                    isAnalyzing = false,
+                    currentStage = null,
+                    analysis = null,
+                    errorMessage = "Photo appears blank or unreadable. Capture a clear photo."
+                )
+            }
+            return
+        }
+        _captureState.update {
+            it.copy(
+                isAnalyzing = true,
+                currentStage = RecognitionStage.PREPROCESSING,
+                errorMessage = null,
+                analysis = null,
+                lastOutcome = null
+            )
+        }
+        try {
+            val result = aiEngine.analyzePhotograph(
+                bitmap = bmp,
+                qualityHint = qualityHint,
+                lowEndMode = lowEndMode.value,
+                detectorMethod = detectorMethod.value,
+                burstBitmaps = burstBitmaps
+            ) { stage ->
+                _captureState.update { it.copy(currentStage = stage) }
+            }
+            if (!VehicleRecognitionEngine.hasConfirmedCar(result)) {
                 _captureState.update {
                     it.copy(
                         isAnalyzing = false,
                         currentStage = null,
                         analysis = null,
-                        errorMessage = "Photo appears blank or unreadable. Capture a clear photo."
+                        errorMessage = result.rejectionReason.ifBlank {
+                            "Nothing clearly detected in frame. Try closer framing or better lighting."
+                        }
                     )
                 }
-                return@launch
+            } else {
+                _captureState.update {
+                    it.copy(
+                        isAnalyzing = false,
+                        currentStage = RecognitionStage.COMPLETE,
+                        analysis = result,
+                        selectedVehicleIndex = 0
+                    )
+                }
             }
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "AI vehicle recognition timed out", e)
             _captureState.update {
                 it.copy(
-                    isAnalyzing = true,
-                    currentStage = RecognitionStage.PREPROCESSING,
-                    errorMessage = null,
-                    analysis = null,
-                    lastOutcome = null
+                    isAnalyzing = false,
+                    currentStage = null,
+                    errorMessage = "AI recognition timed out. Check your connection and retry."
                 )
             }
-            try {
-                val result = aiEngine.analyzePhotograph(
-                    bitmap = bmp,
-                    qualityHint = _captureState.value.qualityReport,
-                    lowEndMode = lowEndMode.value,
-                    detectorMethod = detectorMethod.value
-                ) { stage ->
-                    _captureState.update { it.copy(currentStage = stage) }
-                }
-                if (!VehicleRecognitionEngine.hasConfirmedCar(result)) {
-                    _captureState.update {
-                        it.copy(
-                            isAnalyzing = false,
-                            currentStage = null,
-                            analysis = null,
-                            errorMessage = result.rejectionReason.ifBlank {
-                                "Nothing clearly detected in frame. Try closer framing or better lighting."
-                            }
-                        )
-                    }
-                } else {
-                    _captureState.update {
-                        it.copy(
-                            isAnalyzing = false,
-                            currentStage = RecognitionStage.COMPLETE,
-                            analysis = result,
-                            selectedVehicleIndex = 0
-                        )
-                    }
-                }
-            } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "AI vehicle recognition timed out", e)
-                _captureState.update {
-                    it.copy(
-                        isAnalyzing = false,
-                        currentStage = null,
-                        errorMessage = "AI recognition timed out. Check your connection and retry."
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "AI vehicle recognition failed", e)
-                _captureState.update {
-                    it.copy(
-                        isAnalyzing = false,
-                        currentStage = null,
-                        errorMessage = e.localizedMessage ?: "AI recognition failed."
-                    )
-                }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "AI vehicle recognition failed", e)
+            _captureState.update {
+                it.copy(
+                    isAnalyzing = false,
+                    currentStage = null,
+                    errorMessage = e.localizedMessage ?: "AI recognition failed."
+                )
             }
         }
     }
@@ -616,13 +675,15 @@ class CaringViewModel(
             _captureState.update { it.copy(isResearchingOnline = true) }
             try {
                 val crop = bmp?.let {
-                    ImageProcessor.cropNormalizedBox(
-                        it,
-                        candidate.box.ymin,
-                        candidate.box.xmin,
-                        candidate.box.ymax,
-                        candidate.box.xmax
-                    )
+                    withContext(Dispatchers.Default) {
+                        ImageProcessor.cropNormalizedBox(
+                            it,
+                            candidate.box.ymin,
+                            candidate.box.xmin,
+                            candidate.box.ymax,
+                            candidate.box.xmax
+                        )
+                    }
                 }
                 val enriched = aiEngine.enrichWithOnlineResearch(candidate, crop)
                 _captureState.update { current ->
@@ -711,11 +772,15 @@ class CaringViewModel(
 
         viewModelScope.launch {
             _captureState.update { it.copy(isSubmitting = true, errorMessage = null) }
-            val compressedBase64 = ImageProcessor.compressForFirestoreBase64(
-                bmp,
-                maxEdge = if (lowEndMode.value) 576 else 720,
-                maxBytes = if (lowEndMode.value) 115_000 else 140_000
-            )
+            val (compressedBase64, computedHash) = withContext(Dispatchers.Default) {
+                val b64 = ImageProcessor.compressForFirestoreBase64(
+                    bmp,
+                    maxEdge = if (lowEndMode.value) 576 else 720,
+                    maxBytes = if (lowEndMode.value) 115_000 else 140_000
+                )
+                val h = state.perceptualHash.ifBlank { ImageProcessor.computePerceptualHash(bmp) }
+                b64 to h
+            }
             val isNight = state.qualityReport?.lightingCondition?.contains("Night", true) == true
             val evidenceText = candidate?.let { c ->
                 (c.visualEvidence + listOfNotNull(
@@ -737,7 +802,7 @@ class CaringViewModel(
                 isRareOemPaint = candidate?.isRareOemPaint == true ||
                     GameCatalog.isRareOemPaintSpec(resolvedPaintColor, resolvedPaintFinish),
                 photoBase64 = compressedBase64,
-                perceptualHash = state.perceptualHash.ifBlank { ImageProcessor.computePerceptualHash(bmp) },
+                perceptualHash = computedHash,
                 photoQualityScore = state.qualityReport?.score ?: 75,
                 aiConfidenceModel = candidate?.modelConfidence ?: 0,
                 aiConfidenceGeneration = candidate?.generationConfidence ?: 0,
@@ -831,13 +896,15 @@ class CaringViewModel(
             )
             return
         }
-        val sourceBitmap = ImageProcessor.decodeBase64Bitmap(sighting.photoBase64, lowEndMode = false) ?: run {
-            _developState.value = DevelopState(errorMessage = "Could not load original car photo for Studio processing.")
-            return
-        }
         viewModelScope.launch {
             _developState.value = DevelopState(developingSightingId = sighting.id, errorMessage = null)
             try {
+                val sourceBitmap = withContext(Dispatchers.Default) {
+                    ImageProcessor.decodeBase64Bitmap(sighting.photoBase64, lowEndMode = false)
+                } ?: run {
+                    _developState.value = DevelopState(errorMessage = "Could not load original car photo for Studio processing.")
+                    return@launch
+                }
                 val studioBitmap = aiEngine.developStudioCarImage(
                     sourceBitmap = sourceBitmap,
                     manufacturer = sighting.manufacturer,
@@ -846,11 +913,13 @@ class CaringViewModel(
                     trim = sighting.trim,
                     yearRange = sighting.yearEstimate
                 )
-                val encodedStudio = ImageProcessor.compressForFirestoreBase64(
-                    studioBitmap,
-                    maxEdge = if (lowEndMode.value) 576 else 720,
-                    maxBytes = 145_000
-                )
+                val encodedStudio = withContext(Dispatchers.Default) {
+                    ImageProcessor.compressForFirestoreBase64(
+                        studioBitmap,
+                        maxEdge = if (lowEndMode.value) 576 else 720,
+                        maxBytes = 145_000
+                    )
+                }
                 repository.saveDevelopedCarRender(
                     user = user,
                     sightingId = sighting.id,

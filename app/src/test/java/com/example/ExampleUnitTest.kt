@@ -312,11 +312,44 @@ class ExampleUnitTest {
   }
 
   @Test
-  fun detectorMethodFromIdFallsBackToCropEnsemble() {
+  fun detectorMethodFromIdSupportsAllSevenEnginesAndFallsBackCleanly() {
     assertEquals(DetectorMethod.CROP_ENSEMBLE_38, DetectorMethod.fromId(null))
     assertEquals(DetectorMethod.CROP_ENSEMBLE_38, DetectorMethod.fromId("unknown_id"))
+    assertEquals(DetectorMethod.ML_KIT_HYBRID, DetectorMethod.fromId("ml_kit_hybrid"))
+    assertEquals(DetectorMethod.BURST_FUSION, DetectorMethod.fromId("burst_fusion"))
+    assertEquals(DetectorMethod.MULTI_CROP_BADGE, DetectorMethod.fromId("multi_crop_badge"))
+    assertEquals(DetectorMethod.EXTERNAL_AUTO_VISION_API, DetectorMethod.fromId("external_auto_vision_api"))
     assertEquals(DetectorMethod.SINGLE_SHOT_HYDROGEN, DetectorMethod.fromId("single_shot_hydrogen"))
     assertEquals(DetectorMethod.TURBO_LITE_35, DetectorMethod.fromId("turbo_lite_35"))
+  }
+
+  @Test
+  fun mlKitCoordinateNormalizerMapsAndFiltersSmallBoxes() {
+    val box = com.example.data.ai.OnDeviceVehicleLocalizer.normalizeRectToBox(
+      left = 200,
+      top = 100,
+      right = 1800,
+      bottom = 900,
+      imageWidth = 2000,
+      imageHeight = 1000,
+      roughLabel = "Sports Car"
+    )
+    assertTrue(box != null)
+    assertEquals(100, box!!.box.xmin)
+    assertEquals(900, box.box.xmax)
+    assertEquals(100, box.box.ymin)
+    assertEquals(900, box.box.ymax)
+
+    // Tiny speck (<4%) should be filtered out
+    val tiny = com.example.data.ai.OnDeviceVehicleLocalizer.normalizeRectToBox(
+      left = 10,
+      top = 10,
+      right = 30,
+      bottom = 30,
+      imageWidth = 2000,
+      imageHeight = 2000
+    )
+    assertEquals(null, tiny)
   }
 
   @Test
@@ -337,5 +370,14 @@ class ExampleUnitTest {
     assertTrue("holder_sleeve" in starter.unlockedCosmetics)
     assertTrue("theme_obsidian_crimson" in starter.unlockedCosmetics)
     assertTrue("skin_carbon" in starter.unlockedCosmetics)
+  }
+
+  @Test
+  fun jsonExtractorHandlesFencesAndSurroundingProse() {
+    val fenced = "```json\n{\"isVehiclePresent\":true,\"boxes\":[]}\n```"
+    assertEquals("{\"isVehiclePresent\":true,\"boxes\":[]}", VehicleRecognitionEngine.extractJsonObject(fenced))
+
+    val proseWrapped = "Sure, here is the telemetry:\n```\n{\"subjectCategory\":\"Automobile\"}\n```\nDone."
+    assertEquals("{\"subjectCategory\":\"Automobile\"}", VehicleRecognitionEngine.extractJsonObject(proseWrapped))
   }
 }

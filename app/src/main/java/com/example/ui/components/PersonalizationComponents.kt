@@ -21,8 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -85,13 +85,14 @@ fun ThemeChooserSection(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Palette,
-                    contentDescription = null,
+                MachinedIconBadge(
+                    icon = Icons.Outlined.Palette,
                     tint = palette.accent,
-                    modifier = Modifier.size(18.dp)
+                    highlighted = true,
+                    size = 34.dp,
+                    iconSize = MachinedIconSizes.Toolbar
                 )
                 Column {
                     Text(
@@ -326,13 +327,14 @@ fun CardHolderChooserSection(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Style,
-                    contentDescription = null,
+                MachinedIconBadge(
+                    icon = Icons.Outlined.Style,
                     tint = palette.accent,
-                    modifier = Modifier.size(18.dp)
+                    highlighted = true,
+                    size = 34.dp,
+                    iconSize = MachinedIconSizes.Toolbar
                 )
                 Column {
                     Text(

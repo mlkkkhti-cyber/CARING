@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,6 +97,14 @@ const val ROUTE_COLLECTION = "collection"
 const val ROUTE_CAMERA = "camera"
 const val ROUTE_EVENTS = "events"
 const val ROUTE_RIVALS = "rivals"
+
+object MachinedIconSizes {
+    val Small = 16.dp
+    val Toolbar = 18.dp
+    val TopBar = 20.dp
+    val CardAction = 20.dp
+    val Dock = 22.dp
+}
 
 val LocalLowEndMode = compositionLocalOf { false }
 
@@ -434,6 +443,104 @@ fun MachinedIconButton(
 }
 
 /**
+ * Matching 44dp height machined toolbar button (icon + label) that aligns flush next to MachinedIconButton.
+ */
+@Composable
+fun MachinedToolbarButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    accentColor: Color = LocalCaringPalette.current.accent,
+    leadingIcon: ImageVector? = null,
+    label: String? = null,
+    trailingIcon: ImageVector? = null
+) {
+    val palette = LocalCaringPalette.current
+    val borderCol = if (highlighted) accentColor else palette.borderHighlight.copy(alpha = 0.75f)
+    val contentTint = if (highlighted) accentColor else PureWhite
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .height(44.dp)
+            .tactilePress(pressedScale = 0.94f, onClick = onClick)
+            .clip(RoundedCornerShape(13.dp))
+            .background(
+                Brush.verticalGradient(listOf(palette.surfaceCard, palette.surfaceElevated))
+            )
+            .border(1.dp, borderCol, RoundedCornerShape(13.dp))
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = if (label == null) "Toolbar action" else null,
+                    tint = contentTint,
+                    modifier = Modifier.size(MachinedIconSizes.Toolbar)
+                )
+            }
+            if (!label.isNullOrBlank()) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentTint,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (trailingIcon != null) {
+                Icon(
+                    imageVector = trailingIcon,
+                    contentDescription = null,
+                    tint = if (highlighted) accentColor else TitaniumMuted,
+                    modifier = Modifier.size(MachinedIconSizes.Small)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Framed 38dp square inner icon tile used in Shop, System cards, Notifications & Messages rows.
+ */
+@Composable
+fun MachinedIconBadge(
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    contentDescription: String? = null,
+    size: Dp = 38.dp,
+    iconSize: Dp = MachinedIconSizes.TopBar
+) {
+    val palette = LocalCaringPalette.current
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(11.dp))
+            .background(if (highlighted) tint.copy(alpha = 0.14f) else palette.innerTile)
+            .border(
+                width = 1.dp,
+                color = if (highlighted) tint.copy(alpha = 0.72f) else palette.borderHighlight.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(11.dp)
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+/**
  * Shared Top Bar across main tabs:
  * Wide-tracked uppercase section title on the left + Messages, Notifications (crimson dot), and Profile initial square on the right.
  */
@@ -482,7 +589,7 @@ fun CaringTopBar(
                     imageVector = Icons.Outlined.ChatBubbleOutline,
                     contentDescription = "Community Messages & Appeals",
                     tint = PureWhite,
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(MachinedIconSizes.TopBar)
                 )
             }
             MachinedIconButton(
@@ -494,7 +601,7 @@ fun CaringTopBar(
                     imageVector = Icons.Outlined.Notifications,
                     contentDescription = "Notifications & Updates",
                     tint = PureWhite,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(MachinedIconSizes.TopBar)
                 )
             }
             MachinedIconButton(
@@ -519,6 +626,7 @@ fun CaringTopBar(
 fun CaringBottomDock(
     currentRoute: String?,
     onNavigate: (String) -> Unit,
+    hasClaimableEvents: Boolean = false,
     isShutterArmed: Boolean = false,
     isShutterEnabled: Boolean = true,
     onCenterClick: () -> Unit = { onNavigate(ROUTE_CAMERA) },
@@ -579,7 +687,7 @@ fun CaringBottomDock(
                     selectedIcon = Icons.Filled.Flag,
                     unselectedIcon = Icons.Outlined.Flag,
                     contentDescription = "Events",
-                    showDot = true,
+                    showDot = hasClaimableEvents,
                     onClick = { onNavigate(ROUTE_EVENTS) },
                     modifier = Modifier
                         .weight(1f)
@@ -696,7 +804,7 @@ private fun DockTabItem(
             contentDescription = contentDescription,
             tint = if (selected) PureWhiteBright else TitaniumMuted,
             modifier = Modifier
-                .size(23.dp)
+                .size(MachinedIconSizes.Dock)
                 .graphicsLayer {
                     scaleX = iconScale
                     scaleY = iconScale

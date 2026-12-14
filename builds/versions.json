@@ -1,9 +1,43 @@
 {
   "app": "CARING",
   "applicationId": "com.aistudio.caring.vxkmqp",
-  "latestVersion": "1.9",
-  "latestVersionCode": 10,
+  "latestVersion": "1.11",
+  "latestVersionCode": 12,
   "versions": [
+    {
+      "versionName": "1.11",
+      "versionCode": 12,
+      "date": "2026-12-14",
+      "title": "ML Kit, 3-Frame Burst, Multi-Crop Badge AI & Camera Zoom/Focus",
+      "variant": "debug",
+      "apk": "CARING-v1.11-code12-debug.apk",
+      "modifications": [
+        "Added Method #1 ML Kit On-Device Object Detection + Gemini Crop Specialist (`ml_kit_hybrid`) to localize subjects on-device before tight high-res classification.",
+        "Added Method #3 3-Frame Burst Consensus (`burst_fusion`) with sequential CameraX burst capture, sharpness ranking, and multi-frame Gemini fusion.",
+        "Added Method #4 4-Zone Badge, Grille & Wheel Multi-Crop Ensemble (`multi_crop_badge`) correlating profile, front grille, rear badge/taillight, and wheel/caliper crops.",
+        "Added Method #6 Dedicated Auto Vision REST API (`external_auto_vision_api`) powered by OkHttp and optional CAR_VISION_API_URL / CAR_VISION_API_KEY Secrets with automatic Gemini fallback when unconfigured.",
+        "Upgraded Spotter Camera with smooth pinch-to-zoom, linear zoom slider, quick zoom presets, continuous Auto-Focus, and manual tap-to-focus with animated lock reticle."
+      ],
+      "fixes": [
+        "Ensured >= 48dp accessible touch targets on the live viewfinder focus mode badge, zoom slider, and optical zoom presets."
+      ]
+    },
+    {
+      "versionName": "1.10",
+      "versionCode": 11,
+      "date": "2026-12-14",
+      "title": "Resilient Car Detection, Cohesive Machined Icons & Reliability Fixes",
+      "variant": "debug",
+      "apk": "CARING-v1.10-code11-debug.apk",
+      "modifications": [
+        "Unified in-app icons across Garage, Cardex, Events, Rivals, Card Viewer, Profile, Shop, Notifications, and Messages using matching Outlined/Filled icon pairs, 44dp MachinedToolbarButton styling, and framed 38dp MachinedIconBadge tiles.",
+        "Upgraded car detection resilience: Stage-1 Scout misses now escalate cleanly to full-scene identification, malformed/truncated model JSON falls back automatically instead of failing, and Stage-1 Scout token headroom was doubled."
+      ],
+      "fixes": [
+        "Moved CameraX/gallery EXIF decoding, bitmap quality checks, dHash hashing, and crop preparation off the UI main thread and added temp capture file cleanup + bitmap recycling.",
+        "Fixed Ghost Car web research state leaking across different Cardex vehicles, replaced hardcoded notification dots with live unread/claimable counts, reset flash when switching to front camera, and ensured >= 48dp touch targets on Leaderboard follow and Map zoom controls."
+      ]
+    },
     {
       "versionName": "1.9",
       "versionCode": 10,

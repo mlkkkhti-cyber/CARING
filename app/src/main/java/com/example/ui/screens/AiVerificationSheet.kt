@@ -37,13 +37,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -75,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -99,6 +100,7 @@ import com.example.ui.components.ConfidenceMeterRow
 import com.example.ui.components.DiscoveryAndXpFlipCard
 import com.example.ui.components.MachinedActionButton
 import com.example.ui.components.MachinedIconButton
+import com.example.ui.components.MachinedIconSizes
 import com.example.ui.components.RarityRevealCard
 import com.example.ui.components.tactilePress
 import com.example.ui.theme.AmberWarning
@@ -642,17 +644,17 @@ fun AiVerificationContent(
                             modifier = Modifier
                                 .size(52.dp)
                                 .clip(CircleShape)
-                                .background(palette.surfaceElevated)
-                                .border(1.2.dp, palette.borderHighlight, CircleShape)
+                                .background(Brush.verticalGradient(listOf(palette.surfaceCard, palette.surfaceElevated)))
+                                .border(1.dp, palette.borderHighlight, CircleShape)
                                 .tactilePress { showEditSheet = true }
                                 .testTag("edit_catch_button"),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Edit,
+                                imageVector = Icons.Outlined.Edit,
                                 contentDescription = "Edit catch details",
                                 tint = PureWhiteBright,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(MachinedIconSizes.CardAction)
                             )
                         }
 

@@ -41,26 +41,30 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.filled.AcUnit
-import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.MonetizationOn
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.ShoppingBag
-import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material.icons.outlined.AcUnit
+import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -114,7 +118,9 @@ import com.example.ui.components.CaringCarbonBackground
 import com.example.ui.components.CollectibleCarCard
 import com.example.ui.components.LeagueCrestBadge
 import com.example.ui.components.MachinedActionButton
+import com.example.ui.components.MachinedIconBadge
 import com.example.ui.components.MachinedIconButton
+import com.example.ui.components.MachinedIconSizes
 import com.example.ui.components.MachinedPanel
 import com.example.ui.components.MachinedPillButton
 import com.example.ui.components.MachinedStatTile
@@ -452,7 +458,7 @@ fun ProfileScreen(
                                         ) {
                                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    Icon(Icons.Default.Palette, contentDescription = null, tint = palette.accent, modifier = Modifier.size(14.dp))
+                                                    Icon(Icons.Outlined.Palette, contentDescription = null, tint = palette.accent, modifier = Modifier.size(MachinedIconSizes.Small))
                                                     Text("STYLE STUDIO", style = MaterialTheme.typography.labelSmall, color = TitaniumMuted)
                                                 }
                                                 Text(appTheme.displayName, style = MaterialTheme.typography.titleSmall, color = PureWhiteBright, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -643,10 +649,11 @@ fun ProfileScreen(
                                                 modifier = Modifier.padding(14.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.AcUnit,
-                                                    contentDescription = "Streak Freeze",
-                                                    tint = CyanTelemetry
+                                                MachinedIconBadge(
+                                                    icon = Icons.Outlined.AcUnit,
+                                                    tint = CyanTelemetry,
+                                                    highlighted = user.streakFreezes > 0L,
+                                                    contentDescription = "Streak Freeze"
                                                 )
                                                 Spacer(Modifier.width(12.dp))
                                                 Column(modifier = Modifier.weight(1f)) {
@@ -703,15 +710,15 @@ fun ProfileScreen(
                                             modifier = Modifier.padding(14.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(
-                                                imageVector = when {
-                                                    equipped -> Icons.Default.CheckCircle
-                                                    item.category == "CardHolder" -> Icons.Default.Style
-                                                    item.category == "AppTheme" -> Icons.Default.Palette
-                                                    else -> Icons.Default.ShoppingBag
+                                            MachinedIconBadge(
+                                                icon = when {
+                                                    equipped -> Icons.Filled.CheckCircle
+                                                    item.category == "CardHolder" -> Icons.Outlined.Style
+                                                    item.category == "AppTheme" -> Icons.Outlined.Palette
+                                                    else -> Icons.Outlined.ShoppingBag
                                                 },
-                                                contentDescription = null,
-                                                tint = if (equipped) palette.accent else TitaniumSilver
+                                                tint = if (equipped) palette.accent else TitaniumSilver,
+                                                highlighted = equipped
                                             )
                                             Spacer(Modifier.width(12.dp))
                                             Column(modifier = Modifier.weight(1f)) {
@@ -1058,7 +1065,7 @@ fun ProfileScreen(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(Icons.Default.CloudDownload, contentDescription = null, tint = palette.secondaryAccent, modifier = Modifier.size(16.dp))
+                                                    Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = palette.secondaryAccent, modifier = Modifier.size(MachinedIconSizes.Toolbar))
                                                     Spacer(Modifier.width(8.dp))
                                                     Text("IN-APP UPDATES", style = MaterialTheme.typography.labelMedium, color = PureWhite)
                                                 }
@@ -1073,10 +1080,10 @@ fun ProfileScreen(
                                                         modifier = Modifier.testTag("configure_github_repo_button")
                                                     ) {
                                                         Icon(
-                                                            imageVector = Icons.Default.Edit,
+                                                            imageVector = Icons.Outlined.Edit,
                                                             contentDescription = "Change update repository",
                                                             tint = TitaniumMuted,
-                                                            modifier = Modifier.size(16.dp)
+                                                            modifier = Modifier.size(MachinedIconSizes.Toolbar)
                                                         )
                                                     }
                                                 }
@@ -1166,10 +1173,10 @@ fun ProfileScreen(
                                                                 ) {
                                                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                                         Icon(
-                                                                            imageVector = if (info.isUpdateAvailable) Icons.Default.CloudDownload else Icons.Default.CloudDone,
+                                                                            imageVector = if (info.isUpdateAvailable) Icons.Outlined.CloudDownload else Icons.Default.CloudDone,
                                                                             contentDescription = null,
                                                                             tint = badgeColor,
-                                                                            modifier = Modifier.size(16.dp)
+                                                                            modifier = Modifier.size(MachinedIconSizes.Small)
                                                                         )
                                                                         Text(
                                                                             text = if (info.isUpdateAvailable) {
@@ -1213,10 +1220,12 @@ fun ProfileScreen(
                                                                         shape = RoundedCornerShape(10.dp),
                                                                         modifier = Modifier
                                                                             .weight(1f)
+                                                                            .height(44.dp)
+                                                                            .tactilePress()
                                                                             .testTag("inapp_release_notes_button")
                                                                     ) {
-                                                                        Icon(Icons.Default.Article, contentDescription = null, tint = PureWhiteBright, modifier = Modifier.size(15.dp))
-                                                                        Spacer(Modifier.width(5.dp))
+                                                                        Icon(Icons.AutoMirrored.Outlined.Article, contentDescription = null, tint = PureWhiteBright, modifier = Modifier.size(MachinedIconSizes.Small))
+                                                                        Spacer(Modifier.width(6.dp))
                                                                         Text("NOTES", style = MaterialTheme.typography.labelSmall, color = PureWhiteBright)
                                                                     }
                                                                     Button(
@@ -1231,10 +1240,12 @@ fun ProfileScreen(
                                                                         shape = RoundedCornerShape(10.dp),
                                                                         modifier = Modifier
                                                                             .weight(1f)
+                                                                            .height(44.dp)
+                                                                            .tactilePress()
                                                                             .testTag("copy_release_url_button")
                                                                     ) {
-                                                                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
-                                                                        Spacer(Modifier.width(5.dp))
+                                                                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(MachinedIconSizes.Small))
+                                                                        Spacer(Modifier.width(6.dp))
                                                                         Text(
                                                                             text = if (copiedReleaseUrl) "COPIED" else "COPY URL",
                                                                             style = MaterialTheme.typography.labelSmall,
@@ -1271,7 +1282,7 @@ fun ProfileScreen(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(Icons.Default.Memory, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                                    Icon(Icons.Outlined.Memory, contentDescription = null, tint = palette.accent, modifier = Modifier.size(MachinedIconSizes.Toolbar))
                                                     Spacer(Modifier.width(8.dp))
                                                     Text("AI DETECTOR ENGINE", style = MaterialTheme.typography.labelMedium, color = PureWhite)
                                                 }
@@ -1289,6 +1300,8 @@ fun ProfileScreen(
                                             ) {
                                                 DetectorMethod.entries.forEach { method ->
                                                     val selected = detectorMethod == method
+                                                    val apiConfigured = BuildConfig.CAR_VISION_API_URL.trim()
+                                                        .let { it.startsWith("https://", true) || it.startsWith("http://", true) }
                                                     Surface(
                                                         shape = RoundedCornerShape(14.dp),
                                                         color = if (selected) palette.surfaceElevated else palette.innerTile,
@@ -1309,18 +1322,50 @@ fun ProfileScreen(
                                                                 tint = if (selected) palette.accent else TitaniumMuted.copy(alpha = 0.35f),
                                                                 modifier = Modifier.size(18.dp)
                                                             )
-                                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                                Text(
-                                                                    text = method.title,
-                                                                    style = MaterialTheme.typography.titleSmall,
-                                                                    color = if (selected) PureWhiteBright else PureWhite,
-                                                                    fontWeight = FontWeight.Bold
-                                                                )
+                                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                                Row(
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                                    verticalAlignment = Alignment.CenterVertically
+                                                                ) {
+                                                                    Text(
+                                                                        text = method.title,
+                                                                        style = MaterialTheme.typography.titleSmall,
+                                                                        color = if (selected) PureWhiteBright else PureWhite,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        modifier = Modifier.weight(1f, fill = false)
+                                                                    )
+                                                                    Spacer(Modifier.width(6.dp))
+                                                                    Surface(
+                                                                        shape = RoundedCornerShape(999.dp),
+                                                                        color = if (selected) palette.accent.copy(alpha = 0.2f) else palette.background.copy(alpha = 0.6f),
+                                                                        border = BorderStroke(1.dp, if (selected) palette.accent else palette.border)
+                                                                    ) {
+                                                                        Text(
+                                                                            text = method.badgeLabel,
+                                                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                                            color = if (selected) palette.accentBright else TitaniumSilver,
+                                                                            fontWeight = FontWeight.Bold,
+                                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                                        )
+                                                                    }
+                                                                }
                                                                 Text(
                                                                     text = method.subtitle,
                                                                     style = MaterialTheme.typography.bodySmall,
                                                                     color = TitaniumMuted
                                                                 )
+                                                                if (method == DetectorMethod.EXTERNAL_AUTO_VISION_API) {
+                                                                    Text(
+                                                                        text = if (apiConfigured) {
+                                                                            "Endpoint linked via CAR_VISION_API_URL secret."
+                                                                        } else {
+                                                                            "Secrets CAR_VISION_API_URL empty — uses Gemini Crop fallback until linked."
+                                                                        },
+                                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                                        color = if (apiConfigured) EmeraldSuccess else AmberWarning
+                                                                    )
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -1347,7 +1392,11 @@ fun ProfileScreen(
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text("PERFORMANCE & GRAPHICS", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(Icons.Outlined.Speed, contentDescription = null, tint = if (lowEndMode) EmeraldSuccess else palette.accent, modifier = Modifier.size(MachinedIconSizes.Toolbar))
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("PERFORMANCE & GRAPHICS", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                                }
                                                 Text(
                                                     text = if (lowEndMode) "LOW-END ACTIVE" else "STANDARD",
                                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
@@ -1407,7 +1456,11 @@ fun ProfileScreen(
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text("WEEKLY CAPTURE QUOTA", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(Icons.Outlined.CameraAlt, contentDescription = null, tint = palette.accent, modifier = Modifier.size(MachinedIconSizes.Toolbar))
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("WEEKLY CAPTURE QUOTA", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                                }
                                                 Text(
                                                     text = "$weeklyCount / ${GameCatalog.WEEKLY_CAPTURE_LIMIT}",
                                                     style = MaterialTheme.typography.labelMedium,
@@ -1463,7 +1516,11 @@ fun ProfileScreen(
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text("ACCOUNT & PRIVACY", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(Icons.Outlined.Security, contentDescription = null, tint = palette.accent, modifier = Modifier.size(MachinedIconSizes.Toolbar))
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("ACCOUNT & PRIVACY", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                                }
                                                 TextButton(onClick = { showEditDialog = true }) {
                                                     Text("EDIT", style = MaterialTheme.typography.labelSmall, color = palette.accent)
                                                 }
@@ -1529,12 +1586,12 @@ fun ProfileScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Shield,
-                                                    contentDescription = null,
-                                                    tint = if (user.flagCount == 0L) EmeraldSuccess else AmberWarning
+                                                MachinedIconBadge(
+                                                    icon = Icons.Outlined.Shield,
+                                                    tint = if (user.flagCount == 0L) EmeraldSuccess else AmberWarning,
+                                                    highlighted = user.flagCount > 0L
                                                 )
-                                                Spacer(Modifier.width(10.dp))
+                                                Spacer(Modifier.width(12.dp))
                                                 Column {
                                                     Text(
                                                         text = if (user.flagCount == 0L) "Fair-Play Standing: Verified" else "Review Flags: ${user.flagCount}",
@@ -1549,7 +1606,7 @@ fun ProfileScreen(
                                                 }
                                             }
                                             TextButton(onClick = { showAppealDialog = true }) {
-                                                Icon(Icons.Default.Gavel, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                                Icon(Icons.Outlined.Gavel, contentDescription = null, tint = palette.accent, modifier = Modifier.size(MachinedIconSizes.Small))
                                                 Spacer(Modifier.width(4.dp))
                                                 Text("APPEAL", style = MaterialTheme.typography.labelSmall, color = palette.accent)
                                             }

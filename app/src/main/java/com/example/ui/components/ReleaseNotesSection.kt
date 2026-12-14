@@ -40,6 +40,26 @@ data class AppReleaseEntry(
 
 private val appReleaseEntries = listOf(
     AppReleaseEntry(
+        versionName = "1.11",
+        versionCode = 12,
+        title = "ML Kit, 3-Frame Burst, Multi-Crop Badge AI & Camera Zoom/Focus",
+        changes = listOf(
+            "Added 4 new selectable AI car detection pipelines in Profile -> System: #1 ML Kit On-Device Box + Gemini Crop, #3 3-Frame Burst Consensus, #4 4-Zone Badge/Grille/Wheel Multi-Crop Ensemble, and #6 Dedicated Auto Vision REST API (via CAR_VISION_API_URL & CAR_VISION_API_KEY Secrets with automatic Gemini fallback).",
+            "Upgraded the live Spotter Camera with smooth multi-touch pinch-to-zoom, fluid linear zoom slider, quick optical zoom preset pills, and continuous Auto-Focus paired with manual tap-to-focus & animated target lock reticle."
+        )
+    ),
+    AppReleaseEntry(
+        versionName = "1.10",
+        versionCode = 11,
+        title = "Resilient Car Detection, Cohesive Machined Icons & Reliability Fixes",
+        changes = listOf(
+            "Fixed car detection failures where the fast Scout stage could abort dark, night, or tight-crop captures prematurely: uncertain Scout frames now escalate cleanly to full-scene multi-stage identification, and malformed or truncated AI JSON triggers automatic model fallback instead of crashing.",
+            "Offloaded gallery and CameraX image decoding, EXIF orientation handling (including mirror/flip orientations), and perceptual dHash/quality processing off the main UI thread with automatic temp file cleanup and tighter bitmap memory recycling.",
+            "Unified icons across the entire app using cohesive outlined/filled Motorsport icon families, consistent 44dp toolbar bevels, framed 38dp badge tiles in Shop/Notifications/Messages/Events, >= 48dp accessible touch targets, and dynamic unread notification badges.",
+            "Fixed Ghost Car live web research results bleeding across different uncollected Cardex entries and enforced automatic flash reset when switching to the front selfie camera."
+        )
+    ),
+    AppReleaseEntry(
         versionName = "1.9",
         versionCode = 10,
         title = "Studio Personalization, Theme & Card Holder Choosers, Categorized Hub",

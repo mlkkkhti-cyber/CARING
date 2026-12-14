@@ -257,6 +257,11 @@ fun CaringMainScaffold(
     val leaderboard = (leaderboardState as? DataUiState.Success)?.data.orEmpty()
     val discoverPosts = (discoverState as? DataUiState.Success)?.data.orEmpty()
 
+    val hasClaimableEvents = remember(missions) { missions.any { it.completed && !it.claimed } }
+    val hasUnreadNotifications = remember(missions, discoverPosts, currentUser) {
+        hasClaimableEvents || discoverPosts.any { it.authorId == currentUser?.userId && it.likesCount > 0L }
+    }
+
     var cameraShutterTrigger by remember { mutableIntStateOf(0) }
     val weeklyCaptureCount = GameCatalog.effectiveWeeklyCaptureCount(currentUser)
     val isLiveCameraShutter = currentRoute == ROUTE_CAMERA &&
@@ -345,6 +350,7 @@ fun CaringMainScaffold(
                                     developState = developState,
                                     identifyingImportedId = identifyingImportedId,
                                     activeCardHolder = cardHolder,
+                                    hasUnreadNotifications = hasUnreadNotifications,
                                     onOpenCamera = { navigateToTab(ROUTE_CAMERA) },
                                     onOpenEvents = { navigateToTab(ROUTE_EVENTS) },
                                     onOpenCardex = { navigateToTab(ROUTE_COLLECTION) },
@@ -356,6 +362,7 @@ fun CaringMainScaffold(
                                     onImportPhotoFromGallery = { bmp ->
                                         viewModel.importUploadedPhotoToGarage(bmp) {}
                                     },
+                                    onImportDecodeFailure = viewModel::reportImportDecodeFailure,
                                     onDismissImportError = viewModel::clearImportError,
                                     onDevelopCar = viewModel::developVehicleToStudio,
                                     onDismissDevelopError = viewModel::clearDevelopError,
@@ -379,6 +386,7 @@ fun CaringMainScaffold(
                                     developState = developState,
                                     identifyingImportedId = identifyingImportedId,
                                     researchState = encyclopediaResearch,
+                                    hasUnreadNotifications = hasUnreadNotifications,
                                     onOpenCamera = { navigateToTab(ROUTE_CAMERA) },
                                     onOpenMessages = { activeOverlay = TopModalOverlay.Messages },
                                     onOpenNotifications = { activeOverlay = TopModalOverlay.Notifications },
@@ -399,6 +407,7 @@ fun CaringMainScaffold(
                                     captureState = captureState,
                                     importState = importState,
                                     shutterTrigger = cameraShutterTrigger,
+                                    detectorMethod = detectorMethod,
                                     defaultShareLocation = defaultLoc,
                                     totalSpots = currentUser?.totalSpots ?: 0L,
                                     userCoins = currentUser?.coins ?: 0L,
@@ -414,6 +423,7 @@ fun CaringMainScaffold(
                                     wishlistModels = currentUser?.wishlistModels.orEmpty(),
                                     spotterUsername = currentUser?.username ?: "Spotter",
                                     onBitmapCaptured = { bmp -> viewModel.setCapturedBitmap(bmp, autoAnalyze = true) },
+                                    onBurstCaptured = { frames -> viewModel.setCapturedBurstBitmaps(frames, autoAnalyze = true) },
                                     onPhotoImported = { bmp ->
                                         viewModel.importUploadedPhotoToGarage(bmp) {
                                             navigateToTab(ROUTE_HOME)
@@ -437,6 +447,7 @@ fun CaringMainScaffold(
                                     userState = userState,
                                     missionsState = missionsState,
                                     discoverState = discoverState,
+                                    hasUnreadNotifications = hasUnreadNotifications,
                                     onOpenCamera = { navigateToTab(ROUTE_CAMERA) },
                                     onOpenRivals = { navigateToTab(ROUTE_RIVALS) },
                                     onOpenMessages = { activeOverlay = TopModalOverlay.Messages },
@@ -454,6 +465,7 @@ fun CaringMainScaffold(
                                     crewsState = crewsState,
                                     likedPostIds = likedPostIds,
                                     researchState = encyclopediaResearch,
+                                    hasUnreadNotifications = hasUnreadNotifications,
                                     onOpenMessages = { activeOverlay = TopModalOverlay.Messages },
                                     onOpenNotifications = { activeOverlay = TopModalOverlay.Notifications },
                                     onOpenProfile = { activeOverlay = TopModalOverlay.Profile() },
@@ -476,6 +488,7 @@ fun CaringMainScaffold(
                             CaringBottomDock(
                                 currentRoute = currentRoute,
                                 onNavigate = ::navigateToTab,
+                                hasClaimableEvents = hasClaimableEvents,
                                 isShutterArmed = isLiveCameraShutter,
                                 isShutterEnabled = isShutterEnabled,
                                 onCenterClick = {

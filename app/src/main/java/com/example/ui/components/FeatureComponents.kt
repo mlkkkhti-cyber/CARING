@@ -44,6 +44,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -1079,39 +1080,48 @@ fun SpotterMapSection(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = palette.surfaceElevated.copy(alpha = 0.9f),
-                    border = BorderStroke(1.dp, palette.border),
-                    modifier = Modifier.size(36.dp).tactilePress { zoom = (zoom * 1.4f).coerceAtMost(8f) }
+                    color = palette.surfaceElevated.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, palette.borderHighlight.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(40.dp)
+                        .tactilePress { zoom = (zoom * 1.4f).coerceAtMost(8f) }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Add, contentDescription = "Zoom in", tint = PureWhite, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Add, contentDescription = "Zoom in", tint = PureWhite, modifier = Modifier.size(MachinedIconSizes.Toolbar))
                     }
                 }
                 Surface(
                     shape = CircleShape,
-                    color = palette.surfaceElevated.copy(alpha = 0.9f),
-                    border = BorderStroke(1.dp, palette.border),
-                    modifier = Modifier.size(36.dp).tactilePress { zoom = (zoom / 1.4f).coerceAtLeast(1f) }
+                    color = palette.surfaceElevated.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, palette.borderHighlight.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(40.dp)
+                        .tactilePress { zoom = (zoom / 1.4f).coerceAtLeast(1f) }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Remove, contentDescription = "Zoom out", tint = PureWhite, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Remove, contentDescription = "Zoom out", tint = PureWhite, modifier = Modifier.size(MachinedIconSizes.Toolbar))
                     }
                 }
                 Surface(
                     shape = CircleShape,
-                    color = palette.surfaceElevated.copy(alpha = 0.9f),
-                    border = BorderStroke(1.dp, palette.border),
-                    modifier = Modifier.size(36.dp).tactilePress {
-                        zoom = 1f
-                        panOffset = Offset.Zero
-                    }
+                    color = palette.surfaceElevated.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, palette.borderHighlight.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(40.dp)
+                        .tactilePress {
+                            zoom = 1f
+                            panOffset = Offset.Zero
+                        }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.MyLocation, contentDescription = "Reset map", tint = TitaniumSilver, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.MyLocation, contentDescription = "Reset map", tint = TitaniumSilver, modifier = Modifier.size(MachinedIconSizes.Toolbar))
                     }
                 }
             }

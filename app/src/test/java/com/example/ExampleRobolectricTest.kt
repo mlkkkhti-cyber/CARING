@@ -139,4 +139,82 @@ class ExampleRobolectricTest {
     assertTrue(slabVisuals.hasHeaderSlab)
     assertEquals("CARING • GEM 10", slabVisuals.shortBadge)
   }
+
+  @Test
+  fun `safe json parser recovers fenced scout output and rejects truncated json`() {
+    org.junit.Assert.assertNull(VehicleRecognitionEngine.parseJsonObjectSafely("{\"vehicles\":[{\"make\":\"BMW\""))
+    org.junit.Assert.assertNull(VehicleRecognitionEngine.parseJsonObjectSafely("   "))
+
+    val wrapped = """
+      ```json
+      {
+        "photoCondition": "Night street",
+        "subjectCategory": "Automobile",
+        "isVehiclePresent": true,
+        "boxes": [
+          { "ymin": -20, "xmin": 100, "ymax": 1200, "xmax": 950, "roughLabel": "black coupe" },
+          { "ymin": 10, "xmin": 10, "ymax": 20, "xmax": 20, "roughLabel": "tiny speck" }
+        ]
+      }
+      ```
+    """.trimIndent()
+    val parsed = VehicleRecognitionEngine().parseScoutResult(wrapped)
+    assertTrue(parsed.isVehiclePresent)
+    assertEquals(1, parsed.boxes.size)
+    assertEquals(0, parsed.boxes.first().box.ymin)
+    assertEquals(1000, parsed.boxes.first().box.ymax)
+    assertEquals("black coupe", parsed.boxes.first().roughLabel)
+  }
+
+  @Test
+  fun `burst frame ranker selects crispest frame and detail sub-crops stay bounded`() {
+    val flatFrame = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).apply {
+      eraseColor(Color.GRAY)
+    }
+    val crispFrame = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+    for (x in 0 until 200) {
+      for (y in 0 until 200) {
+        val v = if ((x + y) % 2 == 0) 230 else 30
+        crispFrame.setPixel(x, y, Color.rgb(v, v, v))
+      }
+    }
+
+    val best = ImageProcessor.selectBestBurstFrame(listOf(flatFrame, crispFrame))
+    assertTrue(best === crispFrame)
+
+    val sub = ImageProcessor.extractDetailSubCrops(crispFrame, ymin = 100, xmin = 100, ymax = 900, xmax = 900)
+    assertTrue(sub.profileCrop.width > 100 && sub.profileCrop.height > 100)
+    assertTrue(sub.frontGrilleCrop.width > 40 && sub.frontGrilleCrop.height > 40)
+    assertTrue(sub.rearBadgeCrop.width > 40 && sub.rearBadgeCrop.height > 40)
+    assertTrue(sub.wheelAeroCrop.width > 80 && sub.wheelAeroCrop.height > 30)
+  }
+
+  @Test
+  fun `external auto vision api json parser normalizes vehicles and bounding boxes`() {
+    val apiJson = """
+      {
+        "detections": [
+          {
+            "make": "bmw",
+            "model": "M4",
+            "trim": "Competition",
+            "generation": "G82",
+            "years": "2021-2024",
+            "color": "Isle of Man Green",
+            "finish": "Metallic",
+            "confidence": 0.94,
+            "box": { "ymin": 0.15, "xmin": 0.12, "ymax": 0.85, "xmax": 0.88 }
+          }
+        ]
+      }
+    """.trimIndent()
+    val parsed = com.example.data.ai.ExternalAutoVisionClient.parseExternalVisionResponse(apiJson)
+    assertTrue(parsed != null && parsed.isVehiclePresent)
+    val car = parsed!!.vehicles.first()
+    assertEquals("BMW", car.manufacturer)
+    assertEquals("M4 Competition", car.model)
+    assertEquals(94, car.modelConfidence)
+    assertEquals(150, car.box.ymin)
+    assertEquals(880, car.box.xmax)
+  }
 }

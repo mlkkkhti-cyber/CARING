@@ -30,8 +30,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -61,6 +61,8 @@ import com.example.ui.components.CaringTopBar
 import com.example.ui.components.DailyBountyCard
 import com.example.ui.components.LocalLowEndMode
 import com.example.ui.components.MachinedActionButton
+import com.example.ui.components.MachinedIconBadge
+import com.example.ui.components.MachinedIconSizes
 import com.example.ui.components.MachinedPanel
 import com.example.ui.components.SegmentedCapsuleTabs
 import com.example.ui.components.StreakAndFreezeBanner
@@ -86,6 +88,7 @@ fun EventsScreen(
     userState: DataUiState<PrivateUser?>,
     missionsState: DataUiState<List<MissionState>>,
     discoverState: DataUiState<List<DiscoverPost>>,
+    hasUnreadNotifications: Boolean = false,
     onOpenCamera: () -> Unit,
     onOpenRivals: () -> Unit,
     onOpenMessages: () -> Unit,
@@ -111,7 +114,7 @@ fun EventsScreen(
         CaringTopBar(
             title = "EVENTS",
             userInitial = user?.username ?: "C",
-            hasUnreadNotifications = true,
+            hasUnreadNotifications = hasUnreadNotifications,
             onOpenMessages = onOpenMessages,
             onOpenNotifications = onOpenNotifications,
             onOpenProfile = onOpenProfile
@@ -308,7 +311,13 @@ fun EventsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = RarityLegendary, modifier = Modifier.size(16.dp))
+                                        MachinedIconBadge(
+                                            icon = Icons.Outlined.EmojiEvents,
+                                            tint = RarityLegendary,
+                                            highlighted = true,
+                                            size = 32.dp,
+                                            iconSize = MachinedIconSizes.Toolbar
+                                        )
                                         Spacer(Modifier.width(10.dp))
                                         Text(
                                             text = "GLOBAL LEADERBOARD & CREW WARS",
@@ -316,7 +325,7 @@ fun EventsScreen(
                                             color = PureWhiteBright
                                         )
                                     }
-                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Open Rivals", tint = TitaniumMuted, modifier = Modifier.size(15.dp))
+                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Open Rivals", tint = TitaniumMuted, modifier = Modifier.size(MachinedIconSizes.Small))
                                 }
                             }
                         }
@@ -385,8 +394,14 @@ fun EventsScreen(
                                     modifier = Modifier.padding(18.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Icon(Icons.Default.LocalFireDepartment, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        MachinedIconBadge(
+                                            icon = Icons.Outlined.LocalFireDepartment,
+                                            tint = palette.accent,
+                                            highlighted = true,
+                                            size = 32.dp,
+                                            iconSize = MachinedIconSizes.Toolbar
+                                        )
                                         Text("STREAK & BONUS MULTIPLIERS", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
                                     }
                                     Text(

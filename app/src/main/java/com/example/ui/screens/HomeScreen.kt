@@ -29,15 +29,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material.icons.filled.ViewModule
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.ViewModule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,7 +57,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,9 +92,11 @@ import com.example.ui.components.CraftingWorkshopSheet
 import com.example.ui.components.LocalLowEndMode
 import com.example.ui.components.MachinedActionButton
 import com.example.ui.components.MachinedIconButton
+import com.example.ui.components.MachinedIconSizes
 import com.example.ui.components.MachinedPanel
 import com.example.ui.components.MachinedPillButton
 import com.example.ui.components.MachinedStatTile
+import com.example.ui.components.MachinedToolbarButton
 import com.example.ui.components.PhotoScanOverlay
 import com.example.ui.components.StreakAndFreezeBanner
 import com.example.ui.components.ValueGrowthChartCard
@@ -123,6 +130,7 @@ fun HomeScreen(
     developState: DevelopState,
     identifyingImportedId: String?,
     activeCardHolder: String = "holder_sleeve",
+    hasUnreadNotifications: Boolean = false,
     onOpenCamera: () -> Unit,
     onOpenEvents: () -> Unit,
     onOpenCardex: () -> Unit,
@@ -132,6 +140,7 @@ fun HomeScreen(
     onOpenCustomize: () -> Unit = {},
     onClaimDailyReward: () -> Unit,
     onImportPhotoFromGallery: (Bitmap) -> Unit,
+    onImportDecodeFailure: (String) -> Unit = {},
     onDismissImportError: () -> Unit,
     onDevelopCar: (VehicleSighting) -> Unit,
     onDismissDevelopError: () -> Unit,
@@ -144,6 +153,7 @@ fun HomeScreen(
     val context = LocalContext.current
     val lowEndMode = LocalLowEndMode.current
     val palette = LocalCaringPalette.current
+    val uiScope = rememberCoroutineScope()
     val user = (userState as? DataUiState.Success)?.data
     val garage = (garageState as? DataUiState.Success)?.data.orEmpty()
     val missions = (missionsState as? DataUiState.Success)?.data.orEmpty()
@@ -165,12 +175,21 @@ fun HomeScreen(
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        uri?.let {
-            ImageProcessor.decodeAndOrientFromUri(
-                context = context,
-                uri = it,
-                maxDimLimit = if (lowEndMode) 1280 else 2048
-            )?.let(onImportPhotoFromGallery)
+        uri?.let { pickedUri ->
+            uiScope.launch {
+                val decoded = withContext(Dispatchers.IO) {
+                    ImageProcessor.decodeAndOrientFromUri(
+                        context = context,
+                        uri = pickedUri,
+                        maxDimLimit = if (lowEndMode) 1280 else 2048
+                    )
+                }
+                if (decoded != null) {
+                    onImportPhotoFromGallery(decoded)
+                } else {
+                    onImportDecodeFailure("Could not read the selected photo. Pick a valid image.")
+                }
+            }
         }
     }
 
@@ -232,7 +251,7 @@ fun HomeScreen(
                 CaringTopBar(
                     title = "GARAGE",
                     userInitial = user?.username ?: "C",
-                    hasUnreadNotifications = true,
+                    hasUnreadNotifications = hasUnreadNotifications,
                     onOpenMessages = onOpenMessages,
                     onOpenNotifications = onOpenNotifications,
                     onOpenProfile = onOpenProfile
@@ -519,13 +538,16 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             MachinedIconButton(onClick = { showSearchBar = !showSearchBar }) {
                                 Icon(
-                                    imageVector = Icons.Default.Search,
+                                    imageVector = Icons.Outlined.Search,
                                     contentDescription = "Search Garage",
                                     tint = if (showSearchBar) palette.accent else PureWhite,
-                                    modifier = Modifier.size(19.dp)
+                                    modifier = Modifier.size(MachinedIconSizes.Toolbar)
                                 )
                             }
                             MachinedIconButton(
@@ -538,63 +560,52 @@ fun HomeScreen(
                                 modifier = Modifier.testTag("garage_upload_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.PhotoLibrary,
+                                    imageVector = Icons.Outlined.PhotoLibrary,
                                     contentDescription = "Upload photo for AI detection",
                                     tint = PureWhite,
-                                    modifier = Modifier.size(19.dp)
+                                    modifier = Modifier.size(MachinedIconSizes.Toolbar)
                                 )
                             }
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = palette.surfaceElevated,
-                                border = BorderStroke(1.dp, if (craftableGroupsCount > 0) palette.accent else palette.border),
-                                modifier = Modifier
-                                    .tactilePress { showCraftSheet = true }
-                                    .testTag("garage_craft_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Text(
-                                        text = if (craftableGroupsCount > 0) "CRAFT ($craftableGroupsCount)" else "CRAFT",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (craftableGroupsCount > 0) palette.accent else PureWhite,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
+                            MachinedToolbarButton(
+                                onClick = { showCraftSheet = true },
+                                highlighted = craftableGroupsCount > 0,
+                                leadingIcon = Icons.Outlined.AutoAwesome,
+                                label = if (craftableGroupsCount > 0) "CRAFT ($craftableGroupsCount)" else "CRAFT",
+                                modifier = Modifier.testTag("garage_craft_button")
+                            )
                             MachinedIconButton(
                                 onClick = onOpenCustomize,
                                 modifier = Modifier.testTag("garage_studio_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Palette,
+                                    imageVector = Icons.Outlined.Palette,
                                     contentDescription = "Open Theme & Card Holder Studio",
                                     tint = palette.accent,
-                                    modifier = Modifier.size(19.dp)
+                                    modifier = Modifier.size(MachinedIconSizes.Toolbar)
                                 )
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Box {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = palette.surfaceElevated,
-                                    border = BorderStroke(1.dp, if (selectedFilter != "All") palette.accent else palette.border),
-                                    modifier = Modifier.tactilePress { showFilterMenu = true }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Default.FilterList, contentDescription = "Filter", tint = PureWhite, modifier = Modifier.size(16.dp))
-                                        if (selectedFilter != "All") {
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(selectedFilter.uppercase(), style = MaterialTheme.typography.labelSmall, color = PureWhite)
-                                        }
+                                if (selectedFilter != "All") {
+                                    MachinedToolbarButton(
+                                        onClick = { showFilterMenu = true },
+                                        highlighted = true,
+                                        leadingIcon = Icons.Outlined.FilterList,
+                                        label = selectedFilter.uppercase()
+                                    )
+                                } else {
+                                    MachinedIconButton(onClick = { showFilterMenu = true }) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.FilterList,
+                                            contentDescription = "Filter Garage",
+                                            tint = PureWhite,
+                                            modifier = Modifier.size(MachinedIconSizes.Toolbar)
+                                        )
                                     }
                                 }
                                 DropdownMenu(
@@ -615,18 +626,13 @@ fun HomeScreen(
                             }
 
                             Box {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = palette.surfaceElevated,
-                                    border = BorderStroke(1.dp, palette.border),
-                                    modifier = Modifier.tactilePress { showSortMenu = true }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Default.Sort, contentDescription = "Sort", tint = PureWhite, modifier = Modifier.size(16.dp))
-                                    }
+                                MachinedIconButton(onClick = { showSortMenu = true }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.Sort,
+                                        contentDescription = "Sort Garage",
+                                        tint = if (sortOption != GarageSortOption.NEWEST) palette.accent else PureWhite,
+                                        modifier = Modifier.size(MachinedIconSizes.Toolbar)
+                                    )
                                 }
                                 DropdownMenu(
                                     expanded = showSortMenu,
@@ -647,10 +653,10 @@ fun HomeScreen(
 
                             MachinedIconButton(onClick = { gridColumns = if (gridColumns == 3) 2 else 3 }) {
                                 Icon(
-                                    imageVector = if (gridColumns == 3) Icons.Default.ViewModule else Icons.Default.GridView,
+                                    imageVector = if (gridColumns == 3) Icons.Outlined.ViewModule else Icons.Outlined.GridView,
                                     contentDescription = "Toggle grid density",
                                     tint = PureWhite,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(MachinedIconSizes.Toolbar)
                                 )
                             }
                         }
@@ -677,7 +683,7 @@ fun HomeScreen(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
                             placeholder = { Text("Search make, model, chassis...", color = TitaniumMuted) },
-                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TitaniumMuted) },
+                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = TitaniumMuted, modifier = Modifier.size(MachinedIconSizes.Toolbar)) },
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = palette.accent,
