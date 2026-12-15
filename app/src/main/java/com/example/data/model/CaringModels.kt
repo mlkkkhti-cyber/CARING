@@ -118,7 +118,7 @@ data class PrivateUser(
     val crewId: String = "",
     val crewTag: String = "",
     val lastSpotEpochMs: Long = 0L,
-    val shareLocationDefault: Boolean = false,
+    val shareLocationDefault: Boolean = true,
     val publicGarage: Boolean = true,
     val flagCount: Long = 0L,
     val weeklyCaptureCount: Long = 0L,

@@ -2,8 +2,10 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -52,6 +54,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +62,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -69,6 +75,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.core.DeviceLocationHelper
+import com.example.core.DevicePosition
 import com.example.core.PerformancePreferences
 import com.example.core.configureAppCheck
 import com.example.data.ai.VehicleRecognitionEngine
@@ -156,6 +164,44 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun CaringAppRoot() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasCameraPermission by remember {
+        mutableStateOf(DeviceLocationHelper.hasCameraPermission(context))
+    }
+    var hasLocationPermission by remember {
+        mutableStateOf(DeviceLocationHelper.hasLocationPermission(context))
+    }
+    var startupPromptLaunched by rememberSaveable { mutableStateOf(false) }
+
+    val startupPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        hasCameraPermission = DeviceLocationHelper.hasCameraPermission(context)
+        hasLocationPermission = DeviceLocationHelper.hasLocationPermission(context)
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasCameraPermission = DeviceLocationHelper.hasCameraPermission(context)
+                hasLocationPermission = DeviceLocationHelper.hasLocationPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!startupPromptLaunched) {
+            startupPromptLaunched = true
+            val missing = DeviceLocationHelper.missingStartupPermissions(context)
+            if (missing.isNotEmpty()) {
+                startupPermissionLauncher.launch(missing)
+            }
+        }
+    }
+
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -173,7 +219,18 @@ fun CaringAppRoot() {
             CaringMainScaffold(
                 currentUserId = user.uid,
                 displayName = user.displayName,
-                userEmail = user.email
+                userEmail = user.email,
+                hasCameraPermission = hasCameraPermission,
+                hasLocationPermission = hasLocationPermission,
+                onRequestStartupPermissions = {
+                    val missing = DeviceLocationHelper.missingStartupPermissions(context)
+                    if (missing.isNotEmpty()) {
+                        startupPermissionLauncher.launch(missing)
+                    }
+                },
+                onLocationPermissionChanged = { granted ->
+                    hasLocationPermission = granted
+                }
             )
         }
     }
@@ -183,7 +240,11 @@ fun CaringAppRoot() {
 fun CaringMainScaffold(
     currentUserId: String,
     displayName: String?,
-    userEmail: String?
+    userEmail: String?,
+    hasCameraPermission: Boolean,
+    hasLocationPermission: Boolean,
+    onRequestStartupPermissions: () -> Unit,
+    onLocationPermissionChanged: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -226,7 +287,14 @@ fun CaringMainScaffold(
     val githubDownloadState by viewModel.githubDownloadState.collectAsStateWithLifecycle()
     val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
     val cardHolder by viewModel.cardHolder.collectAsStateWithLifecycle()
+    val devicePosition by viewModel.devicePosition.collectAsStateWithLifecycle()
     val banner by viewModel.statusBanner.collectAsStateWithLifecycle()
+
+    LaunchedEffect(hasLocationPermission) {
+        if (hasLocationPermission) {
+            viewModel.refreshDevicePosition(context.applicationContext)
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(banner) {
@@ -257,6 +325,14 @@ fun CaringMainScaffold(
     val missions = (missionsState as? DataUiState.Success)?.data.orEmpty()
     val leaderboard = (leaderboardState as? DataUiState.Success)?.data.orEmpty()
     val discoverPosts = (discoverState as? DataUiState.Success)?.data.orEmpty()
+
+    LaunchedEffect(currentUser?.userId, currentUser?.city, currentUser?.country, devicePosition) {
+        val u = currentUser
+        val pos = devicePosition
+        if (u != null && pos != null) {
+            viewModel.syncInitialPositionToProfile(u, pos)
+        }
+    }
 
     val hasClaimableEvents = remember(missions) { missions.any { it.completed && !it.claimed } }
     val hasUnreadNotifications = remember(missions, discoverPosts, currentUser) {
@@ -402,7 +478,7 @@ fun CaringMainScaffold(
                                 )
                             }
                             composable(ROUTE_CAMERA) {
-                                val defaultLoc = currentUser?.shareLocationDefault ?: false
+                                val defaultLoc = (currentUser?.shareLocationDefault ?: true) || hasLocationPermission
                                 val dailyTitle = GameCatalog.missions.firstOrNull { it.cadence == "Daily" }?.title ?: "Daily Reconnaissance"
                                 CameraSpotScreen(
                                     captureState = captureState,
@@ -410,6 +486,16 @@ fun CaringMainScaffold(
                                     shutterTrigger = cameraShutterTrigger,
                                     detectorMethod = detectorMethod,
                                     defaultShareLocation = defaultLoc,
+                                    hasCameraPermissionFromApp = hasCameraPermission,
+                                    hasLocationPermission = hasLocationPermission,
+                                    initialDevicePosition = devicePosition,
+                                    onRequestStartupPermissions = onRequestStartupPermissions,
+                                    onLocationPermissionChanged = { granted ->
+                                        onLocationPermissionChanged(granted)
+                                        if (granted) {
+                                            viewModel.refreshDevicePosition(context.applicationContext)
+                                        }
+                                    },
                                     totalSpots = currentUser?.totalSpots ?: 0L,
                                     userCoins = currentUser?.coins ?: 0L,
                                     userLevel = currentUser?.level ?: 1L,
@@ -434,6 +520,8 @@ fun CaringMainScaffold(
                                     onRotatePhoto = viewModel::rotateCapturedPhoto,
                                     onCropPhoto = viewModel::cropCapturedPhoto,
                                     onAnalyzePhoto = viewModel::analyzeCurrentPhoto,
+                                    onAnalyzeWithGeminiFallback = viewModel::analyzeCurrentPhotoWithGeminiFallback,
+                                    onManualVehicleSelected = viewModel::selectManualVehicle,
                                     onSelectVehicle = viewModel::selectDetectedVehicle,
                                     onRunOnlineResearch = viewModel::runOnlineResearchOnCandidate,
                                     onApplyAlternative = viewModel::applyAlternativeIdentification,

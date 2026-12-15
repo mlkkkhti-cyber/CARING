@@ -1,19 +1,26 @@
 package com.example.ui.viewmodel
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.core.DetectorMethod
+import com.example.core.DeviceLocationHelper
+import com.example.core.DevicePosition
 import com.example.core.GitHubUpdateChecker
 import com.example.core.GitHubUpdateInfo
 import com.example.core.ImageProcessor
 import com.example.core.PerformancePreferences
 import com.example.core.PhotoQualityReport
+import com.example.data.ai.CarDetectionResult
+import com.example.data.ai.CarDetectorService
 import com.example.data.ai.OnlineSpecResearchResult
 import com.example.data.ai.VehicleRecognitionEngine
+import com.example.data.catalog.AutomotiveCatalog
 import com.example.data.model.AlternativeIdentification
+import com.example.data.model.BoundingBoxNorm
 import com.example.data.model.Crew
 import com.example.data.model.DetectedVehicleCandidate
 import com.example.data.model.DiscoverPost
@@ -67,6 +74,12 @@ data class CapturePipelineState(
     val analysis: MultiVehicleAnalysis? = null,
     val selectedVehicleIndex: Int = 0,
     val errorMessage: String? = null,
+    val isUnidentified: Boolean = false,
+    val unidentifiedTopGuess: String? = null,
+    val unidentifiedTopConfidence: Int? = null,
+    val missingRoboflowKey: Boolean = false,
+    val roboflowDetectedName: String? = null,
+    val roboflowConfidencePercent: Int? = null,
     val isSubmitting: Boolean = false,
     val lastOutcome: SightingSubmissionOutcome? = null,
     val isResearchingOnline: Boolean = false
@@ -230,8 +243,45 @@ class CaringViewModel(
     private val _githubDownloadState = MutableStateFlow<GitHubDownloadState>(GitHubDownloadState.Idle)
     val githubDownloadState: StateFlow<GitHubDownloadState> = _githubDownloadState.asStateFlow()
 
+    private val _devicePosition = MutableStateFlow<DevicePosition?>(null)
+    val devicePosition: StateFlow<DevicePosition?> = _devicePosition.asStateFlow()
+
+    private var positionAppliedToProfile = false
     private var analyzeJob: Job? = null
     private var downloadUpdateJob: Job? = null
+
+    fun refreshDevicePosition(context: Context) {
+        if (!DeviceLocationHelper.hasLocationPermission(context)) return
+        viewModelScope.launch {
+            val resolved = DeviceLocationHelper.resolveDevicePosition(context.applicationContext)
+            if (resolved != null) {
+                _devicePosition.value = resolved
+            }
+        }
+    }
+
+    fun syncInitialPositionToProfile(user: PrivateUser, pos: DevicePosition) {
+        if (positionAppliedToProfile) return
+        val hasRealPlace = pos.city.isNotBlank() || pos.country.isNotBlank()
+        if (!hasRealPlace) return
+        val needsLocationSync = user.city.isBlank() &&
+            (user.country.isBlank() || user.country.equals("Global", ignoreCase = true))
+        if (!needsLocationSync) {
+            positionAppliedToProfile = true
+            return
+        }
+        positionAppliedToProfile = true
+        viewModelScope.launch {
+            repository.updateProfileSettings(
+                username = user.username,
+                country = pos.country.ifBlank { user.country },
+                city = pos.city,
+                favoriteVehicle = user.favoriteVehicle,
+                shareLocationDefault = true,
+                publicGarage = user.publicGarage
+            )
+        }
+    }
 
     init {
         viewModelScope.launch {
@@ -660,10 +710,98 @@ class CaringViewModel(
         }
     }
 
+    fun analyzeCurrentPhotoWithGeminiFallback() {
+        val state = _captureState.value
+        val bmp = state.activeBitmap ?: return
+        analyzeJob?.cancel()
+        analyzeJob = viewModelScope.launch {
+            runRecognitionPipeline(
+                bmp = bmp,
+                qualityHint = state.qualityReport,
+                burstBitmaps = state.burstBitmaps,
+                overrideMethod = DetectorMethod.CROP_ENSEMBLE_38
+            )
+        }
+    }
+
+    fun selectManualVehicle(
+        manufacturer: String,
+        model: String,
+        trim: String = "Standard",
+        yearEstimate: String = "Unknown",
+        generation: String = "Unverified"
+    ) {
+        val state = _captureState.value
+        if (state.activeBitmap == null) return
+        val cleanMake = VehicleRecognitionEngine.normalizeManufacturer(manufacturer)
+        val (cleanModel, cleanTrim) = VehicleRecognitionEngine.normalizeModelAndTrim(cleanMake, model, trim)
+        if (VehicleRecognitionEngine.isGenericOrBlank(cleanMake) || VehicleRecognitionEngine.isGenericOrBlank(cleanModel)) {
+            _captureState.update { it.copy(errorMessage = "Enter both a valid Make and Model to continue.") }
+            return
+        }
+        val catalogEntry = AutomotiveCatalog.entries
+            .filter { it.manufacturer.equals(cleanMake, ignoreCase = true) }
+            .sortedByDescending { it.model.length }
+            .firstOrNull { entry ->
+                cleanModel.contains(entry.model, ignoreCase = true) ||
+                    entry.model.equals(cleanModel, ignoreCase = true)
+            }
+        val candidate = DetectedVehicleCandidate(
+            index = 0,
+            box = BoundingBoxNorm(ymin = 100, xmin = 90, ymax = 900, xmax = 910),
+            manufacturer = cleanMake,
+            model = cleanModel,
+            generation = generation.trim().ifBlank { "Unverified" },
+            faceliftStatus = "Not applicable",
+            yearRange = yearEstimate.trim().ifBlank { "Unknown" },
+            trim = cleanTrim,
+            specialEdition = "Standard",
+            bodyConfig = "Automobile",
+            visibleModifications = "Stock",
+            rarity = catalogEntry?.rarity ?: RarityTier.COMMON,
+            paintColor = "",
+            paintFinish = "Gloss",
+            isRareOemPaint = false,
+            manufacturerConfidence = 100,
+            modelConfidence = 100,
+            generationConfidence = 80,
+            variantConfidence = 80,
+            visualEvidence = listOf("Manually selected by Spotter"),
+            disambiguationNote = "Manually selected after automatic detection abstention.",
+            estimatedSpecs = "",
+            uncertaintyNotes = "",
+            badgeMismatchWarning = "None",
+            alternatives = emptyList()
+        )
+        val manualAnalysis = MultiVehicleAnalysis(
+            photoCondition = state.qualityReport?.lightingCondition ?: "Manual Verification",
+            isVehiclePresent = true,
+            vehicles = listOf(candidate),
+            subjectCategory = "Automobile",
+            rejectionReason = ""
+        )
+        _captureState.update {
+            it.copy(
+                isAnalyzing = false,
+                currentStage = RecognitionStage.COMPLETE,
+                analysis = manualAnalysis,
+                selectedVehicleIndex = 0,
+                errorMessage = null,
+                isUnidentified = false,
+                unidentifiedTopGuess = null,
+                unidentifiedTopConfidence = null,
+                missingRoboflowKey = false,
+                roboflowDetectedName = null,
+                roboflowConfidencePercent = null
+            )
+        }
+    }
+
     private suspend fun runRecognitionPipeline(
         bmp: Bitmap,
         qualityHint: com.example.core.PhotoQualityReport?,
-        burstBitmaps: List<Bitmap> = emptyList()
+        burstBitmaps: List<Bitmap> = emptyList(),
+        overrideMethod: DetectorMethod? = null
     ) {
         val isBlank = withContext(Dispatchers.Default) { ImageProcessor.isUnusableBlankFrame(bmp) }
         if (isBlank) {
@@ -672,26 +810,84 @@ class CaringViewModel(
                     isAnalyzing = false,
                     currentStage = null,
                     analysis = null,
+                    isUnidentified = true,
                     errorMessage = "Photo appears blank or unreadable. Capture a clear photo."
                 )
             }
             return
         }
+        val activeMethod = overrideMethod ?: detectorMethod.value
         _captureState.update {
             it.copy(
                 isAnalyzing = true,
                 currentStage = RecognitionStage.PREPROCESSING,
                 errorMessage = null,
+                isUnidentified = false,
+                unidentifiedTopGuess = null,
+                unidentifiedTopConfidence = null,
+                missingRoboflowKey = false,
+                roboflowDetectedName = null,
+                roboflowConfidencePercent = null,
                 analysis = null,
                 lastOutcome = null
             )
         }
         try {
+            if (activeMethod == DetectorMethod.ROBOFLOW_UNIVERSE) {
+                _captureState.update { it.copy(currentStage = RecognitionStage.DETECTION) }
+                when (val rfResult = aiEngine.detectViaRoboflow(bmp)) {
+                    is CarDetectionResult.Success -> {
+                        _captureState.update { it.copy(currentStage = RecognitionStage.IDENTIFICATION) }
+                        val mapped = CarDetectorService.toMultiVehicleAnalysis(
+                            success = rfResult,
+                            photoCondition = "${qualityHint?.lightingCondition ?: "Daylight"} • Roboflow (${rfResult.confidencePercent}%)"
+                        )
+                        _captureState.update {
+                            it.copy(
+                                isAnalyzing = false,
+                                currentStage = RecognitionStage.COMPLETE,
+                                analysis = mapped,
+                                selectedVehicleIndex = 0,
+                                isUnidentified = false,
+                                roboflowDetectedName = rfResult.detectedCarName,
+                                roboflowConfidencePercent = rfResult.confidencePercent
+                            )
+                        }
+                    }
+                    is CarDetectionResult.Unidentified -> {
+                        _captureState.update {
+                            it.copy(
+                                isAnalyzing = false,
+                                currentStage = null,
+                                analysis = null,
+                                isUnidentified = true,
+                                unidentifiedTopGuess = rfResult.topCandidateName,
+                                unidentifiedTopConfidence = rfResult.topConfidencePercent,
+                                errorMessage = rfResult.message
+                            )
+                        }
+                    }
+                    is CarDetectionResult.Error -> {
+                        _captureState.update {
+                            it.copy(
+                                isAnalyzing = false,
+                                currentStage = null,
+                                analysis = null,
+                                isUnidentified = true,
+                                missingRoboflowKey = rfResult.isMissingApiKey,
+                                errorMessage = rfResult.message
+                            )
+                        }
+                    }
+                }
+                return
+            }
+
             val result = aiEngine.analyzePhotograph(
                 bitmap = bmp,
                 qualityHint = qualityHint,
                 lowEndMode = lowEndMode.value,
-                detectorMethod = detectorMethod.value,
+                detectorMethod = activeMethod,
                 burstBitmaps = burstBitmaps
             ) { stage ->
                 _captureState.update { it.copy(currentStage = stage) }
@@ -702,8 +898,9 @@ class CaringViewModel(
                         isAnalyzing = false,
                         currentStage = null,
                         analysis = null,
+                        isUnidentified = true,
                         errorMessage = result.rejectionReason.ifBlank {
-                            "Nothing clearly detected in frame. Try closer framing or better lighting."
+                            CarDetectorService.UNIDENTIFIED_MESSAGE
                         }
                     )
                 }
@@ -713,7 +910,8 @@ class CaringViewModel(
                         isAnalyzing = false,
                         currentStage = RecognitionStage.COMPLETE,
                         analysis = result,
-                        selectedVehicleIndex = 0
+                        selectedVehicleIndex = 0,
+                        isUnidentified = false
                     )
                 }
             }
@@ -723,6 +921,7 @@ class CaringViewModel(
                 it.copy(
                     isAnalyzing = false,
                     currentStage = null,
+                    isUnidentified = true,
                     errorMessage = "AI recognition timed out. Check your connection and retry."
                 )
             }
@@ -734,6 +933,7 @@ class CaringViewModel(
                 it.copy(
                     isAnalyzing = false,
                     currentStage = null,
+                    isUnidentified = true,
                     errorMessage = e.localizedMessage ?: "AI recognition failed."
                 )
             }

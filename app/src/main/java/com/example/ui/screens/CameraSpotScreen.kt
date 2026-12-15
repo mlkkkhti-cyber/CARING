@@ -61,20 +61,31 @@ import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -107,7 +118,11 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.core.DetectorMethod
+import com.example.core.DeviceLocationHelper
+import com.example.core.DevicePosition
 import com.example.core.ImageProcessor
+import com.example.data.ai.CarDetectorService
+import com.example.data.catalog.AutomotiveCatalog
 import com.example.data.model.AlternativeIdentification
 import com.example.data.model.GameCatalog
 import com.example.data.model.RarityTier
@@ -154,6 +169,11 @@ fun CameraSpotScreen(
     shutterTrigger: Int = 0,
     detectorMethod: DetectorMethod = DetectorMethod.CROP_ENSEMBLE_38,
     defaultShareLocation: Boolean,
+    hasCameraPermissionFromApp: Boolean = false,
+    hasLocationPermission: Boolean = false,
+    initialDevicePosition: DevicePosition? = null,
+    onRequestStartupPermissions: () -> Unit = {},
+    onLocationPermissionChanged: (Boolean) -> Unit = {},
     totalSpots: Long = 0L,
     userCoins: Long = 0L,
     userLevel: Long = 1L,
@@ -174,6 +194,14 @@ fun CameraSpotScreen(
     onRotatePhoto: () -> Unit,
     onCropPhoto: (Float) -> Unit,
     onAnalyzePhoto: () -> Unit,
+    onAnalyzeWithGeminiFallback: () -> Unit = {},
+    onManualVehicleSelected: (
+        manufacturer: String,
+        model: String,
+        trim: String,
+        yearEstimate: String,
+        generation: String
+    ) -> Unit = { _, _, _, _, _ -> },
     onSelectVehicle: (Int) -> Unit,
     onRunOnlineResearch: (Int) -> Unit,
     onApplyAlternative: (AlternativeIdentification) -> Unit,
@@ -209,14 +237,21 @@ fun CameraSpotScreen(
 
     var hasCameraPermission by remember {
         mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            hasCameraPermissionFromApp || DeviceLocationHelper.hasCameraPermission(context)
         )
     }
 
+    LaunchedEffect(hasCameraPermissionFromApp) {
+        if (hasCameraPermissionFromApp) {
+            hasCameraPermission = true
+        }
+    }
+
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasCameraPermission = granted
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ ->
+        hasCameraPermission = DeviceLocationHelper.hasCameraPermission(context)
+        onLocationPermissionChanged(DeviceLocationHelper.hasLocationPermission(context))
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -245,6 +280,8 @@ fun CameraSpotScreen(
         AiVerificationContent(
             state = captureState,
             defaultShareLocation = defaultShareLocation,
+            hasLocationPermission = hasLocationPermission,
+            initialDevicePosition = initialDevicePosition,
             userLevel = userLevel,
             userXp = userXp,
             verifiedGarage = garage.filter { !it.imported },
@@ -384,20 +421,47 @@ fun CameraSpotScreen(
                 }
             }
 
-            if (captureState.errorMessage != null) {
+            if (captureState.errorMessage != null || captureState.isUnidentified) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = palette.accent.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, palette.accent)
+                    border = BorderStroke(1.2.dp, palette.accent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("unidentified_car_banner")
                 ) {
-                    Text(
-                        text = captureState.errorMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = PureWhite,
-                        modifier = Modifier.padding(12.dp)
-                    )
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (captureState.missingRoboflowKey) {
+                                "ROBOFLOW KEY REQUIRED"
+                            } else {
+                                "UNIDENTIFIED CAR"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.accentBright,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = captureState.errorMessage ?: CarDetectorService.UNIDENTIFIED_MESSAGE,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PureWhiteBright,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (captureState.unidentifiedTopGuess != null) {
+                            Text(
+                                text = "Closest prediction: ${captureState.unidentifiedTopGuess} (${captureState.unidentifiedTopConfidence ?: 0}% — below 80% threshold)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TitaniumSilver
+                            )
+                        }
+                    }
                 }
             }
+
+            var showManualPicker by remember { mutableStateOf(false) }
 
             MachinedActionButton(
                 text = "RETRY SCAN",
@@ -409,6 +473,65 @@ fun CameraSpotScreen(
                     .height(54.dp)
                     .testTag("analyze_car_button")
             )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { showManualPicker = true },
+                    border = BorderStroke(1.2.dp, palette.accent),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .tactilePress()
+                        .testTag("manual_car_select_button")
+                ) {
+                    Icon(Icons.Default.EditNote, contentDescription = null, tint = palette.accentBright, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "SELECT MANUALLY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PureWhiteBright,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                if (detectorMethod == DetectorMethod.ROBOFLOW_UNIVERSE) {
+                    OutlinedButton(
+                        onClick = onAnalyzeWithGeminiFallback,
+                        enabled = !captureState.isAnalyzing,
+                        border = BorderStroke(1.dp, palette.borderHighlight),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .tactilePress()
+                            .testTag("gemini_fallback_button")
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = TitaniumSilver, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "TRY GEMINI AI",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TitaniumSilver,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            if (showManualPicker) {
+                ManualCarPickerSheet(
+                    suggestedGuess = captureState.unidentifiedTopGuess.orEmpty(),
+                    onDismiss = { showManualPicker = false },
+                    onConfirm = { make, model, trim, year, gen ->
+                        showManualPicker = false
+                        onManualVehicleSelected(make, model, trim, year, gen)
+                    }
+                )
+            }
         }
         return
     }
@@ -523,7 +646,10 @@ fun CameraSpotScreen(
             lastHandledTrigger = shutterTrigger
             if (weeklyLimitReached || burstProgress > 0) return@LaunchedEffect
             if (!hasCameraPermission) {
-                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                cameraPermissionLauncher.launch(
+                    DeviceLocationHelper.missingStartupPermissions(context)
+                        .ifEmpty { arrayOf(Manifest.permission.CAMERA) }
+                )
                 return@LaunchedEffect
             }
             val capture = imageCapture
@@ -792,7 +918,14 @@ fun CameraSpotScreen(
                 Spacer(Modifier.height(18.dp))
                 MachinedActionButton(
                     text = "ENABLE CAMERA VIEWFINDER",
-                    onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+                    onClick = {
+                        val missing = DeviceLocationHelper.missingStartupPermissions(context)
+                        if (missing.isNotEmpty()) {
+                            cameraPermissionLauncher.launch(missing)
+                        } else {
+                            onRequestStartupPermissions()
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1007,6 +1140,46 @@ fun CameraSpotScreen(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                     )
                 }
+
+                val hasLoc = hasLocationPermission || DeviceLocationHelper.hasLocationPermission(context)
+                val gpsLabel = when {
+                    !hasLoc -> "ENABLE GPS"
+                    initialDevicePosition?.city?.isNotBlank() == true -> initialDevicePosition.city.uppercase()
+                    else -> "GPS READY"
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = ObsidianBlack.copy(alpha = 0.74f),
+                    border = BorderStroke(1.dp, if (hasLoc) EmeraldSuccess.copy(alpha = 0.7f) else AmberWarning),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable {
+                            if (!hasLoc) {
+                                cameraPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION))
+                            }
+                        }
+                        .testTag("camera_gps_status_pill")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = "Location status",
+                            tint = if (hasLoc) EmeraldSuccess else AmberWarning,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = gpsLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                            color = if (hasLoc) EmeraldSuccess else AmberWarning,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
         }
 
@@ -1203,6 +1376,226 @@ fun CameraSpotScreen(
             PhotoScanOverlay(
                 bitmap = importState.pendingBitmap,
                 statusLabel = "S C A N N I N G . . ."
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ManualCarPickerSheet(
+    suggestedGuess: String,
+    onDismiss: () -> Unit,
+    onConfirm: (
+        manufacturer: String,
+        model: String,
+        trim: String,
+        yearEstimate: String,
+        generation: String
+    ) -> Unit
+) {
+    val palette = LocalCaringPalette.current
+    val initialParsed = remember(suggestedGuess) {
+        if (suggestedGuess.isNotBlank()) {
+            CarDetectorService.parseDetectedMakeAndModel(suggestedGuess)
+        } else {
+            null
+        }
+    }
+    var searchQuery by remember { mutableStateOf("") }
+    var manufacturer by remember { mutableStateOf(initialParsed?.manufacturer.orEmpty()) }
+    var model by remember { mutableStateOf(initialParsed?.model.orEmpty()) }
+    var trim by remember { mutableStateOf(initialParsed?.trim ?: "Standard") }
+    var yearEstimate by remember { mutableStateOf(initialParsed?.yearRange ?: "Unknown") }
+    var generation by remember { mutableStateOf("Unverified") }
+
+    val filteredCatalog = remember(searchQuery) {
+        val q = searchQuery.trim().lowercase(Locale.US)
+        val source = if (q.isBlank()) {
+            AutomotiveCatalog.entries.take(16)
+        } else {
+            AutomotiveCatalog.entries.filter { entry ->
+                entry.manufacturer.lowercase(Locale.US).contains(q) ||
+                    entry.model.lowercase(Locale.US).contains(q) ||
+                    entry.generation.lowercase(Locale.US).contains(q) ||
+                    entry.trims.any { it.lowercase(Locale.US).contains(q) }
+            }.take(20)
+        }
+        source
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = palette.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 18.dp, end = 18.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "MANUAL CAR SELECTION",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = PureWhiteBright,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Pick a catalog match or type exact Make & Model",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TitaniumMuted
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Close manual picker", tint = TitaniumSilver)
+                }
+            }
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text("Search Cardex Make or Model") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TitaniumSilver) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("manual_car_search_input"),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = PureWhiteBright,
+                    unfocusedTextColor = PureWhiteBright
+                )
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                filteredCatalog.take(6).forEach { entry ->
+                    val selected = manufacturer.equals(entry.manufacturer, ignoreCase = true) &&
+                        model.equals(entry.model, ignoreCase = true)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) palette.accent.copy(alpha = 0.18f) else palette.innerTile,
+                        border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                manufacturer = entry.manufacturer
+                                model = entry.model
+                                trim = entry.trims.firstOrNull() ?: "Standard"
+                                generation = entry.generation.ifBlank { "Unverified" }
+                                yearEstimate = entry.productionYears.ifBlank { "Unknown" }
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DirectionsCar,
+                                    contentDescription = null,
+                                    tint = if (selected) palette.accentBright else TitaniumSilver,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = "${entry.manufacturer} ${entry.model}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = PureWhiteBright,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "${entry.productionYears} • ${entry.rarity.label}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TitaniumMuted
+                                    )
+                                }
+                            }
+                            if (selected) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = palette.accentBright, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = palette.border)
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = manufacturer,
+                    onValueChange = { manufacturer = it },
+                    label = { Text("Make (e.g. BMW)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("manual_make_input"),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = PureWhiteBright,
+                        unfocusedTextColor = PureWhiteBright
+                    )
+                )
+                OutlinedTextField(
+                    value = model,
+                    onValueChange = { model = it },
+                    label = { Text("Model (e.g. M4)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("manual_model_input"),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = PureWhiteBright,
+                        unfocusedTextColor = PureWhiteBright
+                    )
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = trim,
+                    onValueChange = { trim = it },
+                    label = { Text("Trim") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = PureWhiteBright,
+                        unfocusedTextColor = PureWhiteBright
+                    )
+                )
+                OutlinedTextField(
+                    value = yearEstimate,
+                    onValueChange = { yearEstimate = it },
+                    label = { Text("Year") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = PureWhiteBright,
+                        unfocusedTextColor = PureWhiteBright
+                    )
+                )
+            }
+
+            val canSubmit = manufacturer.trim().length >= 2 && model.trim().length >= 2
+            MachinedActionButton(
+                text = "CONFIRM VEHICLE",
+                onClick = { onConfirm(manufacturer, model, trim, yearEstimate, generation) },
+                enabled = canSubmit,
+                accented = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("confirm_manual_car_button")
             )
         }
     }

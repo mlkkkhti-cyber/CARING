@@ -36,6 +36,7 @@ android {
     buildConfigField("String", "GITHUB_REPO", "\"${readEnvSecret("GITHUB_REPO")}\"")
     buildConfigField("String", "CAR_VISION_API_URL", "\"${readEnvSecret("CAR_VISION_API_URL")}\"")
     buildConfigField("String", "CAR_VISION_API_KEY", "\"${readEnvSecret("CAR_VISION_API_KEY")}\"")
+    buildConfigField("String", "ROBOFLOW_API_KEY", "\"${readEnvSecret("ROBOFLOW_API_KEY")}\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -108,6 +109,7 @@ secrets {
   ignoreList.add("GITHUB_REPO")
   ignoreList.add("CAR_VISION_API_URL")
   ignoreList.add("CAR_VISION_API_KEY")
+  ignoreList.add("ROBOFLOW_API_KEY")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }

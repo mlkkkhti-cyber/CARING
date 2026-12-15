@@ -115,7 +115,9 @@ data class OnlineSpecResearchResult(
     val sources: List<GroundingSource>
 )
 
-class VehicleRecognitionEngine {
+class VehicleRecognitionEngine(
+    internal val carDetectorService: CarDetectorService = CarDetectorService()
+) {
 
     private val alternativeSchema = Schema.obj(
         properties = mapOf(
@@ -445,6 +447,7 @@ class VehicleRecognitionEngine {
 
         val quality = qualityHint ?: ImageProcessor.assessPhotoQuality(bitmap)
         return when (detectorMethod) {
+            DetectorMethod.ROBOFLOW_UNIVERSE -> analyzeWithRoboflow(bitmap, quality, onStageChanged)
             DetectorMethod.CROP_ENSEMBLE_38 -> analyzeWithCropEnsemble(bitmap, quality, lowEndMode, onStageChanged)
             DetectorMethod.ML_KIT_HYBRID -> analyzeWithMlKitHybrid(bitmap, quality, lowEndMode, onStageChanged)
             DetectorMethod.BURST_FUSION -> analyzeWithBurstFusion(bitmap, burstBitmaps, quality, lowEndMode, onStageChanged)
@@ -467,6 +470,45 @@ class VehicleRecognitionEngine {
                 fallback = fallbackVisionModel,
                 allowZoomRefinement = true,
                 onStageChanged = onStageChanged
+            )
+        }
+    }
+
+    suspend fun detectViaRoboflow(bitmap: Bitmap): CarDetectionResult =
+        carDetectorService.detectCar(bitmap)
+
+    private suspend fun analyzeWithRoboflow(
+        bitmap: Bitmap,
+        quality: PhotoQualityReport,
+        onStageChanged: (RecognitionStage) -> Unit
+    ): MultiVehicleAnalysis {
+        onStageChanged(RecognitionStage.DETECTION)
+        return when (val result = carDetectorService.detectCar(bitmap)) {
+            is CarDetectionResult.Success -> {
+                onStageChanged(RecognitionStage.IDENTIFICATION)
+                val baseAnalysis = CarDetectorService.toMultiVehicleAnalysis(
+                    success = result,
+                    photoCondition = "${quality.lightingCondition} • Roboflow (${result.confidencePercent}%)"
+                )
+                val calibrated = baseAnalysis.vehicles.map { v ->
+                    v.copy(rarity = applyCatalogRarityFloor(v.manufacturer, v.model, v.trim, v.rarity))
+                }
+                onStageChanged(RecognitionStage.COMPLETE)
+                baseAnalysis.copy(vehicles = calibrated)
+            }
+            is CarDetectionResult.Unidentified -> MultiVehicleAnalysis(
+                photoCondition = quality.lightingCondition,
+                isVehiclePresent = false,
+                vehicles = emptyList(),
+                subjectCategory = "Automobile",
+                rejectionReason = result.message
+            )
+            is CarDetectionResult.Error -> MultiVehicleAnalysis(
+                photoCondition = quality.lightingCondition,
+                isVehiclePresent = false,
+                vehicles = emptyList(),
+                subjectCategory = "Automobile",
+                rejectionReason = result.message
             )
         }
     }

@@ -1749,7 +1749,20 @@ fun ProfileScreen(
                                                                     style = MaterialTheme.typography.bodySmall,
                                                                     color = TitaniumMuted
                                                                 )
-                                                                if (method == DetectorMethod.EXTERNAL_AUTO_VISION_API) {
+                                                                if (method == DetectorMethod.ROBOFLOW_UNIVERSE) {
+                                                                    val rfConfigured = BuildConfig.ROBOFLOW_API_KEY.trim().let {
+                                                                        it.isNotEmpty() && !it.equals("YOUR_ROBOFLOW_API_KEY", ignoreCase = true)
+                                                                    }
+                                                                    Text(
+                                                                        text = if (rfConfigured) {
+                                                                            "Roboflow API key linked via ROBOFLOW_API_KEY secret (80% threshold)."
+                                                                        } else {
+                                                                            "Add ROBOFLOW_API_KEY in AI Studio Secrets panel to enable Roboflow API."
+                                                                        },
+                                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                                        color = if (rfConfigured) EmeraldSuccess else AmberWarning
+                                                                    )
+                                                                } else if (method == DetectorMethod.EXTERNAL_AUTO_VISION_API) {
                                                                     Text(
                                                                         text = if (apiConfigured) {
                                                                             "Endpoint linked via CAR_VISION_API_URL secret."

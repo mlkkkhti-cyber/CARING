@@ -15,6 +15,12 @@ enum class DetectorMethod(
     val subtitle: String,
     val badgeLabel: String
 ) {
+    ROBOFLOW_UNIVERSE(
+        id = "roboflow_universe",
+        title = "Roboflow Car Make & Model API",
+        subtitle = "Identifies vehicle make & model via Roboflow Universe (strict 80% confidence threshold).",
+        badgeLabel = "ROBOFLOW"
+    ),
     CROP_ENSEMBLE_38(
         id = "crop_ensemble_38",
         title = "Dual-Stage Crop + Gemini 3.8 Flash",
@@ -60,7 +66,7 @@ enum class DetectorMethod(
 
     companion object {
         fun fromId(raw: String?): DetectorMethod {
-            return entries.firstOrNull { it.id == raw } ?: CROP_ENSEMBLE_38
+            return entries.firstOrNull { it.id == raw } ?: ROBOFLOW_UNIVERSE
         }
     }
 }

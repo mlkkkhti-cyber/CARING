@@ -142,7 +142,7 @@ class CaringRepository(
                     "lastSpotEpochMs" to 0L,
                     "weeklyCaptureCount" to 0L,
                     "weeklyCaptureWeekKey" to GameCatalog.currentMondayWeekKey(),
-                    "shareLocationDefault" to false,
+                    "shareLocationDefault" to true,
                     "publicGarage" to true,
                     "flagCount" to 0L,
                     "createdAt" to FieldValue.serverTimestamp(),

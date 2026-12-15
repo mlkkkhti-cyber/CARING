@@ -324,4 +324,134 @@ class ExampleRobolectricTest {
     tempSrc.delete()
     exportedOut.delete()
   }
+
+  @Test
+  fun `roboflow car detector encodes 800px NO_WRAP jpeg and sends POST form-urlencoded request`() = kotlinx.coroutines.test.runTest {
+    val largeBmp = Bitmap.createBitmap(2000, 1000, Bitmap.Config.ARGB_8888).apply {
+      eraseColor(Color.BLUE)
+    }
+    val base64 = com.example.data.ai.CarDetectorService.prepareBase64Jpeg(largeBmp)
+    assertTrue(base64.isNotBlank())
+    org.junit.Assert.assertFalse(base64.startsWith("data:image"))
+    org.junit.Assert.assertFalse(base64.contains("\n"))
+    org.junit.Assert.assertFalse(base64.contains("\r"))
+
+    val decodedBytes = android.util.Base64.decode(base64, android.util.Base64.NO_WRAP)
+    val decodedBmp = android.graphics.BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size)
+    assertEquals(800, maxOf(decodedBmp.width, decodedBmp.height))
+
+    var capturedMethod = ""
+    var capturedUrl = ""
+    var capturedContentType = ""
+    var capturedBody = ""
+    val mockBody = """{"image":{"width":800,"height":400},"predictions":[{"class":"2022 Porsche 911 GT3","confidence":0.91}]}"""
+    val mockClient = okhttp3.OkHttpClient.Builder()
+      .addInterceptor { chain ->
+        val req = chain.request()
+        capturedMethod = req.method
+        capturedUrl = req.url.toString()
+        capturedContentType = req.header("Content-Type") ?: req.body?.contentType()?.toString().orEmpty()
+        val buf = okio.Buffer()
+        req.body?.writeTo(buf)
+        capturedBody = buf.readUtf8()
+        okhttp3.Response.Builder()
+          .request(req)
+          .protocol(okhttp3.Protocol.HTTP_1_1)
+          .code(200)
+          .message("OK")
+          .body(
+            with(okhttp3.ResponseBody.Companion) {
+              mockBody.toResponseBody(with(okhttp3.MediaType.Companion) { "application/json".toMediaType() })
+            }
+          )
+          .build()
+      }
+      .build()
+
+    val service = com.example.data.ai.CarDetectorService(
+      defaultApiKey = "unit_test_rf_key",
+      httpClient = mockClient
+    )
+    val bitmapResult = service.detectCar(largeBmp)
+    assertTrue(bitmapResult is com.example.data.ai.CarDetectionResult.Success)
+    val ok = bitmapResult as com.example.data.ai.CarDetectionResult.Success
+    assertEquals("2022 Porsche 911 GT3", ok.detectedCarName)
+    assertEquals(91, ok.confidencePercent)
+    assertEquals("POST", capturedMethod)
+    assertEquals("https://detect.roboflow.com/car-make-and-model-recognition/2?api_key=unit_test_rf_key", capturedUrl)
+    assertTrue(capturedContentType.startsWith("application/x-www-form-urlencoded"))
+    assertEquals(base64, capturedBody)
+
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val imgFile = java.io.File(context.cacheDir, "rf_sample.jpg")
+    java.io.FileOutputStream(imgFile).use { out ->
+      largeBmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
+    }
+    val fileResult = service.detectCar(imgFile)
+    assertTrue(fileResult is com.example.data.ai.CarDetectionResult.Success)
+    imgFile.delete()
+  }
+
+  @Test
+  fun `roboflow detector sorts predictions applies 80 percent threshold and maps make model`() {
+    val highJson = """
+      {
+        "image": { "width": 800, "height": 400 },
+        "predictions": [
+          { "class": "BMW M3", "confidence": 0.62, "x": 400, "y": 200, "width": 300, "height": 200 },
+          { "class": "2022 BMW M4 Competition", "confidence": 0.93, "x": 400, "y": 200, "width": 400, "height": 200 }
+        ]
+      }
+    """.trimIndent()
+    val highRes = com.example.data.ai.CarDetectorService.parseRoboflowResponse(highJson)
+    assertTrue(highRes is com.example.data.ai.CarDetectionResult.Success)
+    val ok = highRes as com.example.data.ai.CarDetectionResult.Success
+    assertEquals("2022 BMW M4 Competition", ok.detectedCarName)
+    assertEquals(93, ok.confidencePercent)
+    assertEquals(1, ok.alternatives.size)
+    val okBox = ok.box!!
+    assertEquals(250, okBox.xmin)
+    assertEquals(750, okBox.xmax)
+
+    val analysis = com.example.data.ai.CarDetectorService.toMultiVehicleAnalysis(ok)
+    assertTrue(analysis.isVehiclePresent)
+    assertEquals("BMW", analysis.vehicles.first().manufacturer)
+    assertEquals("M4 Competition", analysis.vehicles.first().model)
+    assertEquals("2022", analysis.vehicles.first().yearRange)
+
+    val boundaryJson = """{"predictions":[{"class":"Porsche 911 GT3","confidence":0.80}]}"""
+    assertTrue(com.example.data.ai.CarDetectorService.parseRoboflowResponse(boundaryJson) is com.example.data.ai.CarDetectionResult.Success)
+
+    val lowJson = """{"predictions":[{"class":"BMW M4","confidence":0.799}]}"""
+    val lowRes = com.example.data.ai.CarDetectorService.parseRoboflowResponse(lowJson)
+    assertTrue(lowRes is com.example.data.ai.CarDetectionResult.Unidentified)
+    val unidentified = lowRes as com.example.data.ai.CarDetectionResult.Unidentified
+    assertEquals(com.example.data.ai.CarDetectorService.UNIDENTIFIED_MESSAGE, unidentified.message)
+    assertEquals("BMW M4", unidentified.topCandidateName)
+
+    val emptyRes = com.example.data.ai.CarDetectorService.parseRoboflowResponse("""{"predictions":[]}""")
+    assertTrue(emptyRes is com.example.data.ai.CarDetectionResult.Unidentified)
+  }
+
+  @Test
+  fun `startup permissions request both camera and position and update when granted`() = kotlinx.coroutines.runBlocking {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val shadowApp = org.robolectric.Shadows.shadowOf(app)
+
+    val initialMissing = com.example.core.DeviceLocationHelper.missingStartupPermissions(app).toSet()
+    assertTrue(android.Manifest.permission.CAMERA in initialMissing)
+    assertTrue(android.Manifest.permission.ACCESS_COARSE_LOCATION in initialMissing)
+    org.junit.Assert.assertNull(com.example.core.DeviceLocationHelper.resolveDevicePosition(app))
+
+    shadowApp.grantPermissions(android.Manifest.permission.CAMERA)
+    val afterCameraMissing = com.example.core.DeviceLocationHelper.missingStartupPermissions(app).toSet()
+    assertTrue(android.Manifest.permission.CAMERA !in afterCameraMissing)
+    assertTrue(android.Manifest.permission.ACCESS_COARSE_LOCATION in afterCameraMissing)
+
+    shadowApp.grantPermissions(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+    assertTrue(com.example.core.DeviceLocationHelper.hasCameraPermission(app))
+    assertTrue(com.example.core.DeviceLocationHelper.hasLocationPermission(app))
+    assertEquals(0, com.example.core.DeviceLocationHelper.missingStartupPermissions(app).size)
+    assertTrue(com.example.data.model.PrivateUser().shareLocationDefault)
+  }
 }

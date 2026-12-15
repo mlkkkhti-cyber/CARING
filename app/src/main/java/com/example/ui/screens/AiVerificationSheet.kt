@@ -1,12 +1,9 @@
 package com.example.ui.screens
 
 import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.location.Geocoder
 import android.net.Uri
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -86,6 +83,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.example.core.DeviceLocationHelper
+import com.example.core.DevicePosition
 import com.example.core.PosterGenerator
 import com.example.data.ai.VehicleRecognitionEngine
 import com.example.data.catalog.AutomotiveCatalog
@@ -114,12 +113,7 @@ import com.example.ui.theme.RarityLegendary
 import com.example.ui.theme.TitaniumMuted
 import com.example.ui.theme.TitaniumSilver
 import com.example.ui.viewmodel.CapturePipelineState
-import com.google.android.gms.location.LocationServices
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.tasks.await
-import java.util.Locale
-import kotlin.coroutines.resume
 
 private enum class CatchRevealStep {
     RARITY,
@@ -132,6 +126,8 @@ private enum class CatchRevealStep {
 fun AiVerificationContent(
     state: CapturePipelineState,
     defaultShareLocation: Boolean,
+    hasLocationPermission: Boolean = false,
+    initialDevicePosition: DevicePosition? = null,
     userLevel: Long = 1L,
     userXp: Long = 0L,
     verifiedGarage: List<VehicleSighting> = emptyList(),
@@ -187,24 +183,30 @@ fun AiVerificationContent(
     var paintColor by remember(candidate.index, candidate.paintColor) { mutableStateOf(candidate.paintColor) }
     var paintFinish by remember(candidate.index, candidate.paintFinish) { mutableStateOf(candidate.paintFinish) }
 
+    val locationGranted = hasLocationPermission || DeviceLocationHelper.hasLocationPermission(context)
     var shareToDiscover by remember { mutableStateOf(true) }
-    var includeLocation by remember { mutableStateOf(defaultShareLocation) }
-    var locationCity by remember { mutableStateOf("") }
-    var locationCountry by remember { mutableStateOf("") }
-    var locationLat by remember { mutableStateOf<Double?>(null) }
-    var locationLon by remember { mutableStateOf<Double?>(null) }
+    var includeLocation by remember { mutableStateOf(locationGranted && defaultShareLocation) }
+    var locationCity by remember { mutableStateOf(initialDevicePosition?.city.orEmpty()) }
+    var locationCountry by remember { mutableStateOf(initialDevicePosition?.country.orEmpty()) }
+    var locationLat by remember { mutableStateOf(initialDevicePosition?.latitude) }
+    var locationLon by remember { mutableStateOf(initialDevicePosition?.longitude) }
 
-    LaunchedEffect(defaultShareLocation) {
-        if (defaultShareLocation && ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-        ) {
-            val tel = resolveLocationTelemetry(context)
-            locationCity = tel.city
-            locationCountry = tel.country
-            locationLat = tel.latitude
-            locationLon = tel.longitude
+    LaunchedEffect(defaultShareLocation, locationGranted, initialDevicePosition) {
+        if (defaultShareLocation && locationGranted) {
+            includeLocation = true
+            if (locationLat == null && initialDevicePosition != null) {
+                locationCity = initialDevicePosition.city
+                locationCountry = initialDevicePosition.country
+                locationLat = initialDevicePosition.latitude
+                locationLon = initialDevicePosition.longitude
+            }
+            val pos = DeviceLocationHelper.resolveDevicePosition(context)
+            if (pos != null) {
+                locationCity = pos.city
+                locationCountry = pos.country
+                locationLat = pos.latitude
+                locationLon = pos.longitude
+            }
         }
     }
 
@@ -214,11 +216,13 @@ fun AiVerificationContent(
         if (granted) {
             includeLocation = true
             scope.launch {
-                val tel = resolveLocationTelemetry(context)
-                locationCity = tel.city
-                locationCountry = tel.country
-                locationLat = tel.latitude
-                locationLon = tel.longitude
+                val pos = DeviceLocationHelper.resolveDevicePosition(context)
+                if (pos != null) {
+                    locationCity = pos.city
+                    locationCountry = pos.country
+                    locationLat = pos.latitude
+                    locationLon = pos.longitude
+                }
             }
         } else {
             includeLocation = false
@@ -603,6 +607,25 @@ fun AiVerificationContent(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = PureWhite,
                                 modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    if (state.roboflowDetectedName != null && state.roboflowConfidencePercent != null) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = EmeraldSuccess.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, EmeraldSuccess),
+                            modifier = Modifier
+                                .widthIn(max = 316.dp)
+                                .testTag("roboflow_confidence_badge")
+                        ) {
+                            Text(
+                                text = "ROBOFLOW: ${state.roboflowDetectedName} • ${state.roboflowConfidencePercent}% CONFIDENCE",
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.9.sp),
+                                color = EmeraldSuccess,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
                     }
@@ -1026,11 +1049,13 @@ fun AiVerificationContent(
                                         if (granted) {
                                             includeLocation = true
                                             scope.launch {
-                                                val tel = resolveLocationTelemetry(context)
-                                                locationCity = tel.city
-                                                locationCountry = tel.country
-                                                locationLat = tel.latitude
-                                                locationLon = tel.longitude
+                                                val pos = DeviceLocationHelper.resolveDevicePosition(context)
+                                                if (pos != null) {
+                                                    locationCity = pos.city
+                                                    locationCountry = pos.country
+                                                    locationLat = pos.latitude
+                                                    locationLon = pos.longitude
+                                                }
                                             }
                                         } else {
                                             locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -1118,40 +1143,5 @@ fun AiVerificationContent(
                 TextButton(onClick = { showReportDialog = false }) { Text("Cancel", color = TitaniumSilver) }
             }
         )
-    }
-}
-
-private data class LocationTelemetry(
-    val city: String,
-    val country: String,
-    val latitude: Double?,
-    val longitude: Double?
-)
-
-@Suppress("MissingPermission")
-private suspend fun resolveLocationTelemetry(context: Context): LocationTelemetry {
-    return try {
-        val client = LocationServices.getFusedLocationProviderClient(context)
-        val loc = client.lastLocation.await() ?: return LocationTelemetry("", "", null, null)
-        val geocoder = Geocoder(context, Locale.getDefault())
-        val (city, country) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            suspendCancellableCoroutine { cont ->
-                geocoder.getFromLocation(loc.latitude, loc.longitude, 1) { list ->
-                    val first = list.firstOrNull()
-                    if (cont.isActive) {
-                        cont.resume(
-                            (first?.locality ?: first?.subAdminArea.orEmpty()) to first?.countryName.orEmpty()
-                        )
-                    }
-                }
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            val first = geocoder.getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()
-            (first?.locality ?: first?.subAdminArea.orEmpty()) to first?.countryName.orEmpty()
-        }
-        LocationTelemetry(city, country, loc.latitude, loc.longitude)
-    } catch (_: Exception) {
-        LocationTelemetry("", "", null, null)
     }
 }

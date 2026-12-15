@@ -312,9 +312,11 @@ class ExampleUnitTest {
   }
 
   @Test
-  fun detectorMethodFromIdSupportsAllSevenEnginesAndFallsBackCleanly() {
-    assertEquals(DetectorMethod.CROP_ENSEMBLE_38, DetectorMethod.fromId(null))
-    assertEquals(DetectorMethod.CROP_ENSEMBLE_38, DetectorMethod.fromId("unknown_id"))
+  fun detectorMethodFromIdSupportsAllEnginesAndFallsBackToRoboflow() {
+    assertEquals(DetectorMethod.ROBOFLOW_UNIVERSE, DetectorMethod.fromId(null))
+    assertEquals(DetectorMethod.ROBOFLOW_UNIVERSE, DetectorMethod.fromId("unknown_id"))
+    assertEquals(DetectorMethod.ROBOFLOW_UNIVERSE, DetectorMethod.fromId("roboflow_universe"))
+    assertEquals(DetectorMethod.CROP_ENSEMBLE_38, DetectorMethod.fromId("crop_ensemble_38"))
     assertEquals(DetectorMethod.ML_KIT_HYBRID, DetectorMethod.fromId("ml_kit_hybrid"))
     assertEquals(DetectorMethod.BURST_FUSION, DetectorMethod.fromId("burst_fusion"))
     assertEquals(DetectorMethod.MULTI_CROP_BADGE, DetectorMethod.fromId("multi_crop_badge"))
