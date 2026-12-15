@@ -177,3 +177,19 @@ tasks.register<Copy>("archiveApkVersion") {
   duplicatesStrategy = DuplicatesStrategy.INCLUDE
   into(rootProject.layout.projectDirectory.dir("builds"))
 }
+
+tasks.register<Copy>("publishOfficialRelease") {
+  group = "build"
+  description = "Publishes built official non-debug release APKs into root release/ named by version."
+  val vName = android.defaultConfig.versionName ?: "1.0"
+  val vCode = android.defaultConfig.versionCode ?: 1
+  from(layout.buildDirectory.dir("outputs/apk/release")) {
+    include("*.apk")
+    eachFile {
+      path = "CARING-v${vName}-code${vCode}-release.apk"
+    }
+    includeEmptyDirs = false
+  }
+  duplicatesStrategy = DuplicatesStrategy.INCLUDE
+  into(rootProject.layout.projectDirectory.dir("release"))
+}
