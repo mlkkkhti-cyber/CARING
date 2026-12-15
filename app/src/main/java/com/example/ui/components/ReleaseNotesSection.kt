@@ -40,6 +40,15 @@ data class AppReleaseEntry(
 
 private val appReleaseEntries = listOf(
     AppReleaseEntry(
+        versionName = "1.12",
+        versionCode = 13,
+        title = "In-App GitHub APK Downloader, Progress Bar & Installer",
+        changes = listOf(
+            "Upgraded Profile -> System -> IN-APP UPDATES with a complete in-app flow: tap SEARCH FOR UPDATES, see available updates with a DOWNLOAD button, watch a live progress bar (MB & %) as the APK streams from GitHub directly inside CARING, then tap INSTALL.",
+            "Added OkHttp redirect-safe APK streaming with ZIP/APK integrity verification, cancel support, FileProvider update cache paths, and Android Unknown-Apps permission prompting without ever leaving CARING for a browser."
+        )
+    ),
+    AppReleaseEntry(
         versionName = "1.11",
         versionCode = 12,
         title = "ML Kit, 3-Frame Burst, Multi-Crop Badge AI & Camera Zoom/Focus",

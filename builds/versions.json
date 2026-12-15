@@ -1,9 +1,24 @@
 {
   "app": "CARING",
   "applicationId": "com.aistudio.caring.vxkmqp",
-  "latestVersion": "1.11",
-  "latestVersionCode": 12,
+  "latestVersion": "1.12",
+  "latestVersionCode": 13,
   "versions": [
+    {
+      "versionName": "1.12",
+      "versionCode": 13,
+      "date": "2026-12-15",
+      "title": "In-App GitHub APK Downloader, Progress Bar & Installer",
+      "variant": "debug",
+      "apk": "CARING-v1.12-code13-debug.apk",
+      "modifications": [
+        "Upgraded Profile -> System -> IN-APP UPDATES to SEARCH FOR UPDATES, reveal a DOWNLOAD button when a newer version is found, stream the APK directly inside CARING with a live LinearProgressIndicator (% and MB/MB progress) + Cancel support, and switch to an INSTALL button upon completion.",
+        "Added ApkInstaller backed by FileProvider (`cacheDir/updates/`) and Android 8+ install-unknown-apps permission prompting so updates install smoothly without redirecting to external browsers."
+      ],
+      "fixes": [
+        "Added APK size (>100 KB) and PK ZIP header verification before launching the package installer so HTML error pages cannot be saved as updates."
+      ]
+    },
     {
       "versionName": "1.11",
       "versionCode": 12,

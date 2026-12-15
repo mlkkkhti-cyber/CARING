@@ -4,6 +4,16 @@ Every code modification or fix increments `versionCode` and `versionName` in `ap
 
 ---
 
+## v1.12 (Build 13) — 2026-12-15
+**Title:** In-App GitHub APK Downloader, Progress Bar & Installer  
+**APK:** `builds/CARING-v1.12-code13-debug.apk` *(debug-signed)*
+
+### Modifications
+- **Search -> Download (Progress Bar) -> Install Flow:** In **Profile -> System -> IN-APP UPDATES**, tapping **SEARCH FOR UPDATES** checks GitHub Releases / `builds/versions.json`, shows a **DOWNLOAD** button when a newer build exists, streams the `.apk` directly inside CARING with a live `LinearProgressIndicator` (`MB / MB • %`) and **CANCEL DOWNLOAD** button, and displays **INSTALL** once finished.
+- **In-App APK Verification & FileProvider Installer:** Verifies HTTP status, minimum APK size, and `PK` archive header before caching into `cacheDir/updates/`, exposing it through `FileProvider`, checking `canRequestPackageInstalls()` on Android 8+, and launching Android's package installer without any browser redirects.
+
+---
+
 ## v1.11 (Build 12) — 2026-12-14
 **Title:** ML Kit, 3-Frame Burst, Multi-Crop Badge AI & Camera Zoom/Focus  
 **APK:** `builds/CARING-v1.11-code12-debug.apk` *(debug-signed)*

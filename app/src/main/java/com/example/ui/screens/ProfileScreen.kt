@@ -51,6 +51,8 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.CameraAlt
@@ -92,6 +94,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -104,7 +107,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.BuildConfig
+import com.example.core.ApkInstallResult
+import com.example.core.ApkInstaller
 import com.example.core.DetectorMethod
+import com.example.core.GitHubUpdateChecker
 import com.example.core.GitHubUpdateInfo
 import com.example.data.model.AchievementDefinition
 import com.example.data.model.GameCatalog
@@ -142,6 +148,7 @@ import com.example.ui.theme.RarityLegendary
 import com.example.ui.theme.TitaniumMuted
 import com.example.ui.theme.TitaniumSilver
 import com.example.ui.viewmodel.DataUiState
+import com.example.ui.viewmodel.GitHubDownloadState
 import com.example.ui.viewmodel.GitHubUpdateUiState
 
 enum class ProfileSectionTab(val label: String) {
@@ -168,6 +175,7 @@ fun ProfileScreen(
     detectorMethod: DetectorMethod = DetectorMethod.CROP_ENSEMBLE_38,
     githubRepo: String = "",
     githubUpdateState: GitHubUpdateUiState = GitHubUpdateUiState.Idle,
+    githubDownloadState: GitHubDownloadState = GitHubDownloadState.Idle,
     appTheme: CaringAppTheme = CaringAppTheme.OBSIDIAN_CRIMSON,
     activeCardHolder: String = "holder_sleeve",
     initialSection: ProfileSectionTab = ProfileSectionTab.OVERVIEW,
@@ -175,6 +183,8 @@ fun ProfileScreen(
     onToggleLowEndMode: (Boolean) -> Unit = {},
     onSelectDetectorMethod: (DetectorMethod) -> Unit = {},
     onCheckGithubUpdates: (String?) -> Unit = {},
+    onDownloadGithubUpdate: () -> Unit = {},
+    onCancelGithubUpdateDownload: () -> Unit = {},
     onSelectOrUnlockTheme: (CaringAppTheme) -> Unit = {},
     onSelectOrUnlockCardHolder: (String) -> Unit = {},
     onPurchaseOrEquipCosmetic: (String) -> Unit,
@@ -198,6 +208,8 @@ fun ProfileScreen(
     var showRepoConfigDialog by remember { mutableStateOf(false) }
     var inAppReleaseNotesInfo by remember { mutableStateOf<GitHubUpdateInfo?>(null) }
     var copiedReleaseUrl by remember { mutableStateOf(false) }
+    var pendingInstallPermissionIntent by remember { mutableStateOf<Intent?>(null) }
+    var installErrorMsg by remember { mutableStateOf<String?>(null) }
 
     val garageValueUsd = remember(garage) { GameCatalog.estimateGarageValueUsd(garage) }
     val myRank = remember(leaderboard, user) {
@@ -1095,24 +1107,27 @@ fun ProfileScreen(
                                             ) {
                                                 Text(
                                                     text = if (githubRepo.isNotBlank()) {
-                                                        "Verifies $githubRepo releases and builds/versions.json directly inside CARING without redirecting out to external browsers."
+                                                        "Search $githubRepo for newer releases and download + install updates right inside CARING."
                                                     } else {
-                                                        "Link owner/CARING once (or set GITHUB_REPO in Secrets) to verify latest releases directly inside the app."
+                                                        "Link owner/CARING once (or set GITHUB_REPO in Secrets) to search and download updates inside CARING."
                                                     },
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = TitaniumMuted
                                                 )
 
+                                                val isSearching = githubUpdateState is GitHubUpdateUiState.Checking
+                                                val isDownloading = githubDownloadState is GitHubDownloadState.Downloading
                                                 Button(
                                                     onClick = {
                                                         copiedReleaseUrl = false
+                                                        installErrorMsg = null
                                                         if (githubRepo.isNotBlank()) {
                                                             onCheckGithubUpdates(null)
                                                         } else {
                                                             showRepoConfigDialog = true
                                                         }
                                                     },
-                                                    enabled = githubUpdateState !is GitHubUpdateUiState.Checking,
+                                                    enabled = !isSearching && !isDownloading,
                                                     colors = ButtonDefaults.buttonColors(
                                                         containerColor = PureWhiteBright,
                                                         contentColor = ObsidianBlack
@@ -1121,21 +1136,21 @@ fun ProfileScreen(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .height(50.dp)
-                                                        .tactilePress(enabled = githubUpdateState !is GitHubUpdateUiState.Checking)
+                                                        .tactilePress(enabled = !isSearching && !isDownloading)
                                                         .testTag("check_github_updates_button")
                                                 ) {
-                                                    if (githubUpdateState is GitHubUpdateUiState.Checking) {
+                                                    if (isSearching) {
                                                         CircularProgressIndicator(
                                                             color = ObsidianBlack,
                                                             strokeWidth = 2.dp,
                                                             modifier = Modifier.size(16.dp)
                                                         )
                                                         Spacer(Modifier.width(8.dp))
-                                                        Text("CHECKING LATEST VERSION...", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                        Text("SEARCHING FOR UPDATES...", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                                     } else {
-                                                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
+                                                        Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                                                         Spacer(Modifier.width(8.dp))
-                                                        Text("CHECK FOR UPDATES", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                        Text("SEARCH FOR UPDATES", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                                     }
                                                 }
 
@@ -1157,6 +1172,9 @@ fun ProfileScreen(
                                                     is GitHubUpdateUiState.Ready -> {
                                                         val info = st.info
                                                         val badgeColor = if (info.isUpdateAvailable) palette.accent else EmeraldSuccess
+                                                        val canDirectDownload = remember(info.downloadUrl) {
+                                                            GitHubUpdateChecker.isDirectApkDownloadUrl(info.downloadUrl)
+                                                        }
                                                         Surface(
                                                             shape = RoundedCornerShape(14.dp),
                                                             color = palette.innerTile,
@@ -1164,7 +1182,7 @@ fun ProfileScreen(
                                                         ) {
                                                             Column(
                                                                 modifier = Modifier.padding(14.dp),
-                                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                                verticalArrangement = Arrangement.spacedBy(10.dp)
                                                             ) {
                                                                 Row(
                                                                     modifier = Modifier.fillMaxWidth(),
@@ -1180,7 +1198,7 @@ fun ProfileScreen(
                                                                         )
                                                                         Text(
                                                                             text = if (info.isUpdateAvailable) {
-                                                                                "NEW VERSION: v${info.remoteVersionName}"
+                                                                                "UPDATE AVAILABLE: v${info.remoteVersionName}"
                                                                             } else {
                                                                                 "UP TO DATE (v${info.remoteVersionName})"
                                                                             },
@@ -1205,11 +1223,236 @@ fun ProfileScreen(
                                                                     maxLines = 4,
                                                                     overflow = TextOverflow.Ellipsis
                                                                 )
+                                                                val sizeHint = info.assetSizeBytes?.let { " • ${GitHubUpdateChecker.formatBytesMb(it)}" }.orEmpty()
                                                                 Text(
-                                                                    text = "Package: ${info.assetName} • Staying inside CARING (no external app redirect).",
+                                                                    text = "Package: ${info.assetName}$sizeHint • Downloaded & verified inside CARING.",
                                                                     style = MaterialTheme.typography.labelSmall,
                                                                     color = TitaniumMuted
                                                                 )
+
+                                                                if (info.isUpdateAvailable) {
+                                                                    when (val dl = githubDownloadState) {
+                                                                        is GitHubDownloadState.Idle -> {
+                                                                            if (canDirectDownload) {
+                                                                                Button(
+                                                                                    onClick = {
+                                                                                        installErrorMsg = null
+                                                                                        onDownloadGithubUpdate()
+                                                                                    },
+                                                                                    colors = ButtonDefaults.buttonColors(
+                                                                                        containerColor = palette.accent,
+                                                                                        contentColor = PureWhiteBright
+                                                                                    ),
+                                                                                    shape = RoundedCornerShape(12.dp),
+                                                                                    modifier = Modifier
+                                                                                        .fillMaxWidth()
+                                                                                        .height(50.dp)
+                                                                                        .tactilePress()
+                                                                                        .testTag("download_github_update_button")
+                                                                                ) {
+                                                                                    Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                                                    Spacer(Modifier.width(8.dp))
+                                                                                    Text("DOWNLOAD", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                                                }
+                                                                            } else {
+                                                                                Surface(
+                                                                                    shape = RoundedCornerShape(10.dp),
+                                                                                    color = palette.accent.copy(alpha = 0.12f),
+                                                                                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.6f))
+                                                                                ) {
+                                                                                    Text(
+                                                                                        text = "This GitHub release has no direct .apk asset attached yet.",
+                                                                                        style = MaterialTheme.typography.bodySmall,
+                                                                                        color = PureWhite,
+                                                                                        modifier = Modifier.padding(10.dp)
+                                                                                    )
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                        is GitHubDownloadState.Downloading -> {
+                                                                            Column(
+                                                                                modifier = Modifier.fillMaxWidth(),
+                                                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                                            ) {
+                                                                                Row(
+                                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                                                    verticalAlignment = Alignment.CenterVertically
+                                                                                ) {
+                                                                                    Text(
+                                                                                        text = "DOWNLOADING APK...",
+                                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                                        color = PureWhiteBright,
+                                                                                        fontWeight = FontWeight.Bold
+                                                                                    )
+                                                                                    val progressLabel = if (dl.totalBytes > 0L) {
+                                                                                        val pct = ((dl.progress ?: 0f) * 100f).toInt().coerceIn(0, 100)
+                                                                                        "${GitHubUpdateChecker.formatBytesMb(dl.bytesDownloaded)} / ${GitHubUpdateChecker.formatBytesMb(dl.totalBytes)} • $pct%"
+                                                                                    } else {
+                                                                                        "${GitHubUpdateChecker.formatBytesMb(dl.bytesDownloaded)} downloaded"
+                                                                                    }
+                                                                                    Text(
+                                                                                        text = progressLabel,
+                                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                                        color = palette.secondaryAccent
+                                                                                    )
+                                                                                }
+                                                                                if (dl.progress != null) {
+                                                                                    LinearProgressIndicator(
+                                                                                        progress = { dl.progress },
+                                                                                        color = palette.accent,
+                                                                                        trackColor = palette.border,
+                                                                                        strokeCap = StrokeCap.Round,
+                                                                                        modifier = Modifier
+                                                                                            .fillMaxWidth()
+                                                                                            .height(8.dp)
+                                                                                            .testTag("github_download_progress_bar")
+                                                                                    )
+                                                                                } else {
+                                                                                    LinearProgressIndicator(
+                                                                                        color = palette.accent,
+                                                                                        trackColor = palette.border,
+                                                                                        strokeCap = StrokeCap.Round,
+                                                                                        modifier = Modifier
+                                                                                            .fillMaxWidth()
+                                                                                            .height(8.dp)
+                                                                                            .testTag("github_download_progress_bar")
+                                                                                    )
+                                                                                }
+                                                                                OutlinedButton(
+                                                                                    onClick = onCancelGithubUpdateDownload,
+                                                                                    border = BorderStroke(1.dp, palette.borderHighlight),
+                                                                                    shape = RoundedCornerShape(10.dp),
+                                                                                    modifier = Modifier
+                                                                                        .fillMaxWidth()
+                                                                                        .height(48.dp)
+                                                                                        .tactilePress()
+                                                                                        .testTag("cancel_github_download_button")
+                                                                                ) {
+                                                                                    Icon(Icons.Default.Close, contentDescription = null, tint = PureWhiteBright, modifier = Modifier.size(16.dp))
+                                                                                    Spacer(Modifier.width(6.dp))
+                                                                                    Text("CANCEL DOWNLOAD", style = MaterialTheme.typography.labelSmall, color = PureWhiteBright)
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                        is GitHubDownloadState.Downloaded -> {
+                                                                            Column(
+                                                                                modifier = Modifier.fillMaxWidth(),
+                                                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                                            ) {
+                                                                                Row(
+                                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                                                    verticalAlignment = Alignment.CenterVertically
+                                                                                ) {
+                                                                                    Text(
+                                                                                        text = "DOWNLOAD COMPLETE • 100%",
+                                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                                        color = EmeraldSuccess,
+                                                                                        fontWeight = FontWeight.Bold
+                                                                                    )
+                                                                                    Text(
+                                                                                        text = GitHubUpdateChecker.formatBytesMb(dl.sizeBytes),
+                                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                                        color = TitaniumSilver
+                                                                                    )
+                                                                                }
+                                                                                LinearProgressIndicator(
+                                                                                    progress = { 1f },
+                                                                                    color = EmeraldSuccess,
+                                                                                    trackColor = palette.border,
+                                                                                    strokeCap = StrokeCap.Round,
+                                                                                    modifier = Modifier
+                                                                                        .fillMaxWidth()
+                                                                                        .height(8.dp)
+                                                                                        .testTag("github_download_complete_bar")
+                                                                                )
+                                                                                Button(
+                                                                                    onClick = {
+                                                                                        installErrorMsg = null
+                                                                                        when (val res = ApkInstaller.launchApkInstall(context, dl.apkFile)) {
+                                                                                            is ApkInstallResult.Launched -> Unit
+                                                                                            is ApkInstallResult.NeedsPermission -> {
+                                                                                                pendingInstallPermissionIntent = res.settingsIntent
+                                                                                            }
+                                                                                            is ApkInstallResult.Failed -> {
+                                                                                                installErrorMsg = res.message
+                                                                                            }
+                                                                                        }
+                                                                                    },
+                                                                                    colors = ButtonDefaults.buttonColors(
+                                                                                        containerColor = EmeraldSuccess,
+                                                                                        contentColor = ObsidianBlack
+                                                                                    ),
+                                                                                    shape = RoundedCornerShape(12.dp),
+                                                                                    modifier = Modifier
+                                                                                        .fillMaxWidth()
+                                                                                        .height(50.dp)
+                                                                                        .tactilePress()
+                                                                                        .testTag("install_downloaded_update_button")
+                                                                                ) {
+                                                                                    Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                                                    Spacer(Modifier.width(8.dp))
+                                                                                    Text("INSTALL", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                                                }
+                                                                                installErrorMsg?.let { err ->
+                                                                                    Surface(
+                                                                                        shape = RoundedCornerShape(10.dp),
+                                                                                        color = palette.accent.copy(alpha = 0.14f),
+                                                                                        border = BorderStroke(1.dp, palette.accent)
+                                                                                    ) {
+                                                                                        Text(
+                                                                                            text = err,
+                                                                                            style = MaterialTheme.typography.bodySmall,
+                                                                                            color = PureWhite,
+                                                                                            modifier = Modifier.padding(10.dp)
+                                                                                        )
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                        is GitHubDownloadState.Failed -> {
+                                                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                                                Surface(
+                                                                                    shape = RoundedCornerShape(10.dp),
+                                                                                    color = palette.accent.copy(alpha = 0.14f),
+                                                                                    border = BorderStroke(1.dp, palette.accent),
+                                                                                    modifier = Modifier.testTag("github_download_error")
+                                                                                ) {
+                                                                                    Text(
+                                                                                        text = dl.message,
+                                                                                        style = MaterialTheme.typography.bodySmall,
+                                                                                        color = PureWhite,
+                                                                                        modifier = Modifier.padding(10.dp)
+                                                                                    )
+                                                                                }
+                                                                                if (canDirectDownload) {
+                                                                                    Button(
+                                                                                        onClick = {
+                                                                                            installErrorMsg = null
+                                                                                            onDownloadGithubUpdate()
+                                                                                        },
+                                                                                        colors = ButtonDefaults.buttonColors(
+                                                                                            containerColor = palette.accent,
+                                                                                            contentColor = PureWhiteBright
+                                                                                        ),
+                                                                                        shape = RoundedCornerShape(12.dp),
+                                                                                        modifier = Modifier
+                                                                                            .fillMaxWidth()
+                                                                                            .height(50.dp)
+                                                                                            .tactilePress()
+                                                                                            .testTag("download_github_update_button")
+                                                                                    ) {
+                                                                                        Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                                                        Spacer(Modifier.width(8.dp))
+                                                                                        Text("RETRY DOWNLOAD", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+
                                                                 Row(
                                                                     modifier = Modifier.fillMaxWidth(),
                                                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1220,7 +1463,7 @@ fun ProfileScreen(
                                                                         shape = RoundedCornerShape(10.dp),
                                                                         modifier = Modifier
                                                                             .weight(1f)
-                                                                            .height(44.dp)
+                                                                            .height(48.dp)
                                                                             .tactilePress()
                                                                             .testTag("inapp_release_notes_button")
                                                                     ) {
@@ -1228,27 +1471,30 @@ fun ProfileScreen(
                                                                         Spacer(Modifier.width(6.dp))
                                                                         Text("NOTES", style = MaterialTheme.typography.labelSmall, color = PureWhiteBright)
                                                                     }
-                                                                    Button(
+                                                                    OutlinedButton(
                                                                         onClick = {
                                                                             clipboard.setText(AnnotatedString(info.downloadUrl))
                                                                             copiedReleaseUrl = true
                                                                         },
-                                                                        colors = ButtonDefaults.buttonColors(
-                                                                            containerColor = if (copiedReleaseUrl) EmeraldSuccess else palette.accent,
-                                                                            contentColor = PureWhiteBright
-                                                                        ),
+                                                                        border = BorderStroke(1.dp, if (copiedReleaseUrl) EmeraldSuccess else palette.borderHighlight),
                                                                         shape = RoundedCornerShape(10.dp),
                                                                         modifier = Modifier
                                                                             .weight(1f)
-                                                                            .height(44.dp)
+                                                                            .height(48.dp)
                                                                             .tactilePress()
                                                                             .testTag("copy_release_url_button")
                                                                     ) {
-                                                                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(MachinedIconSizes.Small))
+                                                                        Icon(
+                                                                            imageVector = Icons.Outlined.ContentCopy,
+                                                                            contentDescription = null,
+                                                                            tint = if (copiedReleaseUrl) EmeraldSuccess else PureWhiteBright,
+                                                                            modifier = Modifier.size(MachinedIconSizes.Small)
+                                                                        )
                                                                         Spacer(Modifier.width(6.dp))
                                                                         Text(
                                                                             text = if (copiedReleaseUrl) "COPIED" else "COPY URL",
                                                                             style = MaterialTheme.typography.labelSmall,
+                                                                            color = if (copiedReleaseUrl) EmeraldSuccess else PureWhiteBright,
                                                                             fontWeight = FontWeight.Bold
                                                                         )
                                                                     }
@@ -1832,7 +2078,7 @@ fun ProfileScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Enter your GitHub repository once (e.g. username/CARING). Future clicks on Check for Updates verify directly in-app.",
+                        text = "Enter your GitHub repository once (e.g. username/CARING). Future clicks on Search for Updates verify directly in-app.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TitaniumMuted
                     )
@@ -1858,11 +2104,50 @@ fun ProfileScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
                     modifier = Modifier.testTag("github_repo_dialog_confirm")
                 ) {
-                    Text("CHECK NOW", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    Text("SEARCH NOW", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showRepoConfigDialog = false }) { Text("Cancel", color = TitaniumSilver) }
+            }
+        )
+    }
+
+    // Android "Install Unknown Apps" Permission Prompt
+    pendingInstallPermissionIntent?.let { settingsIntent ->
+        AlertDialog(
+            onDismissRequest = { pendingInstallPermissionIntent = null },
+            containerColor = palette.surfaceElevated,
+            title = {
+                Text(
+                    text = "ALLOW APP INSTALLS",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = PureWhiteBright
+                )
+            },
+            text = {
+                Text(
+                    text = "Allow CARING to install packages from downloaded updates in Android Settings, then return and tap INSTALL.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TitaniumSilver
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingInstallPermissionIntent = null
+                        runCatching { context.startActivity(settingsIntent) }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess, contentColor = ObsidianBlack),
+                    modifier = Modifier.testTag("open_install_permission_settings_button")
+                ) {
+                    Text("OPEN SETTINGS", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingInstallPermissionIntent = null }) {
+                    Text("Cancel", color = TitaniumSilver)
+                }
             }
         )
     }

@@ -1,13 +1,29 @@
 package com.example.core
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 data class GitHubUpdateInfo(
     val repoSlug: String,
@@ -23,10 +39,62 @@ data class GitHubUpdateInfo(
     val sourceLabel: String
 )
 
+sealed interface ApkInstallResult {
+    data object Launched : ApkInstallResult
+    data class NeedsPermission(val settingsIntent: Intent) : ApkInstallResult
+    data class Failed(val message: String) : ApkInstallResult
+}
+
+object ApkInstaller {
+    fun buildPackageUri(context: Context, apkFile: File): Uri =
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+
+    fun buildUnknownSourcesIntent(context: Context): Intent =
+        Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${context.packageName}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    fun launchApkInstall(context: Context, apkFile: File): ApkInstallResult {
+        if (!apkFile.exists() || apkFile.length() < 1024L) {
+            return ApkInstallResult.Failed("Downloaded APK package was not found. Please download again.")
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            return ApkInstallResult.NeedsPermission(buildUnknownSourcesIntent(context))
+        }
+
+        return try {
+            val contentUri = buildPackageUri(context, apkFile)
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(installIntent)
+            ApkInstallResult.Launched
+        } catch (e: ActivityNotFoundException) {
+            ApkInstallResult.Failed("No Android package installer is available on this device.")
+        } catch (e: Exception) {
+            ApkInstallResult.Failed(e.localizedMessage ?: "Unable to launch package installer.")
+        }
+    }
+}
+
 object GitHubUpdateChecker {
 
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 12_000
+    private const val MIN_VALID_APK_BYTES = 100L * 1024L
+    private const val PROGRESS_EMIT_INTERVAL_MS = 75L
+
+    private val downloadClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
 
     fun normalizeRepoSlug(raw: String): String {
         val cleaned = raw.trim()
@@ -62,6 +130,42 @@ object GitHubUpdateChecker {
             if (r < c) return false
         }
         return false
+    }
+
+    fun isDirectApkDownloadUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (!trimmed.startsWith("https://", ignoreCase = true) &&
+            !trimmed.startsWith("http://", ignoreCase = true)
+        ) {
+            return false
+        }
+        val pathOnly = trimmed.substringBefore('?').substringBefore('#').lowercase(Locale.US)
+        return pathOnly.endsWith(".apk") ||
+            pathOnly.contains("/releases/download/")
+    }
+
+    fun isZipApkMagicHeader(firstTwoBytes: ByteArray): Boolean =
+        firstTwoBytes.size >= 2 &&
+            firstTwoBytes[0] == 0x50.toByte() &&
+            firstTwoBytes[1] == 0x4B.toByte()
+
+    fun formatBytesMb(bytes: Long): String {
+        if (bytes <= 0L) return "0.0 MB"
+        return String.format(Locale.US, "%.1f MB", bytes.toDouble() / (1024.0 * 1024.0))
+    }
+
+    fun sanitizeApkFileName(assetName: String, remoteVersionName: String): String {
+        val cleaned = assetName.trim()
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .trim('_')
+        val base = if (cleaned.endsWith(".apk", ignoreCase = true) && cleaned.length > 4) {
+            cleaned
+        } else {
+            val ver = remoteVersionName.trim().replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .ifBlank { "latest" }
+            "CARING-v$ver.apk"
+        }
+        return base
     }
 
     private fun parseVersionNumbers(version: String): List<Int> {
@@ -235,6 +339,118 @@ object GitHubUpdateChecker {
                 lastError ?: "No GitHub Releases or builds/versions.json found in $slug. Make sure the repository is public and has a Release or builds/ APK."
             )
         )
+    }
+
+    suspend fun downloadApkToFile(
+        downloadUrl: String,
+        destFile: File,
+        expectedSizeBytes: Long? = null,
+        onProgress: (bytesRead: Long, totalBytes: Long) -> Unit
+    ): Result<File> = withContext(Dispatchers.IO) {
+        if (!isDirectApkDownloadUrl(downloadUrl)) {
+            return@withContext Result.failure(
+                IllegalArgumentException("No direct .apk download asset is attached to this release.")
+            )
+        }
+
+        val updatesDir = destFile.parentFile
+            ?: return@withContext Result.failure(IllegalStateException("Invalid update destination folder."))
+        if (!updatesDir.exists()) {
+            updatesDir.mkdirs()
+        }
+        // Clean older APK downloads in cache/updates/ to keep storage lean
+        updatesDir.listFiles()?.forEach { existing ->
+            if (existing.isFile) {
+                existing.delete()
+            }
+        }
+
+        val partFile = File(updatesDir, "${destFile.name}.part")
+        val request = Request.Builder()
+            .url(downloadUrl)
+            .header("User-Agent", "CARING-Android-Updater")
+            .header("Accept", "application/vnd.android.package-archive, application/octet-stream, */*")
+            .build()
+
+        val call = downloadClient.newCall(request)
+        try {
+            call.execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@withContext Result.failure(
+                        IllegalStateException("GitHub download failed (HTTP ${response.code}).")
+                    )
+                }
+                val body = response.body
+                    ?: return@withContext Result.failure(
+                        IllegalStateException("GitHub returned an empty APK response.")
+                    )
+
+                val totalBytes = body.contentLength().takeIf { it > 0L }
+                    ?: expectedSizeBytes?.takeIf { it > 0L }
+                    ?: -1L
+
+                onProgress(0L, totalBytes)
+
+                val buffer = ByteArray(16 * 1024)
+                var downloaded = 0L
+                var lastEmitMs = 0L
+
+                body.byteStream().use { input ->
+                    FileOutputStream(partFile).use { output ->
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmitMs >= PROGRESS_EMIT_INTERVAL_MS || (totalBytes > 0L && downloaded >= totalBytes)) {
+                                lastEmitMs = now
+                                onProgress(downloaded, totalBytes)
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+
+                onProgress(downloaded, if (totalBytes > 0L) totalBytes else downloaded)
+
+                if (!partFile.exists() || partFile.length() < MIN_VALID_APK_BYTES) {
+                    partFile.delete()
+                    return@withContext Result.failure(
+                        IllegalStateException("Downloaded file is incomplete or too small to be a valid APK.")
+                    )
+                }
+
+                val magic = ByteArray(2)
+                val headerRead = partFile.inputStream().use { it.read(magic) }
+                if (headerRead < 2 || !isZipApkMagicHeader(magic)) {
+                    partFile.delete()
+                    return@withContext Result.failure(
+                        IllegalStateException("Downloaded file is not a valid Android APK package.")
+                    )
+                }
+
+                if (destFile.exists()) {
+                    destFile.delete()
+                }
+                if (!partFile.renameTo(destFile)) {
+                    partFile.copyTo(destFile, overwrite = true)
+                    partFile.delete()
+                }
+
+                Result.success(destFile)
+            }
+        } catch (ce: CancellationException) {
+            call.cancel()
+            partFile.delete()
+            throw ce
+        } catch (e: Exception) {
+            partFile.delete()
+            Result.failure(
+                IllegalStateException("Download interrupted: ${e.localizedMessage ?: "network error"}", e)
+            )
+        }
     }
 
     private fun httpGet(urlString: String, accept: String): Result<String> {

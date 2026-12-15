@@ -91,6 +91,20 @@ data class DevelopState(
     val errorMessage: String? = null
 )
 
+sealed interface GitHubDownloadState {
+    data object Idle : GitHubDownloadState
+    data class Downloading(
+        val bytesDownloaded: Long,
+        val totalBytes: Long,
+        val progress: Float?
+    ) : GitHubDownloadState
+    data class Downloaded(
+        val apkFile: java.io.File,
+        val sizeBytes: Long
+    ) : GitHubDownloadState
+    data class Failed(val message: String) : GitHubDownloadState
+}
+
 sealed interface GitHubUpdateUiState {
     data object Idle : GitHubUpdateUiState
     data object Checking : GitHubUpdateUiState
@@ -213,7 +227,11 @@ class CaringViewModel(
     private val _githubUpdateState = MutableStateFlow<GitHubUpdateUiState>(GitHubUpdateUiState.Idle)
     val githubUpdateState: StateFlow<GitHubUpdateUiState> = _githubUpdateState.asStateFlow()
 
+    private val _githubDownloadState = MutableStateFlow<GitHubDownloadState>(GitHubDownloadState.Idle)
+    val githubDownloadState: StateFlow<GitHubDownloadState> = _githubDownloadState.asStateFlow()
+
     private var analyzeJob: Job? = null
+    private var downloadUpdateJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -271,6 +289,9 @@ class CaringViewModel(
             _githubUpdateState.value = GitHubUpdateUiState.Error("GitHub repository is not linked yet.")
             return
         }
+        downloadUpdateJob?.cancel()
+        downloadUpdateJob = null
+        _githubDownloadState.value = GitHubDownloadState.Idle
         viewModelScope.launch {
             performancePreferences.setGithubRepo(slug)
             _githubUpdateState.value = GitHubUpdateUiState.Checking
@@ -289,6 +310,70 @@ class CaringViewModel(
                 )
             }
         }
+    }
+
+    fun downloadLatestUpdate(cacheDir: java.io.File) {
+        val ready = _githubUpdateState.value as? GitHubUpdateUiState.Ready ?: return
+        val info = ready.info
+        if (!GitHubUpdateChecker.isDirectApkDownloadUrl(info.downloadUrl)) {
+            _githubDownloadState.value = GitHubDownloadState.Failed(
+                "This GitHub release does not contain a direct .apk asset."
+            )
+            return
+        }
+        downloadUpdateJob?.cancel()
+        val expectedTotal = info.assetSizeBytes ?: -1L
+        _githubDownloadState.value = GitHubDownloadState.Downloading(
+            bytesDownloaded = 0L,
+            totalBytes = expectedTotal,
+            progress = if (expectedTotal > 0L) 0f else null
+        )
+        downloadUpdateJob = viewModelScope.launch {
+            try {
+                val updatesDir = java.io.File(cacheDir, "updates")
+                val fileName = GitHubUpdateChecker.sanitizeApkFileName(
+                    assetName = info.assetName,
+                    remoteVersionName = info.remoteVersionName
+                )
+                val destFile = java.io.File(updatesDir, fileName)
+                val result = GitHubUpdateChecker.downloadApkToFile(
+                    downloadUrl = info.downloadUrl,
+                    destFile = destFile,
+                    expectedSizeBytes = info.assetSizeBytes,
+                    onProgress = { bytesRead, totalBytes ->
+                        val ratio = if (totalBytes > 0L) {
+                            (bytesRead.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            null
+                        }
+                        _githubDownloadState.value = GitHubDownloadState.Downloading(
+                            bytesDownloaded = bytesRead,
+                            totalBytes = totalBytes,
+                            progress = ratio
+                        )
+                    }
+                )
+                result.onSuccess { downloadedFile ->
+                    _githubDownloadState.value = GitHubDownloadState.Downloaded(
+                        apkFile = downloadedFile,
+                        sizeBytes = downloadedFile.length()
+                    )
+                }.onFailure { err ->
+                    _githubDownloadState.value = GitHubDownloadState.Failed(
+                        err.localizedMessage ?: "APK download failed."
+                    )
+                }
+            } catch (ce: CancellationException) {
+                _githubDownloadState.value = GitHubDownloadState.Idle
+                throw ce
+            }
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        downloadUpdateJob?.cancel()
+        downloadUpdateJob = null
+        _githubDownloadState.value = GitHubDownloadState.Idle
     }
 
     fun selectOrUnlockTheme(theme: CaringAppTheme) {

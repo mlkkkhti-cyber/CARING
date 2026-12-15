@@ -217,4 +217,23 @@ class ExampleRobolectricTest {
     assertEquals(150, car.box.ymin)
     assertEquals(880, car.box.xmax)
   }
+
+  @Test
+  fun `apk installer generates FileProvider uri for updates cache and rejects missing files`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val updatesDir = java.io.File(context.cacheDir, "updates").apply { mkdirs() }
+    val missingApk = java.io.File(updatesDir, "missing.apk")
+    if (missingApk.exists()) missingApk.delete()
+
+    val missingResult = com.example.core.ApkInstaller.launchApkInstall(context, missingApk)
+    assertTrue(missingResult is com.example.core.ApkInstallResult.Failed)
+
+    val dummyApk = java.io.File(updatesDir, "CARING-v1.12-code13-debug.apk")
+    dummyApk.writeBytes(ByteArray(2048) { if (it == 0) 0x50 else if (it == 1) 0x4B else 0x01 })
+    val uri = com.example.core.ApkInstaller.buildPackageUri(context, dummyApk)
+    assertEquals("content", uri.scheme)
+    assertTrue(uri.toString().contains("${context.packageName}.fileprovider"))
+    assertTrue(uri.toString().contains("updates/CARING-v1.12-code13-debug.apk"))
+    dummyApk.delete()
+  }
 }

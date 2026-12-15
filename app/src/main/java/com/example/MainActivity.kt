@@ -223,6 +223,7 @@ fun CaringMainScaffold(
     val detectorMethod by viewModel.detectorMethod.collectAsStateWithLifecycle()
     val githubRepo by viewModel.githubRepo.collectAsStateWithLifecycle()
     val githubUpdateState by viewModel.githubUpdateState.collectAsStateWithLifecycle()
+    val githubDownloadState by viewModel.githubDownloadState.collectAsStateWithLifecycle()
     val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
     val cardHolder by viewModel.cardHolder.collectAsStateWithLifecycle()
     val banner by viewModel.statusBanner.collectAsStateWithLifecycle()
@@ -528,6 +529,7 @@ fun CaringMainScaffold(
                                 detectorMethod = detectorMethod,
                                 githubRepo = githubRepo,
                                 githubUpdateState = githubUpdateState,
+                                githubDownloadState = githubDownloadState,
                                 appTheme = appTheme,
                                 activeCardHolder = cardHolder,
                                 initialSection = ov.section,
@@ -535,6 +537,8 @@ fun CaringMainScaffold(
                                 onToggleLowEndMode = viewModel::setLowEndMode,
                                 onSelectDetectorMethod = viewModel::setDetectorMethod,
                                 onCheckGithubUpdates = { repo -> viewModel.checkForGitHubUpdates(repo) },
+                                onDownloadGithubUpdate = { viewModel.downloadLatestUpdate(context.applicationContext.cacheDir) },
+                                onCancelGithubUpdateDownload = viewModel::cancelUpdateDownload,
                                 onSelectOrUnlockTheme = viewModel::selectOrUnlockTheme,
                                 onSelectOrUnlockCardHolder = viewModel::selectOrUnlockCardHolder,
                                 onPurchaseOrEquipCosmetic = viewModel::purchaseOrEquipCosmetic,

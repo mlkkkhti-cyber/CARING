@@ -380,4 +380,21 @@ class ExampleUnitTest {
     val proseWrapped = "Sure, here is the telemetry:\n```\n{\"subjectCategory\":\"Automobile\"}\n```\nDone."
     assertEquals("{\"subjectCategory\":\"Automobile\"}", VehicleRecognitionEngine.extractJsonObject(proseWrapped))
   }
+
+  @Test
+  fun githubApkDownloadHelpersValidateUrlsHeadersFilenamesAndSizes() {
+    assertTrue(GitHubUpdateChecker.isDirectApkDownloadUrl("https://github.com/octocat/CARING/releases/download/v1.12/CARING-v1.12-code13-debug.apk"))
+    assertTrue(GitHubUpdateChecker.isDirectApkDownloadUrl("https://github.com/octocat/CARING/raw/main/builds/CARING-v1.11-code12-debug.apk"))
+    assertFalse(GitHubUpdateChecker.isDirectApkDownloadUrl("https://github.com/octocat/CARING/releases/tag/v1.12"))
+    assertFalse(GitHubUpdateChecker.isDirectApkDownloadUrl("ftp://example.com/app.apk"))
+
+    assertTrue(GitHubUpdateChecker.isZipApkMagicHeader(byteArrayOf(0x50, 0x4B, 0x03, 0x04)))
+    assertFalse(GitHubUpdateChecker.isZipApkMagicHeader(byteArrayOf(0x3C, 0x21))) // <!DOCTYPE html
+    assertFalse(GitHubUpdateChecker.isZipApkMagicHeader(byteArrayOf(0x50)))
+
+    assertEquals("0.0 MB", GitHubUpdateChecker.formatBytesMb(0L))
+    assertEquals("1.0 MB", GitHubUpdateChecker.formatBytesMb(1024L * 1024L))
+    assertEquals("CARING-v1.12-code13-debug.apk", GitHubUpdateChecker.sanitizeApkFileName("CARING-v1.12-code13-debug.apk", "1.12"))
+    assertEquals("CARING-v1.12.apk", GitHubUpdateChecker.sanitizeApkFileName("GitHub Release Page", "1.12"))
+  }
 }
