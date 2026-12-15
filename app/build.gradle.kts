@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.caring.vxkmqp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 13
-    versionName = "1.12"
+    versionCode = 14
+    versionName = "1.13"
 
     fun readEnvSecret(key: String): String {
       val envFile = rootProject.file(".env")
@@ -71,6 +71,9 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      ndk {
+        abiFilters += listOf("x86_64", "arm64-v8a")
+      }
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
@@ -85,6 +88,11 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
+  packaging {
+    jniLibs {
+      useLegacyPackaging = true
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
@@ -167,6 +175,7 @@ dependencies {
 tasks.register<Copy>("archiveApkVersion") {
   group = "build"
   description = "Copies built debug/release APKs into root builds/ named by version."
+  mustRunAfter("packageDebug", "packageRelease", "assembleDebug", "assembleRelease")
   val vName = android.defaultConfig.versionName ?: "1.0"
   val vCode = android.defaultConfig.versionCode ?: 1
   from(layout.buildDirectory.dir("outputs/apk")) {
@@ -184,6 +193,7 @@ tasks.register<Copy>("archiveApkVersion") {
 tasks.register<Copy>("publishOfficialRelease") {
   group = "build"
   description = "Publishes built official non-debug release APKs into root release/ named by version."
+  mustRunAfter("packageRelease", "assembleRelease")
   val vName = android.defaultConfig.versionName ?: "1.0"
   val vCode = android.defaultConfig.versionCode ?: 1
   from(layout.buildDirectory.dir("outputs/apk/release")) {

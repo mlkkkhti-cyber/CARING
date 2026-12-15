@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -259,7 +260,8 @@ fun MessagesOverlayScreen(
     leaderboard: List<com.example.data.model.PublicProfile>,
     onClose: () -> Unit,
     onOpenRivalsBoard: () -> Unit,
-    onOpenAppeals: () -> Unit
+    onOpenAppeals: () -> Unit,
+    onContactSupport: () -> Unit = onOpenAppeals
 ) {
     BackHandler(onBack = onClose)
 
@@ -374,6 +376,33 @@ fun MessagesOverlayScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("FAIR-PLAY APPEALS & SETTINGS", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
                             Text("Review duplicate shield standing or submit an appeal.", style = MaterialTheme.typography.bodySmall, color = TitaniumMuted)
+                        }
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = TitaniumMuted, modifier = Modifier.size(MachinedIconSizes.Small))
+                    }
+                }
+            }
+
+            item {
+                MachinedPanel(
+                    cornerRadius = 18.dp,
+                    onClick = onContactSupport,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MachinedIconBadge(
+                            icon = Icons.Outlined.MailOutline,
+                            tint = PureWhiteBright,
+                            highlighted = true
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("CONTACT US (${GameCatalog.SUPPORT_EMAIL})", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
+                            Text("Send bug reports, feedback, or APK help directly to the developer.", style = MaterialTheme.typography.bodySmall, color = TitaniumMuted)
                         }
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = TitaniumMuted, modifier = Modifier.size(MachinedIconSizes.Small))
                     }

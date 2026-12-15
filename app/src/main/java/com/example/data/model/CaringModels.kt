@@ -560,6 +560,7 @@ object GameCatalog {
         }
     }
 
+    const val SUPPORT_EMAIL = "mlkkkhti@gmail.com"
     const val WEEKLY_CAPTURE_LIMIT = 250L
     const val DEVELOP_CAR_COST_COINS = 100L
     const val MAX_GRAIL_WISHLIST = 5
@@ -571,6 +572,64 @@ object GameCatalog {
     const val GRAIL_BONUS_XP = 150L
     const val GRAIL_BONUS_COINS = 75L
     const val RARE_PAINT_BONUS_XP = 25L
+
+    data class EstimatedCatchReward(
+        val xp: Long,
+        val coins: Long
+    )
+
+    fun salvageCoinsFor(rarity: RarityTier): Long = when (rarity) {
+        RarityTier.COMMON -> CRAFT_COMMON_COINS
+        RarityTier.UNCOMMON -> CRAFT_UNCOMMON_COINS
+        RarityTier.RARE -> 380L
+        RarityTier.EPIC -> 550L
+        RarityTier.LEGENDARY -> 750L
+        RarityTier.MYTHIC -> 950L
+        RarityTier.ULTRA_RARE -> 1200L
+    }
+
+    fun effectiveMissionState(
+        mission: MissionState,
+        nowMs: Long = System.currentTimeMillis()
+    ): MissionState {
+        val updatedMs = mission.updatedAt?.toDate()?.time ?: return mission
+        val stale = when {
+            mission.cadence.equals("Daily", ignoreCase = true) ->
+                currentUtcDayKey(updatedMs) != currentUtcDayKey(nowMs)
+            mission.cadence.equals("Weekly", ignoreCase = true) ->
+                currentMondayWeekKey(updatedMs) != currentMondayWeekKey(nowMs)
+            else -> false
+        }
+        return if (stale) {
+            mission.copy(progress = 0L, completed = false, claimed = false)
+        } else {
+            mission
+        }
+    }
+
+    fun estimateCatchRewards(
+        rarity: RarityTier,
+        photoQualityScore: Int,
+        isNewMakeOrModel: Boolean,
+        isBountyHit: Boolean = false,
+        isGrailHit: Boolean = false,
+        isRarePaint: Boolean = false,
+        streakMultiplier: Double = 1.0,
+        flagged: Boolean = false
+    ): EstimatedCatchReward {
+        if (flagged) return EstimatedCatchReward(0L, 0L)
+        val qualityBonus = if (photoQualityScore >= 85) 35L else 0L
+        val uniquenessBonus = if (isNewMakeOrModel) 60L else 0L
+        val grailXpBonus = if (isGrailHit) GRAIL_BONUS_XP else 0L
+        val grailCoinBonus = if (isGrailHit) GRAIL_BONUS_COINS else 0L
+        val rarePaintBonus = if (isRarePaint) RARE_PAINT_BONUS_XP else 0L
+        val baseRarityXp = if (isBountyHit) rarity.baseXp * 3L else rarity.baseXp
+        val preMultXp = baseRarityXp + qualityBonus + uniquenessBonus + grailXpBonus + rarePaintBonus
+        val xpAwarded = kotlin.math.round(preMultXp * streakMultiplier).toLong().coerceAtMost(5500L)
+        val baseRarityCoins = if (isBountyHit) rarity.baseCoins * 2L else rarity.baseCoins
+        val coinsAwarded = (baseRarityCoins + (qualityBonus / 3L) + (uniquenessBonus / 3L) + grailCoinBonus).coerceAtMost(1400L)
+        return EstimatedCatchReward(xp = xpAwarded, coins = coinsAwarded)
+    }
 
     data class StreakTransition(
         val newStreak: Long,

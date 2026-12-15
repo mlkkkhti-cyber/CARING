@@ -266,7 +266,8 @@ fun CameraSpotScreen(
     if (captureState.isAnalyzing && captureState.activeBitmap != null) {
         PhotoScanOverlay(
             bitmap = captureState.activeBitmap,
-            statusLabel = "S C A N N I N G . . ."
+            statusLabel = "S C A N N I N G . . .",
+            onCancel = onResetCapture
         )
         return
     }

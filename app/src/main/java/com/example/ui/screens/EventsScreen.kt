@@ -165,7 +165,7 @@ fun EventsScreen(
                         }
 
                         item {
-                            val todayUtc = remember { GameCatalog.currentUtcDayKey() }
+                            val todayUtc = GameCatalog.currentUtcDayKey()
                             val bountyEntry = remember(todayUtc) { GameCatalog.dailyBountyEntry(todayUtc) }
                             DailyBountyCard(
                                 bounty = bountyEntry,
@@ -217,7 +217,7 @@ fun EventsScreen(
                                             Spacer(Modifier.height(2.dp))
                                             if (claimed) {
                                                 Text("CLAIMED TODAY  ✓", style = MaterialTheme.typography.labelMedium, color = EmeraldSuccess)
-                                            } else if (completed && featuredDailyState != null) {
+                                            } else if (featuredDailyState != null && featuredDailyState.completed) {
                                                 Button(
                                                     onClick = { onClaimMission(featuredDailyState) },
                                                     colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
@@ -482,7 +482,7 @@ private fun MissionChecklistRow(
             Spacer(Modifier.width(8.dp))
             if (claimed) {
                 Icon(Icons.Default.Check, contentDescription = "Claimed", tint = PureWhiteBright, modifier = Modifier.size(16.dp))
-            } else if (completed && state != null) {
+            } else if (state != null && state.completed) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = PureWhiteBright,

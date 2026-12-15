@@ -185,15 +185,18 @@ class CaringRepository(
                 profileRef.set(profilePayload).await()
             }
 
-            // Seed missions if missing
+            // Seed missing missions & reset stale daily/weekly missions on rollover
             val missionsCol = userRef.collection("missions")
-            val existingMissions = missionsCol.get().await()
-            if (existingMissions.isEmpty) {
-                val batch = db.batch()
-                GameCatalog.missions.forEach { def ->
-                    val doc = missionsCol.document(def.key)
-                    batch.set(
-                        doc,
+            val existingSnap = missionsCol.get().await()
+            val existingByKey = existingSnap.documents.associateBy { it.id }
+            val nowMs = System.currentTimeMillis()
+            val missionBatch = db.batch()
+            var hasMissionWrites = false
+            GameCatalog.missions.forEach { def ->
+                val doc = existingByKey[def.key]
+                if (doc == null) {
+                    missionBatch.set(
+                        missionsCol.document(def.key),
                         mapOf(
                             "userId" to uid,
                             "missionKey" to def.key,
@@ -205,8 +208,31 @@ class CaringRepository(
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
                     )
+                    hasMissionWrites = true
+                } else {
+                    val state = doc.toObject(MissionState::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    if (state != null) {
+                        val effective = GameCatalog.effectiveMissionState(state, nowMs)
+                        if (effective.progress != state.progress ||
+                            effective.completed != state.completed ||
+                            effective.claimed != state.claimed
+                        ) {
+                            missionBatch.update(
+                                missionsCol.document(def.key),
+                                mapOf(
+                                    "progress" to 0L,
+                                    "completed" to false,
+                                    "claimed" to false,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            )
+                            hasMissionWrites = true
+                        }
+                    }
                 }
-                batch.commit().await()
+            }
+            if (hasMissionWrites) {
+                missionBatch.commit().await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -270,7 +296,9 @@ class CaringRepository(
             db.collection("users").document(uid).collection("missions")
                 .snapshots()
                 .map { snap ->
+                    val nowMs = System.currentTimeMillis()
                     snap.toObjects(MissionState::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .map { GameCatalog.effectiveMissionState(it, nowMs) }
                 }
                 .catch { error ->
                     val fsErr = generateSequence(error) { it.cause }
@@ -499,12 +527,16 @@ class CaringRepository(
 
             // Compute fair XP & Coins (no rewards for duplicate/rate-limited submissions; imported gallery uploads never count)
             val verifiedGarage = currentGarage.filter { !it.imported }
+            val submittedDisplayTitle = VehicleSighting(
+                manufacturer = req.manufacturer,
+                model = req.model,
+                trim = req.trim
+            ).displayModelTitle()
             val isNewMakeOrModel = verifiedGarage.none {
                 it.manufacturer.equals(req.manufacturer, ignoreCase = true) &&
-                    it.model.equals(req.model, ignoreCase = true)
+                    (it.model.equals(req.model, ignoreCase = true) ||
+                        it.displayModelTitle().equals(submittedDisplayTitle, ignoreCase = true))
             }
-            val qualityBonus = if (req.photoQualityScore >= 85) 35L else 0L
-            val uniquenessBonus = if (isNewMakeOrModel) 60L else 0L
 
             val todayUtc = GameCatalog.currentUtcDayKey(nowMs)
             val dailyBounty = GameCatalog.dailyBountyEntry(todayUtc)
@@ -513,9 +545,8 @@ class CaringRepository(
                 GameCatalog.matchesBounty(dailyBounty, req.manufacturer, req.model, req.trim)
 
             val canonicalKey = GameCatalog.canonicalVehicleKey(req.manufacturer, req.model)
-            val isGrailHit = !flagged && canonicalKey in user.wishlistModels
-            val grailXpBonus = if (isGrailHit) GameCatalog.GRAIL_BONUS_XP else 0L
-            val grailCoinBonus = if (isGrailHit) GameCatalog.GRAIL_BONUS_COINS else 0L
+            val canonicalDisplayKey = GameCatalog.canonicalVehicleKey(req.manufacturer, submittedDisplayTitle)
+            val isGrailHit = !flagged && (canonicalKey in user.wishlistModels || canonicalDisplayKey in user.wishlistModels)
 
             val isRarePaint = req.isRareOemPaint || GameCatalog.isRareOemPaintSpec(req.paintColor, req.paintFinish)
             val rarePaintBonus = if (!flagged && isRarePaint) GameCatalog.RARE_PAINT_BONUS_XP else 0L
@@ -532,12 +563,18 @@ class CaringRepository(
             }
             val streakMult = if (flagged) 1.0 else GameCatalog.streakXpMultiplier(streakTransition.newStreak)
 
-            val baseRarityXp = if (isBountyHit) req.rarity.baseXp * 3L else req.rarity.baseXp
-            val preMultXp = baseRarityXp + qualityBonus + uniquenessBonus + grailXpBonus + rarePaintBonus
-            val xpAwarded = if (flagged) 0L else kotlin.math.round(preMultXp * streakMult).toLong().coerceAtMost(5500L)
-
-            val baseRarityCoins = if (isBountyHit) req.rarity.baseCoins * 2L else req.rarity.baseCoins
-            val coinsAwarded = if (flagged) 0L else (baseRarityCoins + (qualityBonus / 3L) + (uniquenessBonus / 3L) + grailCoinBonus).coerceAtMost(1400L)
+            val rewards = GameCatalog.estimateCatchRewards(
+                rarity = req.rarity,
+                photoQualityScore = req.photoQualityScore,
+                isNewMakeOrModel = isNewMakeOrModel,
+                isBountyHit = isBountyHit,
+                isGrailHit = isGrailHit,
+                isRarePaint = isRarePaint,
+                streakMultiplier = streakMult,
+                flagged = flagged
+            )
+            val xpAwarded = rewards.xp
+            val coinsAwarded = rewards.coins
 
             val newXp = user.xp + xpAwarded
             val newLevel = GameCatalog.calculateLevel(newXp)
@@ -695,25 +732,40 @@ class CaringRepository(
 
             if (!flagged) {
                 val isGermanPerf = req.manufacturer.lowercase() in listOf("mercedes-benz", "bmw", "audi", "porsche")
-                currentMissions.forEach { m ->
-                    if (!m.completed) {
-                        val nextProgress = when (m.missionKey) {
-                            "daily_spot_1" -> m.progress + 1L
-                            "daily_high_res" -> if (req.photoQualityScore >= 80) m.progress + 1L else m.progress
-                            "weekly_german_trio" -> if (isGermanPerf) m.progress + 1L else m.progress
-                            "weekly_rare_hunter" -> if (req.rarity.isRareOrAbove) m.progress + 1L else m.progress
-                            else -> m.progress
-                        }.coerceAtMost(m.target)
-                        if (nextProgress != m.progress) {
+                currentMissions.forEach { rawMission ->
+                    val effective = GameCatalog.effectiveMissionState(rawMission, nowMs)
+                    val wasReset = effective.progress != rawMission.progress ||
+                        effective.completed != rawMission.completed ||
+                        effective.claimed != rawMission.claimed
+                    if (!effective.completed) {
+                        val nextProgress = when (effective.missionKey) {
+                            "daily_spot_1" -> effective.progress + 1L
+                            "daily_high_res" -> if (req.photoQualityScore >= 80) effective.progress + 1L else effective.progress
+                            "weekly_german_trio" -> if (isGermanPerf) effective.progress + 1L else effective.progress
+                            "weekly_rare_hunter" -> if (req.rarity.isRareOrAbove) effective.progress + 1L else effective.progress
+                            else -> effective.progress
+                        }.coerceAtMost(effective.target)
+                        if (nextProgress != effective.progress || wasReset) {
                             batch.update(
-                                userRef.collection("missions").document(m.missionKey),
+                                userRef.collection("missions").document(effective.missionKey),
                                 mapOf(
                                     "progress" to nextProgress,
-                                    "completed" to (nextProgress >= m.target),
+                                    "completed" to (nextProgress >= effective.target),
+                                    "claimed" to false,
                                     "updatedAt" to FieldValue.serverTimestamp()
                                 )
                             )
                         }
+                    } else if (wasReset) {
+                        batch.update(
+                            userRef.collection("missions").document(effective.missionKey),
+                            mapOf(
+                                "progress" to effective.progress,
+                                "completed" to false,
+                                "claimed" to false,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
                     }
                 }
             }
@@ -971,7 +1023,8 @@ class CaringRepository(
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
         val def = GameCatalog.missions.firstOrNull { it.key == mission.missionKey }
             ?: return Result.failure(IllegalArgumentException("Unknown mission"))
-        if (!mission.completed || mission.claimed) {
+        val effective = GameCatalog.effectiveMissionState(mission)
+        if (!effective.completed || effective.claimed) {
             return Result.failure(IllegalStateException("Mission not claimable"))
         }
         val path = "users/$uid/missions/${mission.missionKey}"
@@ -1166,7 +1219,7 @@ class CaringRepository(
                         return Result.failure(IllegalStateException("Need 2 duplicate copies to salvage."))
                     }
                     val rarity = RarityTier.fromLabel(keeper.rarity)
-                    val coinsReward = if (rarity == RarityTier.COMMON) GameCatalog.CRAFT_COMMON_COINS else GameCatalog.CRAFT_UNCOMMON_COINS
+                    val coinsReward = GameCatalog.salvageCoinsFor(rarity)
                     sacrifice.forEach { dupe ->
                         batch.delete(db.collection("users").document(uid).collection("garage").document(dupe.id))
                     }
@@ -1307,16 +1360,17 @@ class CaringRepository(
         return try {
             val remaining = crew.memberUids.filter { it != uid }
             val batch = db.batch()
-            if (remaining.isEmpty() && crew.ownerUid == uid) {
-                batch.delete(db.document(path))
-            } else {
-                batch.update(
-                    db.document(path),
-                    mapOf(
-                        "memberUids" to remaining,
-                        "updatedAt" to FieldValue.serverTimestamp()
+            when {
+                remaining.isEmpty() && crew.ownerUid == uid -> batch.delete(db.document(path))
+                remaining.isNotEmpty() -> {
+                    batch.update(
+                        db.document(path),
+                        mapOf(
+                            "memberUids" to remaining,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                )
+                }
             }
             batch.update(
                 db.collection("users").document(uid),

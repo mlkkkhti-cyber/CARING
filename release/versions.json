@@ -1,0 +1,42 @@
+{
+  "app": "CARING",
+  "applicationId": "com.aistudio.caring.vxkmqp",
+  "latestVersion": "1.13",
+  "latestVersionCode": 14,
+  "folder": "release",
+  "versions": [
+    {
+      "versionName": "1.13",
+      "versionCode": 14,
+      "date": "2026-12-15",
+      "title": "Mission Reset Fixes, Direct Contact Email & In-App APK Export",
+      "variant": "release",
+      "apk": "CARING-v1.13-code14-release.apk",
+      "sizeBytes": 35925587,
+      "sha256": "8e1c9a85c482b88cfef8cf3ea176f69f59fbdf83843442b8418a8b322e04545e",
+      "modifications": [
+        "Added direct Contact Us & Support inbox targeting mlkkkhti@gmail.com in Profile -> Account and Community.",
+        "Added in-app Save APK to Device and Share APK buttons alongside upgraded GitHub release/builds APK downloads."
+      ],
+      "fixes": [
+        "Fixed Daily and Weekly missions failing to reset on UTC midnight and Monday weekly rollovers.",
+        "Aligned Catch reward previews with Bounty/Grail/Paint bonuses, scaled duplicate salvage coins by rarity, made live AI scan overlay cancellable, and guarded 1-member crew leave edge cases."
+      ]
+    },
+    {
+      "versionName": "1.12",
+      "versionCode": 13,
+      "date": "2026-12-15",
+      "title": "In-App GitHub APK Downloader, Progress Bar & Installer",
+      "variant": "release",
+      "apk": "CARING-v1.12-code13-release.apk",
+      "sizeBytes": 45799515,
+      "modifications": [
+        "First official signed non-debug release APK with in-app Search -> Download progress bar -> Install GitHub updater."
+      ],
+      "fixes": [
+        "Filtered release native ABIs (arm64-v8a + armeabi-v7a) below 50 MB for clean GitHub sync."
+      ]
+    }
+  ]
+}

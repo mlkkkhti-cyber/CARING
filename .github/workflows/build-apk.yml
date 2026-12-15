@@ -1,0 +1,99 @@
+name: Build & Publish CARING APKs
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Attach built APKs to a GitHub Release'
+        required: false
+        default: 'true'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Ensure Gradle wrapper is executable
+        run: chmod +x gradlew || true
+
+      - name: Extract version metadata
+        id: meta
+        run: |
+          VNAME=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          VCODE=$(grep -m1 'versionCode' app/build.gradle.kts | sed -E 's/[^0-9]//g')
+          echo "version_name=${VNAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VCODE}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Prepare Release Keystore
+        id: keystore
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -n "$UPLOAD_KEYSTORE_BASE64" ] && [ -n "$UPLOAD_STORE_PASSWORD" ] && [ -n "$UPLOAD_KEY_PASSWORD" ]; then
+            echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "keystore_path=$RUNNER_TEMP/upload.jks" >> "$GITHUB_OUTPUT"
+            echo "store_password=$UPLOAD_STORE_PASSWORD" >> "$GITHUB_OUTPUT"
+            echo "key_password=$UPLOAD_KEY_PASSWORD" >> "$GITHUB_OUTPUT"
+          else
+            RAND_PW="caring_$(date +%s)_ci"
+            keytool -genkeypair -v -keystore "$RUNNER_TEMP/ci-release.jks" -alias upload \
+              -keyalg RSA -keysize 2048 -validity 3650 \
+              -storepass "$RAND_PW" -keypass "$RAND_PW" \
+              -dname "CN=CARING,OU=Mobile,O=CARING,C=US"
+            echo "keystore_path=$RUNNER_TEMP/ci-release.jks" >> "$GITHUB_OUTPUT"
+            echo "store_password=$RAND_PW" >> "$GITHUB_OUTPUT"
+            echo "key_password=$RAND_PW" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Release APK
+        env:
+          KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
+          STORE_PASSWORD: ${{ steps.keystore.outputs.store_password }}
+          KEY_PASSWORD: ${{ steps.keystore.outputs.key_password }}
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Stage Named APKs
+        run: |
+          mkdir -p out_apks
+          cp app/build/outputs/apk/release/*.apk "out_apks/CARING-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}-release.apk"
+          cp app/build/outputs/apk/debug/*.apk "out_apks/CARING-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}-debug.apk"
+          ls -lh out_apks/
+
+      - name: Upload APK Workflow Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: CARING-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}-APKs
+          path: out_apks/*.apk
+
+      - name: Attach APKs to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == 'true')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.meta.outputs.version_name }}
+          name: CARING v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.version_code }})
+          generate_release_notes: true
+          files: |
+            out_apks/*.apk

@@ -157,7 +157,7 @@ fun HomeScreen(
     val user = (userState as? DataUiState.Success)?.data
     val garage = (garageState as? DataUiState.Success)?.data.orEmpty()
     val missions = (missionsState as? DataUiState.Success)?.data.orEmpty()
-    val today = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+    val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     val activeCardSkin = user?.activeCardSkin ?: "skin_carbon"
     val wishlistSet = remember(user?.wishlistModels) { user?.wishlistModels.orEmpty().toSet() }
 

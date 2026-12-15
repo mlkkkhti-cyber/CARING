@@ -2,6 +2,8 @@ package com.example.ui.screens
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -51,7 +53,9 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.outlined.AcUnit
@@ -60,6 +64,7 @@ import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Security
@@ -88,7 +93,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -112,6 +121,7 @@ import com.example.core.ApkInstaller
 import com.example.core.DetectorMethod
 import com.example.core.GitHubUpdateChecker
 import com.example.core.GitHubUpdateInfo
+import com.example.core.SupportHelper
 import com.example.data.model.AchievementDefinition
 import com.example.data.model.GameCatalog
 import com.example.data.model.LeagueTier
@@ -197,6 +207,7 @@ fun ProfileScreen(
 
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val uiScope = rememberCoroutineScope()
     val palette = LocalCaringPalette.current
     val user = (userState as? DataUiState.Success)?.data
     var activeSection by remember(initialSection) { mutableStateOf(initialSection) }
@@ -206,10 +217,41 @@ fun ProfileScreen(
     var showEditDialog by remember { mutableStateOf(false) }
     var showAppealDialog by remember { mutableStateOf(false) }
     var showRepoConfigDialog by remember { mutableStateOf(false) }
+    var showContactDialog by remember { mutableStateOf(false) }
+    var contactCategory by remember { mutableStateOf(SupportHelper.SUPPORT_CATEGORIES.first()) }
+    var copiedSupportEmail by remember { mutableStateOf(false) }
+    var contactLaunchFeedback by remember { mutableStateOf<String?>(null) }
     var inAppReleaseNotesInfo by remember { mutableStateOf<GitHubUpdateInfo?>(null) }
     var copiedReleaseUrl by remember { mutableStateOf(false) }
     var pendingInstallPermissionIntent by remember { mutableStateOf<Intent?>(null) }
     var installErrorMsg by remember { mutableStateOf<String?>(null) }
+    var apkExportStatus by remember { mutableStateOf<String?>(null) }
+    var isExportingApk by remember { mutableStateOf(false) }
+
+    val installedApkFile = remember(context) { SupportHelper.resolveInstalledApkFile(context) }
+    val saveApkLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")
+    ) { destUri ->
+        val src = installedApkFile
+        if (destUri != null && src != null) {
+            isExportingApk = true
+            apkExportStatus = null
+            uiScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    SupportHelper.exportApkToDocumentUri(context, src, destUri)
+                }
+                isExportingApk = false
+                apkExportStatus = res.fold(
+                    onSuccess = { bytes ->
+                        "Saved APK (${GitHubUpdateChecker.formatBytesMb(bytes)}) to your device!"
+                    },
+                    onFailure = { err ->
+                        err.localizedMessage ?: "Unable to save APK to device."
+                    }
+                )
+            }
+        }
+    }
 
     val garageValueUsd = remember(garage) { GameCatalog.estimateGarageValueUsd(garage) }
     val myRank = remember(leaderboard, user) {
@@ -1230,7 +1272,7 @@ fun ProfileScreen(
                                                                     color = TitaniumMuted
                                                                 )
 
-                                                                if (info.isUpdateAvailable) {
+                                                                if (info.isUpdateAvailable || canDirectDownload) {
                                                                     when (val dl = githubDownloadState) {
                                                                         is GitHubDownloadState.Idle -> {
                                                                             if (canDirectDownload) {
@@ -1240,9 +1282,10 @@ fun ProfileScreen(
                                                                                         onDownloadGithubUpdate()
                                                                                     },
                                                                                     colors = ButtonDefaults.buttonColors(
-                                                                                        containerColor = palette.accent,
+                                                                                        containerColor = if (info.isUpdateAvailable) palette.accent else palette.surfaceElevated,
                                                                                         contentColor = PureWhiteBright
                                                                                     ),
+                                                                                    border = if (info.isUpdateAvailable) null else BorderStroke(1.dp, palette.accent),
                                                                                     shape = RoundedCornerShape(12.dp),
                                                                                     modifier = Modifier
                                                                                         .fillMaxWidth()
@@ -1252,7 +1295,11 @@ fun ProfileScreen(
                                                                                 ) {
                                                                                     Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                                                                                     Spacer(Modifier.width(8.dp))
-                                                                                    Text("DOWNLOAD", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                                                    Text(
+                                                                                        text = if (info.isUpdateAvailable) "DOWNLOAD UPDATE" else "DOWNLOAD GITHUB APK",
+                                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                                        fontWeight = FontWeight.Bold
+                                                                                    )
                                                                                 }
                                                                             } else {
                                                                                 Surface(
@@ -1503,6 +1550,107 @@ fun ProfileScreen(
                                                         }
                                                     }
                                                     else -> Unit
+                                                }
+
+                                                HorizontalDivider(color = palette.border.copy(alpha = 0.7f))
+
+                                                Column(
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    val apkSizeText = installedApkFile?.let { GitHubUpdateChecker.formatBytesMb(it.length()) } ?: "APK"
+                                                    Text(
+                                                        text = "DOWNLOAD APP APK TO DEVICE ($apkSizeText)",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = TitaniumSilver,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    Text(
+                                                        text = "Save or share the installable CARING .apk file directly from inside the app.",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = TitaniumMuted
+                                                    )
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        OutlinedButton(
+                                                            onClick = {
+                                                                if (installedApkFile != null) {
+                                                                    saveApkLauncher.launch(SupportHelper.suggestedApkFileName())
+                                                                } else {
+                                                                    apkExportStatus = "Installed APK file is not accessible in this environment."
+                                                                }
+                                                            },
+                                                            enabled = !isExportingApk,
+                                                            border = BorderStroke(1.dp, palette.accent),
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .height(48.dp)
+                                                                .tactilePress(enabled = !isExportingApk)
+                                                                .testTag("save_apk_to_device_button")
+                                                        ) {
+                                                            Icon(Icons.Default.SaveAlt, contentDescription = null, tint = palette.accent, modifier = Modifier.size(17.dp))
+                                                            Spacer(Modifier.width(6.dp))
+                                                            Text(
+                                                                text = if (isExportingApk) "SAVING..." else "SAVE APK",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = PureWhiteBright,
+                                                                fontWeight = FontWeight.Bold
+                                                            )
+                                                        }
+                                                        OutlinedButton(
+                                                            onClick = {
+                                                                val src = installedApkFile
+                                                                if (src == null) {
+                                                                    apkExportStatus = "Installed APK file is not accessible to share."
+                                                                } else {
+                                                                    isExportingApk = true
+                                                                    apkExportStatus = null
+                                                                    uiScope.launch {
+                                                                        val uriRes = withContext(Dispatchers.IO) {
+                                                                            SupportHelper.prepareShareableApkUri(context, src)
+                                                                        }
+                                                                        isExportingApk = false
+                                                                        uriRes.onSuccess { uri ->
+                                                                            if (!SupportHelper.launchApkShareSheet(context, uri)) {
+                                                                                apkExportStatus = "No share handler found on device."
+                                                                            }
+                                                                        }.onFailure { err ->
+                                                                            apkExportStatus = err.localizedMessage ?: "Failed to prepare APK share."
+                                                                        }
+                                                                    }
+                                                                }
+                                                            },
+                                                            enabled = !isExportingApk,
+                                                            border = BorderStroke(1.dp, palette.borderHighlight),
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .height(48.dp)
+                                                                .tactilePress(enabled = !isExportingApk)
+                                                                .testTag("share_apk_button")
+                                                        ) {
+                                                            Icon(Icons.Default.Share, contentDescription = null, tint = PureWhiteBright, modifier = Modifier.size(17.dp))
+                                                            Spacer(Modifier.width(6.dp))
+                                                            Text("SHARE APK", style = MaterialTheme.typography.labelSmall, color = PureWhiteBright, fontWeight = FontWeight.Bold)
+                                                        }
+                                                    }
+                                                    apkExportStatus?.let { status ->
+                                                        Surface(
+                                                            shape = RoundedCornerShape(10.dp),
+                                                            color = palette.innerTile,
+                                                            border = BorderStroke(1.dp, EmeraldSuccess.copy(alpha = 0.6f))
+                                                        ) {
+                                                            Text(
+                                                                text = status,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = PureWhiteBright,
+                                                                modifier = Modifier.padding(10.dp)
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -1860,6 +2008,138 @@ fun ProfileScreen(
                                     }
                                 }
 
+                                // Direct Contact Us & Support Panel
+                                item {
+                                    MachinedPanel(
+                                        cornerRadius = 20.dp,
+                                        borderColor = palette.secondaryAccent.copy(alpha = 0.6f),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp)
+                                            .testTag("contact_us_panel")
+                                    ) {
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(Icons.Outlined.MailOutline, contentDescription = null, tint = palette.secondaryAccent, modifier = Modifier.size(MachinedIconSizes.Toolbar))
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("CONTACT US & SUPPORT", style = MaterialTheme.typography.labelMedium, color = PureWhite)
+                                                }
+                                                Text(
+                                                    text = "DIRECT EMAIL",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                    color = EmeraldSuccess,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            HorizontalDivider(color = palette.border)
+                                            Column(
+                                                modifier = Modifier.padding(18.dp),
+                                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Need help with a bug, Car AI recognition, APK update, or feedback? Email our support inbox directly:",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = TitaniumSilver
+                                                )
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = palette.innerTile,
+                                                    border = BorderStroke(1.dp, palette.border),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Text(
+                                                        text = SupportHelper.SUPPORT_EMAIL,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        color = PureWhiteBright,
+                                                        fontWeight = FontWeight.Bold,
+                                                        textAlign = TextAlign.Center,
+                                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 14.dp)
+                                                    )
+                                                }
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .horizontalScroll(rememberScrollState()),
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    SupportHelper.SUPPORT_CATEGORIES.forEach { cat ->
+                                                        MachinedPillButton(
+                                                            text = cat,
+                                                            selected = contactCategory == cat,
+                                                            onClick = { contactCategory = cat }
+                                                        )
+                                                    }
+                                                }
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Button(
+                                                        onClick = {
+                                                            contactLaunchFeedback = null
+                                                            showContactDialog = true
+                                                        },
+                                                        colors = ButtonDefaults.buttonColors(
+                                                            containerColor = palette.accent,
+                                                            contentColor = PureWhiteBright
+                                                        ),
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .height(48.dp)
+                                                            .tactilePress()
+                                                            .testTag("contact_us_email_button")
+                                                    ) {
+                                                        Icon(Icons.Outlined.MailOutline, contentDescription = null, modifier = Modifier.size(17.dp))
+                                                        Spacer(Modifier.width(6.dp))
+                                                        Text("EMAIL DEVELOPER", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            clipboard.setText(AnnotatedString(SupportHelper.SUPPORT_EMAIL))
+                                                            copiedSupportEmail = true
+                                                        },
+                                                        border = BorderStroke(1.dp, if (copiedSupportEmail) EmeraldSuccess else palette.borderHighlight),
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        modifier = Modifier
+                                                            .height(48.dp)
+                                                            .tactilePress()
+                                                            .testTag("copy_support_email_button")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.ContentCopy,
+                                                            contentDescription = "Copy support email",
+                                                            tint = if (copiedSupportEmail) EmeraldSuccess else PureWhiteBright,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                        Spacer(Modifier.width(6.dp))
+                                                        Text(
+                                                            text = if (copiedSupportEmail) "COPIED" else "COPY",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = if (copiedSupportEmail) EmeraldSuccess else PureWhiteBright,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                }
+                                                contactLaunchFeedback?.let { msg ->
+                                                    Text(
+                                                        text = msg,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = AmberWarning
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
                                 item {
                                     Column(
                                         modifier = Modifier
@@ -2146,6 +2426,88 @@ fun ProfileScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingInstallPermissionIntent = null }) {
+                    Text("Cancel", color = TitaniumSilver)
+                }
+            }
+        )
+    }
+
+    // Contact Us Direct Email Composer Dialog
+    if (showContactDialog) {
+        var subjectTopic by remember(contactCategory) { mutableStateOf(contactCategory) }
+        var supportMessage by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showContactDialog = false },
+            containerColor = palette.surfaceElevated,
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("CONTACT DEVELOPER", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright, fontWeight = FontWeight.Bold)
+                    Text("To: ${SupportHelper.SUPPORT_EMAIL}", style = MaterialTheme.typography.labelSmall, color = palette.secondaryAccent)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SupportHelper.SUPPORT_CATEGORIES.forEach { cat ->
+                            MachinedPillButton(
+                                text = cat,
+                                selected = subjectTopic == cat,
+                                onClick = { subjectTopic = cat }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = supportMessage,
+                        onValueChange = { supportMessage = it },
+                        label = { Text("Describe issue, car ID note, or feedback") },
+                        minLines = 4,
+                        maxLines = 7,
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("contact_us_message_input")
+                    )
+                    Text(
+                        text = "Automatically attaches CARING v${BuildConfig.VERSION_NAME} (#${BuildConfig.VERSION_CODE}) diagnostics.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TitaniumMuted
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val uri = SupportHelper.buildSupportMailtoUri(
+                            category = subjectTopic,
+                            message = supportMessage,
+                            username = user?.username ?: "Spotter",
+                            userId = user?.userId.orEmpty()
+                        )
+                        val launched = SupportHelper.launchSupportEmail(context, uri)
+                        if (launched) {
+                            showContactDialog = false
+                        } else {
+                            clipboard.setText(AnnotatedString(SupportHelper.SUPPORT_EMAIL))
+                            copiedSupportEmail = true
+                            contactLaunchFeedback = "No email app configured — copied ${SupportHelper.SUPPORT_EMAIL} to clipboard."
+                            showContactDialog = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = PureWhiteBright),
+                    modifier = Modifier.testTag("contact_us_send_email_button")
+                ) {
+                    Icon(Icons.Outlined.MailOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("SEND EMAIL", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showContactDialog = false }) {
                     Text("Cancel", color = TitaniumSilver)
                 }
             }

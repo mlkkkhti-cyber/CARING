@@ -235,15 +235,19 @@ object GitHubUpdateChecker {
         branch: String,
         rawJson: String,
         currentVersionName: String,
-        currentVersionCode: Int
+        currentVersionCode: Int,
+        defaultFolder: String = "builds"
     ): GitHubUpdateInfo? {
         val obj = JSONObject(rawJson.trim())
         val latestName = obj.optString("latestVersion", "").trim()
         val latestCode = obj.optInt("latestVersionCode", -1).takeIf { it > 0 }
+        val folder = obj.optString("folder", defaultFolder).trim().trim('/').ifBlank { defaultFolder }
         val versionsArr = obj.optJSONArray("versions")
         val topEntry = versionsArr?.optJSONObject(0)
         val title = topEntry?.optString("title", "CARING v$latestName")?.trim().orEmpty()
         val apkFile = topEntry?.optString("apk", "")?.trim().orEmpty()
+        val explicitUrl = topEntry?.optString("downloadUrl", "")?.trim().orEmpty()
+        val apkSize = topEntry?.optLong("sizeBytes", -1L)?.takeIf { it > 0L }
         val modsArr = topEntry?.optJSONArray("modifications")
         val notes = buildString {
             if (modsArr != null) {
@@ -259,10 +263,10 @@ object GitHubUpdateChecker {
 
         if (latestName.isBlank()) return null
 
-        val rawApkUrl = if (apkFile.isNotBlank()) {
-            "https://github.com/$repoSlug/raw/$branch/builds/$apkFile"
-        } else {
-            "https://github.com/$repoSlug/tree/$branch/builds"
+        val rawApkUrl = when {
+            explicitUrl.isNotBlank() -> explicitUrl
+            apkFile.isNotBlank() -> "https://raw.githubusercontent.com/$repoSlug/$branch/$folder/$apkFile"
+            else -> "https://github.com/$repoSlug/tree/$branch/$folder"
         }
         val isNewer = isRemoteNewer(currentVersionName, currentVersionCode, latestName, latestCode)
 
@@ -273,12 +277,36 @@ object GitHubUpdateChecker {
             releaseTitle = title,
             releaseNotes = notes,
             downloadUrl = rawApkUrl,
-            htmlUrl = "https://github.com/$repoSlug/tree/$branch/builds",
-            assetName = apkFile.ifBlank { "builds/ archive" },
-            assetSizeBytes = null,
+            htmlUrl = "https://github.com/$repoSlug/tree/$branch/$folder",
+            assetName = apkFile.ifBlank { "$folder/ archive" },
+            assetSizeBytes = apkSize,
             isUpdateAvailable = isNewer,
-            sourceLabel = "GitHub builds/ ($branch)"
+            sourceLabel = "GitHub $folder/ ($branch)"
         )
+    }
+
+    internal fun selectPreferredUpdateCandidate(candidates: List<GitHubUpdateInfo>): GitHubUpdateInfo? {
+        if (candidates.isEmpty()) return null
+        return candidates.maxWithOrNull { a, b ->
+            val cmpVersion = when {
+                isRemoteNewer(a.remoteVersionName, a.remoteVersionCode ?: 0, b.remoteVersionName, b.remoteVersionCode) -> -1
+                isRemoteNewer(b.remoteVersionName, b.remoteVersionCode ?: 0, a.remoteVersionName, a.remoteVersionCode) -> 1
+                else -> 0
+            }
+            if (cmpVersion != 0) {
+                cmpVersion
+            } else {
+                val aDirect = if (isDirectApkDownloadUrl(a.downloadUrl)) 1 else 0
+                val bDirect = if (isDirectApkDownloadUrl(b.downloadUrl)) 1 else 0
+                if (aDirect != bDirect) {
+                    aDirect.compareTo(bDirect)
+                } else {
+                    val aOfficial = if (a.sourceLabel.contains("release", ignoreCase = true)) 1 else 0
+                    val bOfficial = if (b.sourceLabel.contains("release", ignoreCase = true)) 1 else 0
+                    aOfficial.compareTo(bOfficial)
+                }
+            }
+        }
     }
 
     suspend fun checkForUpdates(
@@ -293,12 +321,14 @@ object GitHubUpdateChecker {
             )
         }
 
+        val candidates = mutableListOf<GitHubUpdateInfo>()
+        var lastError: String? = null
+
         // 1. Try official GitHub Releases (/releases/latest, then /releases?per_page=1)
         val releaseEndpoints = listOf(
             "https://api.github.com/repos/$slug/releases/latest",
             "https://api.github.com/repos/$slug/releases?per_page=1"
         )
-        var lastError: String? = null
         for (url in releaseEndpoints) {
             val res = httpGet(url, accept = "application/vnd.github+json")
             if (res.isSuccess) {
@@ -313,30 +343,48 @@ object GitHubUpdateChecker {
                     parseGitHubReleaseJson(slug, body, currentVersionName, currentVersionCode)
                 }
                 if (parsed != null) {
-                    return@withContext Result.success(parsed)
+                    candidates += parsed
+                    break
                 }
             } else {
                 lastError = res.exceptionOrNull()?.message
             }
         }
 
-        // 2. Fallback to repo's builds/versions.json (main or master branch)
+        // 2. Also inspect repo's release/versions.json and builds/versions.json (main or master branch)
         for (branch in listOf("main", "master")) {
-            val versionsUrl = "https://raw.githubusercontent.com/$slug/$branch/builds/versions.json"
-            val res = httpGet(versionsUrl, accept = "application/json")
-            if (res.isSuccess) {
-                val parsed = parseVersionsJson(slug, branch, res.getOrThrow(), currentVersionName, currentVersionCode)
-                if (parsed != null) {
-                    return@withContext Result.success(parsed)
+            var foundOnBranch = false
+            for (folder in listOf("release", "builds")) {
+                val versionsUrl = "https://raw.githubusercontent.com/$slug/$branch/$folder/versions.json"
+                val res = httpGet(versionsUrl, accept = "application/json")
+                if (res.isSuccess) {
+                    val parsed = parseVersionsJson(
+                        repoSlug = slug,
+                        branch = branch,
+                        rawJson = res.getOrThrow(),
+                        currentVersionName = currentVersionName,
+                        currentVersionCode = currentVersionCode,
+                        defaultFolder = folder
+                    )
+                    if (parsed != null) {
+                        candidates += parsed
+                        foundOnBranch = true
+                    }
+                } else if (lastError == null) {
+                    lastError = res.exceptionOrNull()?.message
                 }
-            } else if (lastError == null) {
-                lastError = res.exceptionOrNull()?.message
             }
+            if (foundOnBranch) break
+        }
+
+        val best = selectPreferredUpdateCandidate(candidates)
+        if (best != null) {
+            return@withContext Result.success(best)
         }
 
         Result.failure(
             IllegalStateException(
-                lastError ?: "No GitHub Releases or builds/versions.json found in $slug. Make sure the repository is public and has a Release or builds/ APK."
+                lastError ?: "No GitHub Releases, release/versions.json, or builds/versions.json found in $slug. Make sure the repository is public."
             )
         )
     }

@@ -409,8 +409,19 @@ fun AiVerificationContent(
         k1 in wishlistModels || k2 in wishlistModels
     }
     val suspiciousOrDup = state.duplicateMatch != null || state.qualityReport?.suspiciousFlatOrSynthetic == true
-    val estXp = if (suspiciousOrDup) 0L else rarity.baseXp + if (isNewModel) 50L else 0L
-    val estCoins = if (suspiciousOrDup) 0L else rarity.baseCoins
+    val isRarePaint = candidate.isRareOemPaint || GameCatalog.isRareOemPaintSpec(paintColor, paintFinish)
+    val estReward = GameCatalog.estimateCatchRewards(
+        rarity = rarity,
+        photoQualityScore = state.qualityReport?.score ?: 75,
+        isNewMakeOrModel = isNewModel,
+        isBountyHit = isBountyMatch,
+        isGrailHit = isGrailMatch,
+        isRarePaint = isRarePaint,
+        streakMultiplier = 1.0,
+        flagged = suspiciousOrDup
+    )
+    val estXp = estReward.xp
+    val estCoins = estReward.coins
 
     val setInfo = remember(manufacturer, verifiedGarage, isNewModel) {
         val (setName, makes) = when (manufacturer) {

@@ -1,9 +1,28 @@
 {
   "app": "CARING",
   "applicationId": "com.aistudio.caring.vxkmqp",
-  "latestVersion": "1.12",
-  "latestVersionCode": 13,
+  "latestVersion": "1.13",
+  "latestVersionCode": 14,
+  "folder": "builds",
   "versions": [
+    {
+      "versionName": "1.13",
+      "versionCode": 14,
+      "date": "2026-12-15",
+      "title": "Mission Reset Fixes, Direct Contact Email & In-App APK Export",
+      "variant": "debug",
+      "apk": "CARING-v1.13-code14-debug.apk",
+      "sizeBytes": 46687443,
+      "sha256": "8d32c151ebdf00c3f4be1c6a5d8968834c0359c61ffa641002d05909abc61d9c",
+      "modifications": [
+        "Added direct Contact Us & Support inbox targeting mlkkkhti@gmail.com in Profile -> Account and the Community drawer, complete with topic tags and app diagnostics.",
+        "Added Save APK to Device & Share APK controls inside Profile -> System -> IN-APP UPDATES, upgraded GitHub updater to check GitHub Releases plus release/versions.json & builds/versions.json, and trimmed debug APKs under 50 MB (x86_64 + arm64-v8a) with GitHub Actions CI APK publishing."
+      ],
+      "fixes": [
+        "Fixed Daily and Weekly missions never resetting after completion across UTC day / Monday week rollovers.",
+        "Fixed Catch XP & Coin reveal preview omitting Daily Bounty 3x, Grail Wishlist, Rare Paint, and Quality bonuses, scaled duplicate card salvage rewards by rarity tier, allowed cancelling stuck live AI scan overlays, recomputed midnight date keys dynamically, and guarded 1-member crew leave edge cases."
+      ]
+    },
     {
       "versionName": "1.12",
       "versionCode": 13,

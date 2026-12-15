@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -760,14 +761,16 @@ fun CraftingWorkshopSheet(
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 400.dp)
                 ) {
-                    items(craftGroups) { group ->
+                    items(craftGroups, key = { it.first().id }) { group ->
                         val lead = group.first()
                         val rarity = RarityTier.fromLabel(lead.rarity)
                         val upgradable = group.any { !it.craftedFoil && GameCatalog.nextRarityUpgrade(RarityTier.fromLabel(it.rarity)) != null }
                         val nextRarity = GameCatalog.nextRarityUpgrade(rarity)
-                        val salvageCoins = if (rarity == RarityTier.COMMON) GameCatalog.CRAFT_COMMON_COINS else GameCatalog.CRAFT_UNCOMMON_COINS
+                        val salvageCoins = GameCatalog.salvageCoinsFor(rarity)
 
                         Surface(
                             shape = RoundedCornerShape(14.dp),

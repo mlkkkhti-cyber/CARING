@@ -721,9 +721,11 @@ fun RivalsScreen(
             RivalsTab.CREWS -> {
                 item {
                     val myCrew = remember(crews, currentUser) {
+                        val cid = currentUser?.crewId
+                        val uid = currentUser?.userId
                         crews.firstOrNull {
-                            (!currentUser?.crewId.isNullOrBlank() && it.crewId == currentUser?.crewId) ||
-                                (currentUser?.userId != null && currentUser.userId in it.memberUids)
+                            (!cid.isNullOrBlank() && it.crewId == cid) ||
+                                (uid != null && uid in it.memberUids)
                         }
                     }
                     MachinedPanel(

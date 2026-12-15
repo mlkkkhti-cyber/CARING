@@ -99,7 +99,7 @@ class ExampleRobolectricTest {
     """.trimIndent()
     val parsedFallback = GitHubUpdateChecker.parseVersionsJson("octocat/CARING", "main", versionsJson, "1.7", 8)
     assertTrue(parsedFallback != null && parsedFallback.isUpdateAvailable)
-    assertEquals("https://github.com/octocat/CARING/raw/main/builds/CARING-v1.9-code10-debug.apk", parsedFallback?.downloadUrl)
+    assertEquals("https://raw.githubusercontent.com/octocat/CARING/main/builds/CARING-v1.9-code10-debug.apk", parsedFallback?.downloadUrl)
   }
 
   @Test
@@ -219,7 +219,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `apk installer generates FileProvider uri for updates cache and rejects missing files`() {
+  fun `apk installer and support helper generate FileProvider uris for updates cache`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val updatesDir = java.io.File(context.cacheDir, "updates").apply { mkdirs() }
     val missingApk = java.io.File(updatesDir, "missing.apk")
@@ -234,6 +234,94 @@ class ExampleRobolectricTest {
     assertEquals("content", uri.scheme)
     assertTrue(uri.toString().contains("${context.packageName}.fileprovider"))
     assertTrue(uri.toString().contains("updates/CARING-v1.12-code13-debug.apk"))
+
+    val shareRes = com.example.core.SupportHelper.prepareShareableApkUri(
+      context = context,
+      sourceApk = dummyApk,
+      versionName = "1.13",
+      versionCode = 14,
+      isDebug = false
+    )
+    assertTrue(shareRes.isSuccess)
+    val shareUri = shareRes.getOrThrow()
+    assertEquals("content", shareUri.scheme)
+    assertTrue(shareUri.toString().contains("${context.packageName}.fileprovider"))
+    assertTrue(shareUri.toString().contains("updates/CARING-v1.13-code14-release.apk"))
+
     dummyApk.delete()
+    java.io.File(updatesDir, "CARING-v1.13-code14-release.apk").delete()
+  }
+
+  @Test
+  fun `github update checker prefers official release folder over debug on version tie`() {
+    val releaseVersionsJson = """
+      {
+        "latestVersion": "1.13",
+        "latestVersionCode": 14,
+        "folder": "release",
+        "versions": [
+          {
+            "title": "Official Release v1.13",
+            "apk": "CARING-v1.13-code14-release.apk",
+            "sizeBytes": 45700000,
+            "modifications": ["Fix missions"]
+          }
+        ]
+      }
+    """.trimIndent()
+    val buildsVersionsJson = """
+      {
+        "latestVersion": "1.13",
+        "latestVersionCode": 14,
+        "folder": "builds",
+        "versions": [
+          {
+            "title": "Debug Build v1.13",
+            "apk": "CARING-v1.13-code14-debug.apk",
+            "modifications": ["Fix missions"]
+          }
+        ]
+      }
+    """.trimIndent()
+
+    val releaseInfo = GitHubUpdateChecker.parseVersionsJson("octocat/CARING", "main", releaseVersionsJson, "1.12", 13, "release")!!
+    val buildsInfo = GitHubUpdateChecker.parseVersionsJson("octocat/CARING", "main", buildsVersionsJson, "1.12", 13, "builds")!!
+    assertEquals("https://raw.githubusercontent.com/octocat/CARING/main/release/CARING-v1.13-code14-release.apk", releaseInfo.downloadUrl)
+    assertEquals(45700000L, releaseInfo.assetSizeBytes)
+
+    val winner = GitHubUpdateChecker.selectPreferredUpdateCandidate(listOf(buildsInfo, releaseInfo))
+    assertEquals(releaseInfo.downloadUrl, winner?.downloadUrl)
+  }
+
+  @Test
+  fun `support helper builds mailto uri for developer inbox and exports apk`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val mailUri = com.example.core.SupportHelper.buildSupportMailtoUri(
+      category = "Bug Report",
+      message = "Missions reset works great now",
+      username = "ApexSpotter",
+      userId = "uid_1234567890",
+      appVersionName = "1.13",
+      appVersionCode = 14
+    )
+    assertEquals("mailto", mailUri.scheme)
+    assertEquals("mlkkkhti@gmail.com", mailUri.schemeSpecificPart.substringBefore('?'))
+    assertTrue(mailUri.toString().contains("CARING"))
+    assertTrue(mailUri.toString().contains("Bug%20Report"))
+    assertTrue(mailUri.toString().contains("Missions%20reset%20works%20great%20now"))
+
+    val tempSrc = java.io.File(context.cacheDir, "test_src.apk")
+    tempSrc.writeBytes(ByteArray(4096) { if (it == 0) 0x50 else if (it == 1) 0x4B else 0x05 })
+    val exportedOut = java.io.File(context.cacheDir, "exported_copy.apk")
+    val exportRes = com.example.core.SupportHelper.exportApkToDocumentUri(
+      context,
+      tempSrc,
+      android.net.Uri.fromFile(exportedOut)
+    )
+    assertTrue(exportRes.isSuccess)
+    assertEquals(4096L, exportedOut.length())
+
+    tempSrc.delete()
+    exportedOut.delete()
   }
 }

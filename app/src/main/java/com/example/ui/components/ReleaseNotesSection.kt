@@ -40,6 +40,16 @@ data class AppReleaseEntry(
 
 private val appReleaseEntries = listOf(
     AppReleaseEntry(
+        versionName = "1.13",
+        versionCode = 14,
+        title = "Mission Reset Fixes, Direct Contact Email & In-App APK Export",
+        changes = listOf(
+            "Fixed daily and weekly missions getting permanently stuck once completed: missions now auto-reset on UTC midnight and weekly Monday rollovers, claim buttons validate active periods cleanly, duplicate salvage rewards scale properly by rarity (120-1200 C), single-member crew leaving handles edge cases safely, live AI scan overlays can be cancelled, and Catch XP/Coin previews include Bounty, Grail, and Rare Paint bonuses.",
+            "Added direct Contact Us & Support inside Profile -> Account (and the Community drawer) addressed directly to mlkkkhti@gmail.com with topic categories and one-tap copy.",
+            "Added Save APK to Device and Share APK directly inside Profile -> System -> IN-APP UPDATES alongside upgraded GitHub Release & release/versions.json downloading and ABI-trimmed APKs under 50 MB for reliable GitHub availability."
+        )
+    ),
+    AppReleaseEntry(
         versionName = "1.12",
         versionCode = 13,
         title = "In-App GitHub APK Downloader, Progress Bar & Installer",

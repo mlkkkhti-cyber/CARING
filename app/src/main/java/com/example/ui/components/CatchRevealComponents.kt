@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import android.graphics.Bitmap
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -36,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -89,11 +91,16 @@ private fun spacedLabel(raw: String): String =
 fun PhotoScanOverlay(
     bitmap: Bitmap?,
     statusLabel: String = "S C A N N I N G . . .",
+    onCancel: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val lowEndMode = LocalLowEndMode.current
     val palette = LocalCaringPalette.current
     val imgBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+
+    if (onCancel != null) {
+        BackHandler { onCancel() }
+    }
 
     val scanFraction = if (lowEndMode) {
         0.5f
@@ -207,7 +214,7 @@ fun PhotoScanOverlay(
             )
         }
 
-        // Minimal bottom pill badge (no cluttered stage checklist)
+        // Minimal bottom pill badge (with optional cancel action)
         Surface(
             shape = RoundedCornerShape(999.dp),
             color = ObsidianBlack.copy(alpha = 0.84f),
@@ -232,6 +239,35 @@ fun PhotoScanOverlay(
                     color = PureWhiteBright,
                     fontWeight = FontWeight.Bold
                 )
+                if (onCancel != null) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = palette.innerTile,
+                        border = BorderStroke(1.dp, palette.border),
+                        modifier = Modifier
+                            .clickable(onClick = onCancel)
+                            .testTag("photo_scan_cancel_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Cancel scan",
+                                tint = PureWhiteBright,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "CANCEL",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PureWhiteBright,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
         }
     }

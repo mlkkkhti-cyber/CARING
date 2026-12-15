@@ -396,5 +396,78 @@ class ExampleUnitTest {
     assertEquals("1.0 MB", GitHubUpdateChecker.formatBytesMb(1024L * 1024L))
     assertEquals("CARING-v1.12-code13-debug.apk", GitHubUpdateChecker.sanitizeApkFileName("CARING-v1.12-code13-debug.apk", "1.12"))
     assertEquals("CARING-v1.12.apk", GitHubUpdateChecker.sanitizeApkFileName("GitHub Release Page", "1.12"))
+    assertTrue(GitHubUpdateChecker.isDirectApkDownloadUrl("https://raw.githubusercontent.com/octocat/CARING/main/release/CARING-v1.13-code14-release.apk"))
+  }
+
+  @Test
+  fun missionRolloverResetsDailyAndWeeklyMissionsAndRewardsScaleProperly() {
+    val utc = java.util.TimeZone.getTimeZone("UTC")
+    val cal = java.util.Calendar.getInstance(utc).apply {
+      set(2026, java.util.Calendar.DECEMBER, 14, 15, 0, 0)
+      set(java.util.Calendar.MILLISECOND, 0)
+    }
+    val mondayMs = cal.timeInMillis
+    val sameDayLaterMs = mondayMs + (2L * 60L * 60L * 1000L)
+    val nextDayMs = mondayMs + (24L * 60L * 60L * 1000L)
+
+    val completedDaily = com.example.data.model.MissionState(
+      missionKey = "daily_spot_1",
+      cadence = "Daily",
+      progress = 1L,
+      target = 1L,
+      completed = true,
+      claimed = true,
+      updatedAt = com.google.firebase.Timestamp(java.util.Date(mondayMs))
+    )
+    // Same UTC day stays completed/claimed
+    val sameDayEffective = GameCatalog.effectiveMissionState(completedDaily, sameDayLaterMs)
+    assertTrue(sameDayEffective.completed)
+    assertTrue(sameDayEffective.claimed)
+    assertEquals(1L, sameDayEffective.progress)
+
+    // Next UTC day resets progress, completed, and claimed
+    val nextDayEffective = GameCatalog.effectiveMissionState(completedDaily, nextDayMs)
+    assertFalse(nextDayEffective.completed)
+    assertFalse(nextDayEffective.claimed)
+    assertEquals(0L, nextDayEffective.progress)
+
+    // Weekly mission stays active on Tuesday, resets next Monday
+    val completedWeekly = com.example.data.model.MissionState(
+      missionKey = "weekly_german_trio",
+      cadence = "Weekly",
+      progress = 3L,
+      target = 3L,
+      completed = true,
+      claimed = true,
+      updatedAt = com.google.firebase.Timestamp(java.util.Date(mondayMs))
+    )
+    assertTrue(GameCatalog.effectiveMissionState(completedWeekly, nextDayMs).completed)
+    val nextMondayMs = mondayMs + (7L * 24L * 60L * 60L * 1000L)
+    val nextWeekEffective = GameCatalog.effectiveMissionState(completedWeekly, nextMondayMs)
+    assertFalse(nextWeekEffective.completed)
+    assertFalse(nextWeekEffective.claimed)
+    assertEquals(0L, nextWeekEffective.progress)
+
+    // Scaled duplicate salvage coins
+    assertEquals(120L, GameCatalog.salvageCoinsFor(RarityTier.COMMON))
+    assertEquals(250L, GameCatalog.salvageCoinsFor(RarityTier.UNCOMMON))
+    assertTrue(GameCatalog.salvageCoinsFor(RarityTier.EPIC) > GameCatalog.salvageCoinsFor(RarityTier.RARE))
+    assertTrue(GameCatalog.salvageCoinsFor(RarityTier.LEGENDARY) > GameCatalog.salvageCoinsFor(RarityTier.EPIC))
+
+    // Catch reward calculation consistency
+    val bountyGrail = GameCatalog.estimateCatchRewards(
+      rarity = RarityTier.RARE,
+      photoQualityScore = 90,
+      isNewMakeOrModel = true,
+      isBountyHit = true,
+      isGrailHit = true,
+      isRarePaint = true,
+      streakMultiplier = 1.0,
+      flagged = false
+    )
+    assertEquals(930L, bountyGrail.xp) // (220*3) + 35 + 60 + 150 + 25
+    assertEquals(236L, bountyGrail.coins) // (65*2) + 11 + 20 + 75
+    assertEquals(0L, GameCatalog.estimateCatchRewards(RarityTier.LEGENDARY, 95, true, flagged = true).xp)
+    assertEquals("mlkkkhti@gmail.com", GameCatalog.SUPPORT_EMAIL)
   }
 }

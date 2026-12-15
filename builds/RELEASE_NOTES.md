@@ -4,6 +4,20 @@ Every code modification or fix increments `versionCode` and `versionName` in `ap
 
 ---
 
+## v1.13 (Build 14) — 2026-12-15
+**Title:** Mission Reset Fixes, Direct Contact Email & In-App APK Export  
+**APK:** `builds/CARING-v1.13-code14-debug.apk` *(debug-signed, `< 50 MB` GitHub-syncable)*
+
+### Modifications
+- **Direct Contact Us Email (`mlkkkhti@gmail.com`):** Added a **CONTACT US & SUPPORT** panel in **Profile -> Account** and a shortcut in **Community**, opening a category-tagged composer that emails `mlkkkhti@gmail.com` directly with app diagnostics.
+- **Download App APK Inside App & on GitHub:** Added **SAVE APK** (export directly to device Downloads) and **SHARE APK** inside **Profile -> System -> IN-APP UPDATES**, added `release/versions.json` lookup + direct GitHub APK downloads even when versions match, trimmed `debug` APKs to `x86_64` + `arm64-v8a` (`< 50 MB`) so they sync cleanly to GitHub, and added `.github/workflows/build-apk.yml`.
+
+### Fixes
+- **Mission Rollover Reset Fix:** Fixed Daily and Weekly missions staying permanently stuck after completion — stale missions now automatically reset on UTC midnight and Monday rollovers across Firestore, UI, and Catch submissions.
+- **Major Gameplay & Stability Fixes:** Aligned Catch XP/Coin preview with Bounty 3x, Grail, Rare Paint, and Quality bonuses; scaled duplicate card salvage rewards by rarity tier (120–1,200 C); added `BackHandler` + `CANCEL` action to `PhotoScanOverlay`; prevented stale midnight dates in Home & Events; and guarded `leaveCrew` against empty-member edge failures.
+
+---
+
 ## v1.12 (Build 13) — 2026-12-15
 **Title:** In-App GitHub APK Downloader, Progress Bar & Installer  
 **APK:** `builds/CARING-v1.12-code13-debug.apk` *(debug-signed)*
