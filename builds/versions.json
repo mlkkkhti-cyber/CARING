@@ -1,10 +1,28 @@
 {
   "app": "CARING",
   "applicationId": "com.aistudio.caring.vxkmqp",
-  "latestVersion": "1.13",
-  "latestVersionCode": 14,
+  "latestVersion": "1.15",
+  "latestVersionCode": 16,
   "folder": "builds",
   "versions": [
+    {
+      "versionName": "1.15",
+      "versionCode": 16,
+      "date": "2026-12-16",
+      "title": "Guest & Phone Authentication, Instant Play & Lite Edition",
+      "variant": "debug",
+      "apk": "CARING-v1.15-code16-debug.apk",
+      "sizeBytes": 46760667,
+      "sha256": "6f0373b57bf51e834a0048666774e7484600108aa4f90a4bd68d5bae32af5b0f",
+      "liteApk": "CARING-Lite-v1.15-code16-debug.apk",
+      "liteSizeBytes": 33806628,
+      "liteSha256": "d4fb90491e1a01303ebbf88df7e3e1459ee7025607f5c9930826de73d7997002",
+      "modifications": [
+        "Added Play as Guest (anonymous login) to start spotting and collecting immediately.",
+        "Added mobile phone SMS authentication.",
+        "Introduced lightweight CARING Lite edition stripping offline TFLite models for low-end hardware."
+      ]
+    },
     {
       "versionName": "1.13",
       "versionCode": 14,

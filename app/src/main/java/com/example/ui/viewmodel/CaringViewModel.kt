@@ -202,14 +202,14 @@ class CaringViewModel(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
-            initialValue = false
+            initialValue = BuildConfig.IS_LITE_EDITION
         )
 
     val detectorMethod: StateFlow<DetectorMethod> = performancePreferences.detectorMethodFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
-            initialValue = DetectorMethod.CROP_ENSEMBLE_38
+            initialValue = DetectorMethod.ROBOFLOW_UNIVERSE
         )
 
     val githubRepo: StateFlow<String> = performancePreferences.githubRepoFlow

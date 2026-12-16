@@ -4,6 +4,30 @@ Every code modification or fix increments `versionCode` and `versionName` in `ap
 
 ---
 
+## v1.15 (Build 16) — 2026-12-16
+**Title:** Guest & Phone Authentication, Instant Play & Lite Edition  
+- **Full Debug APK:** `builds/CARING-v1.15-code16-debug.apk` (46,760,667 bytes, SHA-256: `6f0373b57bf51e834a0048666774e7484600108aa4f90a4bd68d5bae32af5b0f`)
+- **Lite Debug APK:** `builds/CARING-Lite-v1.15-code16-debug.apk` (33,806,628 bytes, SHA-256: `d4fb90491e1a01303ebbf88df7e3e1459ee7025607f5c9930826de73d7997002`)
+- **Full Release APK:** `builds/CARING-v1.15-code16-release.apk` (35,969,803 bytes, SHA-256: `70299e94d5a3dafb4f60041164fecad26c204d083a862a524275cafdbacc24d9`)
+- **Lite Release APK:** `builds/CARING-Lite-v1.15-code16-release.apk` (24,844,854 bytes, SHA-256: `1a67a20883a3bfcdf0107b45fbbe13316bb66683d874a98981c227ad213d86ac`)
+
+### Modifications
+- **Play as Guest:** Spotters can jump directly into camera spotting and garage collection without signing in upfront.
+- **Phone Number SMS Login:** Added mobile phone number international SMS verification code flow.
+- **CARING Lite Edition:** Strips on-device ML Kit TFLite models (~21 MB lighter), defaults Low-End performance optimizations ON, and provides a smaller, responsive APK for low-spec devices.
+- **Legacy Build Purge:** Purged legacy APKs from storage; all historic release details and titles are preserved in `README.md`.
+
+---
+
+## v1.14 (Build 15) — 2026-12-15
+**Title:** Roboflow Car AI & Startup Position Telemetry  
+
+### Modifications
+- **Roboflow Universe Car Make & Model Recognition:** Added strict `>= 0.80` confidence threshold gating with 800px / 80% JPEG uploads and Searchable Manual Car Picker.
+- **Startup Permissions & GPS Position:** Requests Camera and Coarse Location permissions right at launch, automatically applying resolved city and country to user profiles and camera catches.
+
+---
+
 ## v1.13 (Build 14) — 2026-12-15
 **Title:** Mission Reset Fixes, Direct Contact Email & In-App APK Export  
 **APK:** `builds/CARING-v1.13-code14-debug.apk` *(debug-signed, `< 50 MB` GitHub-syncable)*

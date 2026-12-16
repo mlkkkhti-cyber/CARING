@@ -27,6 +27,7 @@ internal data class MlKitLocalizedBox(
 internal object OnDeviceVehicleLocalizer {
 
     suspend fun detectVehicleBoxes(bitmap: Bitmap): List<MlKitLocalizedBox> = withContext(Dispatchers.Default) {
+        if (com.example.BuildConfig.IS_LITE_EDITION) return@withContext emptyList()
         if (bitmap.width < 32 || bitmap.height < 32) return@withContext emptyList()
         val options = ObjectDetectorOptions.Builder()
             .setDetectorMode(ObjectDetectorOptions.SINGLE_IMAGE_MODE)

@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
             val appCtx = applicationContext
             val prefs = remember { PerformancePreferences(appCtx) }
             val appTheme by prefs.appThemeFlow.collectAsStateWithLifecycle(initialValue = CaringAppTheme.OBSIDIAN_CRIMSON)
-            val lowEndMode by prefs.lowEndModeFlow.collectAsStateWithLifecycle(initialValue = false)
+            val lowEndMode by prefs.lowEndModeFlow.collectAsStateWithLifecycle(initialValue = BuildConfig.IS_LITE_EDITION)
 
             CaringTheme(appTheme = appTheme, lowEndMode = lowEndMode) {
                 Surface(

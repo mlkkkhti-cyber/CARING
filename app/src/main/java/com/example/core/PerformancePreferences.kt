@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.BuildConfig
 import com.example.ui.theme.CaringAppTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -84,11 +85,16 @@ class PerformancePreferences(private val context: Context) {
     }
 
     val lowEndModeFlow: Flow<Boolean> = context.caringPrefsDataStore.data.map { prefs ->
-        prefs[Keys.LOW_END_MODE] ?: false
+        prefs[Keys.LOW_END_MODE] ?: BuildConfig.IS_LITE_EDITION
     }
 
     val detectorMethodFlow: Flow<DetectorMethod> = context.caringPrefsDataStore.data.map { prefs ->
-        DetectorMethod.fromId(prefs[Keys.DETECTOR_METHOD])
+        val parsed = DetectorMethod.fromId(prefs[Keys.DETECTOR_METHOD])
+        if (BuildConfig.IS_LITE_EDITION && parsed == DetectorMethod.ML_KIT_HYBRID) {
+            DetectorMethod.ROBOFLOW_UNIVERSE
+        } else {
+            parsed
+        }
     }
 
     val githubRepoFlow: Flow<String> = context.caringPrefsDataStore.data.map { prefs ->

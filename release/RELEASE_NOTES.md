@@ -4,6 +4,20 @@ This directory holds official **non-debug (`release`)** APK builds of **CARING**
 
 ---
 
+## v1.15 (Build 16) — 2026-12-16
+- **Full Release APK:** `release/CARING-v1.15-code16-release.apk`
+  - Size: 35,969,803 bytes (~34.3 MB)
+  - SHA-256: `70299e94d5a3dafb4f60041164fecad26c204d083a862a524275cafdbacc24d9`
+- **Lite Release APK:** `release/CARING-Lite-v1.15-code16-release.apk`
+  - Size: 24,844,854 bytes (~23.7 MB, ~11.1 MB smaller)
+  - SHA-256: `1a67a20883a3bfcdf0107b45fbbe13316bb66683d874a98981c227ad213d86ac`
+- **Build Type:** `release` (non-debuggable, ARM `arm64-v8a` + `armeabi-v7a`, v2/v3 APK signed)
+- **Version Code:** `16`
+- **Version Name:** `1.15`
+- **Highlights:** Added anonymous Guest play (instant spotting and garage collection without account creation), mobile phone SMS authentication, and lightweight CARING Lite edition.
+
+---
+
 ## v1.13 (Build 14) — 2026-12-15
 - **APK:** `release/CARING-v1.13-code14-release.apk`
 - **Build Type:** `release` (non-debuggable, ARM `arm64-v8a` + `armeabi-v7a`, v2/v3 APK signed)

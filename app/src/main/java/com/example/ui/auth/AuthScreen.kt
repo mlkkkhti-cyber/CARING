@@ -29,6 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,6 +69,7 @@ import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.GraphiteBorder
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
+import com.example.ui.theme.PureWhiteBright
 import com.example.ui.theme.TitaniumMuted
 import com.example.ui.theme.TitaniumSilver
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -392,6 +395,47 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                             fontWeight = FontWeight.Bold
                         )
                     }
+                }
+
+                // Play as Guest Button
+                Button(
+                    onClick = {
+                        isLoading = true
+                        errorMessage = null
+                        scope.launch {
+                            try {
+                                Firebase.auth.signInAnonymously().await()
+                                isLoading = false
+                                onAuthSuccess()
+                            } catch (e: Exception) {
+                                isLoading = false
+                                errorMessage = e.localizedMessage ?: "Guest login failed."
+                            }
+                        }
+                    },
+                    enabled = !isLoading,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CrimsonRed.copy(alpha = 0.2f),
+                        contentColor = PureWhiteBright
+                    ),
+                    shape = RoundedCornerShape(999.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, CrimsonRed.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("guest_login_button")
+                ) {
+                    Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Default.Person,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "PLAY AS GUEST",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
 
                 Text(

@@ -40,6 +40,26 @@ data class AppReleaseEntry(
 
 private val appReleaseEntries = listOf(
     AppReleaseEntry(
+        versionName = "1.15",
+        versionCode = 16,
+        title = "Guest & Phone Authentication, Instant Play & Lite Edition",
+        changes = listOf(
+            "Added Play as Guest (anonymous authentication) allowing users to jump directly into vehicle spotting, camera captures, and garage collection instantly without signing in upfront.",
+            "Added Phone Number authentication with international SMS verification code delivery.",
+            "Published CARING v1.15 Full and Lite editions (debug & official release APKs), purged legacy builds, and consolidated all release details into project README."
+        )
+    ),
+    AppReleaseEntry(
+        versionName = "1.14",
+        versionCode = 15,
+        title = "Roboflow Car AI, Startup Position & CARING Lite Edition",
+        changes = listOf(
+            "Integrated the Roboflow Universe Car Make & Model Recognition API (strict 80% confidence threshold, 800px / 80% JPEG upload, 'Couldn't identify car — try a clearer angle' prompt, and Searchable Manual Car Picker fallback).",
+            "Updated launch flow to request Camera & Position permissions right at startup and automatically apply your resolved city, country, and GPS coordinates to new profiles and captures.",
+            "Launched CARING Lite (v1.14-lite): strips heavy offline ML Kit TFLite binaries, enables R8 code & resource shrinking, defaults Low-End performance optimizations ON, and reduces release APK size dramatically."
+        )
+    ),
+    AppReleaseEntry(
         versionName = "1.13",
         versionCode = 14,
         title = "Mission Reset Fixes, Direct Contact Email & In-App APK Export",
@@ -196,9 +216,10 @@ fun ReleaseNotesSection(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        val editionLabel = if (BuildConfig.IS_LITE_EDITION) " • CARING Lite" else ""
         SectionHeader(
             title = "App Version & Release Notes",
-            subtitle = "Installed: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
+            subtitle = "Installed: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})$editionLabel"
         )
 
         appReleaseEntries.forEach { entry ->

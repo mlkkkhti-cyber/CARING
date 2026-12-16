@@ -8,6 +8,10 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+val isLiteEdition = providers.gradleProperty("caringLite").orNull?.toBoolean() == true
+val baseVersionName = "1.15"
+val releaseVersionCode = 16
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -16,8 +20,10 @@ android {
     applicationId = "com.aistudio.caring.vxkmqp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 14
-    versionName = "1.13"
+    versionCode = releaseVersionCode
+    versionName = if (isLiteEdition) "$baseVersionName-lite" else baseVersionName
+    manifestPlaceholders["appLabel"] = if (isLiteEdition) "CARING Lite" else "@string/app_name"
+    buildConfigField("boolean", "IS_LITE_EDITION", "$isLiteEdition")
 
     fun readEnvSecret(key: String): String {
       val envFile = rootProject.file(".env")
@@ -63,6 +69,7 @@ android {
     release {
       isCrunchPngs = false
       isMinifyEnabled = false
+      isShrinkResources = false
       ndk {
         abiFilters += listOf("arm64-v8a", "armeabi-v7a")
       }
@@ -92,6 +99,14 @@ android {
   packaging {
     jniLibs {
       useLegacyPackaging = true
+      if (isLiteEdition) {
+        excludes += listOf("**/libmlkitcommonpipeline.so", "**/libimage_processing_util_jni.so")
+      }
+    }
+  }
+  if (isLiteEdition) {
+    androidResources {
+      ignoreAssetsPattern = "mlkit_odt_*"
     }
   }
   dependenciesInfo {
@@ -178,13 +193,14 @@ tasks.register<Copy>("archiveApkVersion") {
   group = "build"
   description = "Copies built debug/release APKs into root builds/ named by version."
   mustRunAfter("packageDebug", "packageRelease", "assembleDebug", "assembleRelease")
-  val vName = android.defaultConfig.versionName ?: "1.0"
-  val vCode = android.defaultConfig.versionCode ?: 1
+  val localEditionTag = if (isLiteEdition) "-Lite" else ""
+  val localBaseVer = baseVersionName
+  val localCode = releaseVersionCode
   from(layout.buildDirectory.dir("outputs/apk")) {
     include("debug/*.apk", "release/*.apk")
     eachFile {
       val variant = relativePath.segments.firstOrNull() ?: "apk"
-      path = "CARING-v${vName}-code${vCode}-${variant}.apk"
+      path = "CARING${localEditionTag}-v${localBaseVer}-code${localCode}-${variant}.apk"
     }
     includeEmptyDirs = false
   }
@@ -196,12 +212,13 @@ tasks.register<Copy>("publishOfficialRelease") {
   group = "build"
   description = "Publishes built official non-debug release APKs into root release/ named by version."
   mustRunAfter("packageRelease", "assembleRelease")
-  val vName = android.defaultConfig.versionName ?: "1.0"
-  val vCode = android.defaultConfig.versionCode ?: 1
+  val localEditionTag = if (isLiteEdition) "-Lite" else ""
+  val localBaseVer = baseVersionName
+  val localCode = releaseVersionCode
   from(layout.buildDirectory.dir("outputs/apk/release")) {
     include("*.apk")
     eachFile {
-      path = "CARING-v${vName}-code${vCode}-release.apk"
+      path = "CARING${localEditionTag}-v${localBaseVer}-code${localCode}-release.apk"
     }
     includeEmptyDirs = false
   }

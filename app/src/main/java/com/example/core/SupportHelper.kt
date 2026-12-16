@@ -47,6 +47,7 @@ object SupportHelper {
             }
             append("--- CARING Diagnostics ---\n")
             append("App: v").append(appVersionName).append(" (Build ").append(appVersionCode).append(")\n")
+            append("Edition: ").append(if (BuildConfig.IS_LITE_EDITION) "CARING Lite" else "CARING Full").append('\n')
             append("Build Type: ").append(if (BuildConfig.DEBUG) "Debug" else "Official Release").append('\n')
             append("Spotter: ").append(username.ifBlank { "Spotter" }).append('\n')
             if (userId.isNotBlank()) {
@@ -82,11 +83,16 @@ object SupportHelper {
     fun suggestedApkFileName(
         versionName: String = BuildConfig.VERSION_NAME,
         versionCode: Int = BuildConfig.VERSION_CODE,
-        isDebug: Boolean = BuildConfig.DEBUG
+        isDebug: Boolean = BuildConfig.DEBUG,
+        isLite: Boolean = BuildConfig.IS_LITE_EDITION
     ): String {
         val suffix = if (isDebug) "debug" else "release"
-        val cleanVer = versionName.trim().replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "1.0" }
-        return "CARING-v$cleanVer-code$versionCode-$suffix.apk"
+        val cleanVer = versionName.trim()
+            .removeSuffix("-lite")
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .ifBlank { "1.0" }
+        val editionTag = if (isLite || versionName.contains("lite", ignoreCase = true)) "-Lite" else ""
+        return "CARING${editionTag}-v$cleanVer-code$versionCode-$suffix.apk"
     }
 
     fun exportApkToDocumentUri(

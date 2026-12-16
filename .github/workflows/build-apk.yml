@@ -68,17 +68,24 @@ jobs:
             echo "key_password=$RAND_PW" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build Release APK
+      - name: Build Full & Lite Release APKs
         env:
           KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
           STORE_PASSWORD: ${{ steps.keystore.outputs.store_password }}
           KEY_PASSWORD: ${{ steps.keystore.outputs.key_password }}
-        run: ./gradlew :app:assembleRelease --no-daemon
-
-      - name: Stage Named APKs
         run: |
           mkdir -p out_apks
+          ./gradlew :app:assembleRelease --no-daemon
           cp app/build/outputs/apk/release/*.apk "out_apks/CARING-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}-release.apk"
+          ./gradlew :app:assembleRelease -PcaringLite=true --no-daemon
+          cp app/build/outputs/apk/release/*.apk "out_apks/CARING-Lite-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}-release.apk"
+          ./gradlew :app:assembleDebug -PcaringLite=true --no-daemon
+          cp app/build/outputs/apk/debug/*.apk "out_apks/CARING-Lite-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}-debug.apk"
+          cp out_apks/*.apk out_apks/ 2>/dev/null || true
+
+      - name: Stage Debug APK
+        run: |
+          ./gradlew :app:assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/*.apk "out_apks/CARING-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}-debug.apk"
           ls -lh out_apks/
 

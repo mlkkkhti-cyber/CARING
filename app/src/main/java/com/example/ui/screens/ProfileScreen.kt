@@ -1692,7 +1692,9 @@ fun ProfileScreen(
                                                 modifier = Modifier.padding(14.dp),
                                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                DetectorMethod.entries.forEach { method ->
+                                                DetectorMethod.entries
+                                                    .filter { !(BuildConfig.IS_LITE_EDITION && it == DetectorMethod.ML_KIT_HYBRID) }
+                                                    .forEach { method ->
                                                     val selected = detectorMethod == method
                                                     val apiConfigured = BuildConfig.CAR_VISION_API_URL.trim()
                                                         .let { it.startsWith("https://", true) || it.startsWith("http://", true) }
@@ -1805,7 +1807,11 @@ fun ProfileScreen(
                                                     Text("PERFORMANCE & GRAPHICS", style = MaterialTheme.typography.labelMedium, color = PureWhite)
                                                 }
                                                 Text(
-                                                    text = if (lowEndMode) "LOW-END ACTIVE" else "STANDARD",
+                                                    text = when {
+                                                        BuildConfig.IS_LITE_EDITION && lowEndMode -> "LITE EDITION"
+                                                        lowEndMode -> "LOW-END ACTIVE"
+                                                        else -> "STANDARD"
+                                                    },
                                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                                                     color = if (lowEndMode) EmeraldSuccess else palette.accent,
                                                     fontWeight = FontWeight.Bold
