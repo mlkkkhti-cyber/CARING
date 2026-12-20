@@ -13,7 +13,6 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.toBitmap
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.core.ZoomState
@@ -764,13 +763,21 @@ fun CameraSpotScreen(
                                     imageProxy.close()
                                 } else {
                                     lastLiveDetectionAt.set(now)
-                                    val frameBitmap = try {
+                                    val rotationDegrees = imageProxy.imageInfo.rotationDegrees
+                                    val rawFrameBitmap = try {
                                         imageProxy.toBitmap()
                                     } catch (e: Exception) {
                                         Log.w("CameraSpot", "Live frame conversion failed: ${e.message}")
                                         null
                                     } finally {
                                         imageProxy.close()
+                                    }
+                                    val frameBitmap = rawFrameBitmap?.let { raw ->
+                                        if (rotationDegrees == 0) raw else {
+                                            runCatching {
+                                                ImageProcessor.rotateBitmap(raw, rotationDegrees.toFloat()).also { raw.recycle() }
+                                            }.getOrElse { raw }
+                                        }
                                     }
                                     if (frameBitmap == null) {
                                         liveDetectionBusy.set(false)
