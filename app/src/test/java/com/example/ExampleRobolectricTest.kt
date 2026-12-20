@@ -393,7 +393,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `roboflow detector sorts predictions applies 80 percent threshold and maps make model`() {
+  fun `roboflow detector sorts predictions applies conservative 62 percent threshold and maps make model`() {
     val highJson = """
       {
         "image": { "width": 800, "height": 400 },
@@ -422,7 +422,7 @@ class ExampleRobolectricTest {
     val boundaryJson = """{"predictions":[{"class":"Porsche 911 GT3","confidence":0.80}]}"""
     assertTrue(com.example.data.ai.CarDetectorService.parseRoboflowResponse(boundaryJson) is com.example.data.ai.CarDetectionResult.Success)
 
-    val lowJson = """{"predictions":[{"class":"BMW M4","confidence":0.799}]}"""
+    val lowJson = """{"predictions":[{"class":"BMW M4","confidence":0.619}]}"""
     val lowRes = com.example.data.ai.CarDetectorService.parseRoboflowResponse(lowJson)
     assertTrue(lowRes is com.example.data.ai.CarDetectionResult.Unidentified)
     val unidentified = lowRes as com.example.data.ai.CarDetectionResult.Unidentified
