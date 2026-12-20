@@ -457,36 +457,131 @@ class VehicleRecognitionEngine(
         }
 
         val quality = qualityHint ?: ImageProcessor.assessPhotoQuality(bitmap)
-        return when (detectorMethod) {
-            DetectorMethod.ROBOFLOW_UNIVERSE -> analyzeWithRoboflow(bitmap, quality, onStageChanged)
-            DetectorMethod.CROP_ENSEMBLE_38 -> analyzeWithCropEnsemble(bitmap, quality, lowEndMode, onStageChanged)
-            DetectorMethod.ML_KIT_HYBRID -> analyzeWithMlKitHybrid(bitmap, quality, lowEndMode, onStageChanged)
-            DetectorMethod.BURST_FUSION -> analyzeWithBurstFusion(bitmap, burstBitmaps, quality, lowEndMode, onStageChanged)
-            DetectorMethod.MULTI_CROP_BADGE -> analyzeWithMultiCropBadge(bitmap, quality, lowEndMode, onStageChanged)
-            DetectorMethod.EXTERNAL_AUTO_VISION_API -> analyzeWithExternalAutoVision(bitmap, quality, lowEndMode, onStageChanged)
-            DetectorMethod.TURBO_LITE_35 -> analyzeSinglePass(
-                bitmap = bitmap,
-                quality = quality,
-                lowEndMode = lowEndMode,
-                primary = fallbackVisionModel,
-                fallback = primaryVisionModel,
-                allowZoomRefinement = false,
-                onStageChanged = onStageChanged
-            )
-            DetectorMethod.SINGLE_SHOT_HYDROGEN -> analyzeSinglePass(
-                bitmap = bitmap,
-                quality = quality,
-                lowEndMode = lowEndMode,
-                primary = primaryVisionModel,
-                fallback = fallbackVisionModel,
-                allowZoomRefinement = true,
-                onStageChanged = onStageChanged
-            )
+        return try {
+            when (detectorMethod) {
+                DetectorMethod.ROBOFLOW_UNIVERSE -> analyzeWithRoboflow(bitmap, quality, onStageChanged)
+                DetectorMethod.CROP_ENSEMBLE_38 -> analyzeWithCropEnsemble(bitmap, quality, lowEndMode, onStageChanged)
+                DetectorMethod.ML_KIT_HYBRID -> analyzeWithMlKitHybrid(bitmap, quality, lowEndMode, onStageChanged)
+                DetectorMethod.BURST_FUSION -> analyzeWithBurstFusion(bitmap, burstBitmaps, quality, lowEndMode, onStageChanged)
+                DetectorMethod.MULTI_CROP_BADGE -> analyzeWithMultiCropBadge(bitmap, quality, lowEndMode, onStageChanged)
+                DetectorMethod.EXTERNAL_AUTO_VISION_API -> analyzeWithExternalAutoVision(bitmap, quality, lowEndMode, onStageChanged)
+                DetectorMethod.TURBO_LITE_35 -> analyzeSinglePass(
+                    bitmap = bitmap,
+                    quality = quality,
+                    lowEndMode = lowEndMode,
+                    primary = fallbackVisionModel,
+                    fallback = primaryVisionModel,
+                    allowZoomRefinement = false,
+                    onStageChanged = onStageChanged
+                )
+                DetectorMethod.SINGLE_SHOT_HYDROGEN -> analyzeSinglePass(
+                    bitmap = bitmap,
+                    quality = quality,
+                    lowEndMode = lowEndMode,
+                    primary = primaryVisionModel,
+                    fallback = fallbackVisionModel,
+                    allowZoomRefinement = true,
+                    onStageChanged = onStageChanged
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isAppCheckFailure(e) || detectorMethod == DetectorMethod.ROBOFLOW_UNIVERSE) throw e
+            Log.w(TAG, "Firebase App Check rejected the AI request; switching to the independent vision provider.", e)
+            analyzeWithoutFirebase(bitmap, quality, onStageChanged)
         }
     }
 
     suspend fun detectViaRoboflow(bitmap: Bitmap): CarDetectionResult =
         carDetectorService.detectCar(bitmap)
+
+    private fun isAppCheckFailure(error: Throwable): Boolean {
+        var current: Throwable? = error
+        val seen = HashSet<Throwable>()
+        while (current != null && seen.add(current)) {
+            val message = current.message.orEmpty().lowercase()
+            if (
+                "app check" in message ||
+                "appcheck" in message ||
+                "invalid app check token" in message ||
+                "attestation token" in message
+            ) return true
+            current = current.cause
+        }
+        return false
+    }
+
+    /**
+     * Independent fallback path: Roboflow first, then a user-configured automotive
+     * REST endpoint. This path deliberately never calls Firebase AI again.
+     */
+    private suspend fun analyzeWithoutFirebase(
+        bitmap: Bitmap,
+        quality: PhotoQualityReport,
+        onStageChanged: (RecognitionStage) -> Unit
+    ): MultiVehicleAnalysis {
+        onStageChanged(RecognitionStage.DETECTION)
+        val roboflow = carDetectorService.detectCar(bitmap)
+        if (roboflow is CarDetectionResult.Success) {
+            onStageChanged(RecognitionStage.IDENTIFICATION)
+            val mapped = CarDetectorService.toMultiVehicleAnalysis(
+                success = roboflow,
+                photoCondition = "${quality.lightingCondition} • Roboflow fallback (${roboflow.confidencePercent}%)"
+            )
+            onStageChanged(RecognitionStage.COMPLETE)
+            return mapped.copy(
+                vehicles = mapped.vehicles.map { vehicle ->
+                    vehicle.copy(
+                        rarity = applyCatalogRarityFloor(
+                            vehicle.manufacturer, vehicle.model, vehicle.trim, vehicle.rarity
+                        )
+                    )
+                }
+            )
+        }
+
+        val externalConfigured = ExternalAutoVisionClient.isConfigured()
+        if (externalConfigured) {
+            when (val external = ExternalAutoVisionClient.recognizeVehicle(bitmap)) {
+                is ExternalVisionResult.Success -> {
+                    val finalized = finalizeAnalysis(
+                        photoCondition = "${quality.lightingCondition} • Independent Auto Vision API",
+                        subjectCategory = external.analysis.subjectCategory,
+                        presentFlag = true,
+                        rejection = "",
+                        rawCandidates = external.analysis.vehicles
+                    )
+                    if (hasConfirmedCar(finalized)) {
+                        onStageChanged(RecognitionStage.COMPLETE)
+                        return finalized
+                    }
+                }
+                is ExternalVisionResult.Failure -> {
+                    Log.w(TAG, "Independent Auto Vision API failed: ${external.reason}")
+                }
+                is ExternalVisionResult.Unconfigured -> Unit
+            }
+        }
+
+        val reason = when (roboflow) {
+            is CarDetectionResult.Error -> if (roboflow.isMissingApiKey) {
+                "Firebase App Check rejected the AI request. The independent Roboflow detector is not configured: add ROBOFLOW_API_KEY in the build secrets, or configure CAR_VISION_API_URL for your own vision endpoint. No car was saved."
+            } else {
+                "Firebase App Check rejected the AI request, and the independent Roboflow detector failed: ${roboflow.message}. No car was saved."
+            }
+            is CarDetectionResult.Unidentified ->
+                "The independent Roboflow detector could not confidently identify a vehicle (${roboflow.message}). No car was saved."
+            is CarDetectionResult.Success -> ""
+        }
+        return MultiVehicleAnalysis(
+            photoCondition = "${quality.lightingCondition} • Independent detector fallback",
+            isVehiclePresent = false,
+            vehicles = emptyList(),
+            subjectCategory = "Automobile",
+            rejectionReason = reason
+        )
+    }
 
     private suspend fun analyzeWithRoboflow(
         bitmap: Bitmap,
