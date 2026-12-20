@@ -875,7 +875,6 @@ class CaringRepository(
                 createdAt = com.google.firebase.Timestamp.now(),
                 updatedAt = com.google.firebase.Timestamp.now()
             )
-            _localGarageFlow.value = listOf(localSighting) + _localGarageFlow.value.filter { it.id != sightingId }
             val updatedUser = user.copy(
                 xp = newXp,
                 coins = user.coins + coinsAwarded,
@@ -894,15 +893,12 @@ class CaringRepository(
                 streakFreezes = streakTransition.remainingFreezes,
                 claimedBountyDay = if (isBountyHit) todayUtc else user.claimedBountyDay
             )
+            // Commit the secured Firebase write before publishing optimistic local success.
+            // An invalid App Check token must never make a failed save look successful.
+            batch.commit().await()
+            _localGarageFlow.value = listOf(localSighting) + _localGarageFlow.value.filter { it.id != sightingId }
             _localUserFlow.value = updatedUser
 
-            if (auth.currentUser != null) {
-                try {
-                    batch.commit().await()
-                } catch (e: Exception) {
-                    Log.w("CaringRepo", "Failed to commit batch to Firestore: ${e.message}")
-                }
-            }
             Result.success(
                 SightingSubmissionOutcome(
                     xpAwarded = xpAwarded,
