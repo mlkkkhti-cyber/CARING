@@ -250,6 +250,73 @@ class ExampleUnitTest {
   }
 
   @Test
+  fun aiConfidenceIsCappedByVisibleEvidenceDistanceAndContradictions() {
+    val engine = VehicleRecognitionEngine()
+
+    val sparseEvidence = engine.finalizeAnalysis(
+      photoCondition = "Daylight",
+      subjectCategory = "Automobile",
+      presentFlag = true,
+      rejection = "",
+      rawCandidates = listOf(
+        sampleCandidate().copy(
+          visualEvidence = listOf("Visible grille"),
+          uncertaintyNotes = ""
+        )
+      )
+    ).vehicles.first()
+    assertTrue(sparseEvidence.manufacturerConfidence <= 62)
+    assertTrue(sparseEvidence.modelConfidence <= 62)
+
+    val distantSubject = engine.finalizeAnalysis(
+      photoCondition = "Daylight",
+      subjectCategory = "Automobile",
+      presentFlag = true,
+      rejection = "",
+      rawCandidates = listOf(
+        sampleCandidate(
+          box = BoundingBoxNorm(300, 300, 420, 420)
+        ).copy(
+          visualEvidence = listOf("Quad exhaust tips", "Distinctive rear diffuser", "G82 tail lamps", "Competition wheels"),
+          generation = "G82",
+          generationConfidence = 95
+        )
+      )
+    ).vehicles.first()
+    assertTrue(distantSubject.modelConfidence <= 52)
+
+    val unverifiedGeneration = engine.finalizeAnalysis(
+      photoCondition = "Daylight",
+      subjectCategory = "Automobile",
+      presentFlag = true,
+      rejection = "",
+      rawCandidates = listOf(
+        sampleCandidate().copy(
+          generation = "Unverified",
+          generationConfidence = 95,
+          visualEvidence = listOf("Quad exhaust tips", "Distinctive rear diffuser", "G82 tail lamps")
+        )
+      )
+    ).vehicles.first()
+    assertTrue(unverifiedGeneration.generationConfidence <= 25)
+
+    val badgeMismatch = engine.finalizeAnalysis(
+      photoCondition = "Daylight",
+      subjectCategory = "Automobile",
+      presentFlag = true,
+      rejection = "",
+      rawCandidates = listOf(
+        sampleCandidate().copy(
+          badgeMismatchWarning = "Badge does not match visible exhaust hardware",
+          variantConfidence = 95
+        )
+      )
+    ).vehicles.first()
+    assertTrue(badgeMismatch.modelConfidence <= 55)
+    assertTrue(badgeMismatch.variantConfidence <= 55)
+  }
+
+  @Test
   fun dailyBountyStreaksCraftingPaintAndValueHistoryWork() {
     val bountyA = GameCatalog.dailyBountyEntry("2026-12-13")
     val bountyB = GameCatalog.dailyBountyEntry("2026-12-13")
