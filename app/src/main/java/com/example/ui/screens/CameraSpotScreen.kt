@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.util.Log
+import android.os.SystemClock
 import android.view.ViewGroup
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -11,6 +12,8 @@ import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.toBitmap
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.core.ZoomState
@@ -152,6 +155,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 import kotlin.math.abs
 
@@ -231,6 +237,7 @@ fun CameraSpotScreen(
     val lowEndMode = LocalLowEndMode.current
     val palette = LocalCaringPalette.current
     val uiScope = rememberCoroutineScope()
+    val liveDetector = remember { CarDetectorService() }
     val weeklyLimitReached = weeklyCaptureCount >= weeklyCaptureLimit
 
     var cameraError by remember { mutableStateOf<String?>(null) }
@@ -303,7 +310,13 @@ fun CameraSpotScreen(
     if (captureState.isAnalyzing && captureState.activeBitmap != null) {
         PhotoScanOverlay(
             bitmap = captureState.activeBitmap,
-            statusLabel = "S C A N N I N G . . .",
+            statusLabel = when (captureState.currentStage) {
+                RecognitionStage.PREPROCESSING -> "PREPARING PHOTO..."
+                RecognitionStage.DETECTION -> "FINDING VEHICLES..."
+                RecognitionStage.IDENTIFICATION -> "IDENTIFYING MAKE & MODEL..."
+                RecognitionStage.COMPLETE -> "SCAN COMPLETE"
+                null -> "SCANNING..."
+            },
             onCancel = onResetCapture
         )
         return
@@ -452,7 +465,7 @@ fun CameraSpotScreen(
                         )
                         if (captureState.unidentifiedTopGuess != null) {
                             Text(
-                                text = "Closest prediction: ${captureState.unidentifiedTopGuess} (${captureState.unidentifiedTopConfidence ?: 0}% — below 80% threshold)",
+                                text = "Closest prediction: ${captureState.unidentifiedTopGuess} (${captureState.unidentifiedTopConfidence ?: 0}% confidence)",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TitaniumSilver
                             )
@@ -544,6 +557,11 @@ fun CameraSpotScreen(
     var lensToggleCount by remember { mutableIntStateOf(0) }
     var lastHandledTrigger by remember { mutableIntStateOf(shutterTrigger) }
     var burstProgress by remember { mutableIntStateOf(0) }
+    var liveDetectionEnabled by remember { mutableStateOf(true) }
+    var liveDetectionStatus by remember { mutableStateOf("LIVE AI READY") }
+    var liveDetectionResult by remember { mutableStateOf("") }
+    val liveDetectionBusy = remember { AtomicBoolean(false) }
+    val lastLiveDetectionAt = remember { AtomicLong(0L) }
 
     // Camera Zoom & Focus telemetry state
     var minZoomRatio by remember { mutableFloatStateOf(1f) }
@@ -707,7 +725,7 @@ fun CameraSpotScreen(
                 }
             }
 
-            DisposableEffect(lifecycleOwner, useFrontCamera, flashOn, lensToggleCount) {
+            DisposableEffect(lifecycleOwner, useFrontCamera, flashOn, lensToggleCount, liveDetectionEnabled) {
                 val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
                 val executor = ContextCompat.getMainExecutor(context)
                 var provider: ProcessCameraProvider? = null
@@ -732,7 +750,69 @@ fun CameraSpotScreen(
                         imageCapture = capture
                         val selector = if (useFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
                         provider?.unbindAll()
-                        boundCamera = provider?.bindToLifecycle(lifecycleOwner, selector, preview, capture)
+                        val analysisExecutor = Executors.newSingleThreadExecutor()
+                        val analysis = ImageAnalysis.Builder()
+                            .setTargetResolution(android.util.Size(640, 480))
+                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                            .build()
+                        if (liveDetectionEnabled && !useFrontCamera && liveDetector.isConfigured()) {
+                            analysis.setAnalyzer(analysisExecutor) { imageProxy ->
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - lastLiveDetectionAt.get() < 2_800L || !liveDetectionBusy.compareAndSet(false, true)) {
+                                    imageProxy.close()
+                                } else {
+                                    lastLiveDetectionAt.set(now)
+                                    val frameBitmap = try {
+                                        imageProxy.toBitmap()
+                                    } catch (e: Exception) {
+                                        Log.w("CameraSpot", "Live frame conversion failed: ${e.message}")
+                                        null
+                                    } finally {
+                                        imageProxy.close()
+                                    }
+                                    if (frameBitmap == null) {
+                                        liveDetectionBusy.set(false)
+                                    } else {
+                                        uiScope.launch {
+                                            liveDetectionStatus = "ANALYZING FRAME"
+                                            try {
+                                                when (val result = liveDetector.detectCar(frameBitmap)) {
+                                                    is com.example.data.ai.CarDetectionResult.Success -> {
+                                                        liveDetectionStatus = "VEHICLE DETECTED"
+                                                        liveDetectionResult = "${result.detectedCarName} • ${result.confidencePercent}%"
+                                                    }
+                                                    is com.example.data.ai.CarDetectionResult.Unidentified -> {
+                                                        liveDetectionStatus = "SEARCHING FOR VEHICLE"
+                                                        liveDetectionResult = result.topCandidateName?.let { "$it • ${result.topConfidencePercent ?: 0}%" }.orEmpty()
+                                                    }
+                                                    is com.example.data.ai.CarDetectionResult.Error -> {
+                                                        liveDetectionStatus = if (result.isMissingApiKey) "ROBOFLOW KEY REQUIRED" else "LIVE AI UNAVAILABLE"
+                                                        liveDetectionResult = result.message
+                                                    }
+                                                }
+                                            } catch (e: Exception) {
+                                                liveDetectionStatus = "LIVE AI RETRYING"
+                                                liveDetectionResult = e.localizedMessage.orEmpty()
+                                            } finally {
+                                                runCatching { frameBitmap.recycle() }
+                                                liveDetectionBusy.set(false)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            liveDetectionStatus = "LIVE AI ACTIVE"
+                        } else {
+                            liveDetectionStatus = when {
+                                useFrontCamera -> "SWITCH TO REAR CAMERA FOR LIVE AI"
+                                liveDetectionEnabled && !liveDetector.isConfigured() -> "ROBOFLOW KEY REQUIRED"
+                                else -> "LIVE AI PAUSED"
+                            }
+                            liveDetectionResult = if (liveDetectionEnabled && !liveDetector.isConfigured()) {
+                                "Add ROBOFLOW_API_KEY to enable live vehicle recognition."
+                            } else ""
+                        }
+                        boundCamera = provider?.bindToLifecycle(lifecycleOwner, selector, preview, capture, analysis)
                     } catch (e: Exception) {
                         Log.e("CameraSpot", "CameraX bind failed", e)
                         cameraError = "Camera preview unavailable. Use Upload below."
@@ -743,6 +823,7 @@ fun CameraSpotScreen(
                     imageCapture = null
                     boundCamera = null
                     runCatching { provider?.unbindAll() }
+                    runCatching { analysisExecutor.shutdown() }
                 }
             }
 
@@ -1070,6 +1151,39 @@ fun CameraSpotScreen(
             }
         }
 
+        // Live AI recognition status and one-tap pause/resume control.
+        if (hasCameraPermission) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = ObsidianBlack.copy(alpha = 0.84f),
+                border = BorderStroke(1.dp, if (liveDetectionStatus == "VEHICLE DETECTED") EmeraldSuccess else palette.border),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 190.dp, start = 20.dp, end = 20.dp)
+                    .fillMaxWidth(0.88f)
+                    .testTag("live_ai_status_panel")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = "Live AI scanner", tint = if (liveDetectionEnabled) palette.accentBright else TitaniumMuted, modifier = Modifier.size(17.dp))
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(liveDetectionStatus, style = MaterialTheme.typography.labelSmall, color = if (liveDetectionStatus == "VEHICLE DETECTED") EmeraldSuccess else PureWhiteBright, fontWeight = FontWeight.Bold)
+                        Text(liveDetectionResult.ifBlank { "Point the rear camera at a car" }, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = TitaniumSilver, maxLines = 2)
+                    }
+                    TextButton(onClick = {
+                        liveDetectionEnabled = !liveDetectionEnabled
+                        liveDetectionStatus = if (liveDetectionEnabled) "STARTING LIVE AI" else "LIVE AI PAUSED"
+                        if (!liveDetectionEnabled) liveDetectionResult = ""
+                    }) {
+                        Text(if (liveDetectionEnabled) "PAUSE" else "START", color = palette.accentBright, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
         // Focus Mode & Active Detector Method Telemetry Strip
         if (hasCameraPermission) {
             Row(
@@ -1133,7 +1247,7 @@ fun CameraSpotScreen(
                     border = BorderStroke(1.dp, palette.border)
                 ) {
                     Text(
-                        text = if (burstProgress > 0) "BURST $burstProgress/3" else detectorMethod.badgeLabel,
+                        text = if (burstProgress > 0) "BURST $burstProgress/3" else if (liveDetectionEnabled) "LIVE AI • ${detectorMethod.badgeLabel}" else detectorMethod.badgeLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                         color = if (burstProgress > 0) palette.accentBright else TitaniumSilver,
                         fontWeight = FontWeight.Bold,
