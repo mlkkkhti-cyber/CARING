@@ -314,6 +314,7 @@ fun CameraSpotScreen(
                 RecognitionStage.PREPROCESSING -> "PREPARING PHOTO..."
                 RecognitionStage.DETECTION -> "FINDING VEHICLES..."
                 RecognitionStage.IDENTIFICATION -> "IDENTIFYING MAKE & MODEL..."
+                RecognitionStage.WEB_RESEARCH -> "RESEARCHING VEHICLE DETAILS..."
                 RecognitionStage.COMPLETE -> "SCAN COMPLETE"
                 null -> "SCANNING..."
             },

@@ -54,8 +54,12 @@ jobs:
       - name: Extract version metadata
         id: meta
         run: |
-          VNAME=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
-          VCODE=$(grep -m1 'versionCode' app/build.gradle.kts | sed -E 's/[^0-9]//g')
+          VNAME=$(sed -nE 's/^[[:space:]]*val baseVersionName = "([^"]+)".*/\1/p' app/build.gradle.kts | head -n1)
+          VCODE=$(sed -nE 's/^[[:space:]]*val releaseVersionCode = ([0-9]+).*/\1/p' app/build.gradle.kts | head -n1)
+          if [ -z "$VNAME" ] || [ -z "$VCODE" ]; then
+            echo "Could not read app version metadata from app/build.gradle.kts" >&2
+            exit 1
+          fi
           echo "version_name=${VNAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VCODE}" >> "$GITHUB_OUTPUT"
 
