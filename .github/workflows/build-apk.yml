@@ -36,6 +36,18 @@ jobs:
       - name: Ensure Gradle wrapper is executable
         run: chmod +x gradlew || true
 
+      - name: Generate Android debug keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
       - name: Extract version metadata
         id: meta
         run: |
@@ -83,7 +95,6 @@ jobs:
           cp app/build/outputs/apk/release/*.apk "out_apks/CARING-Lite-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}-release.apk"
           ./gradlew :app:assembleDebug -PcaringLite=true --no-daemon
           cp app/build/outputs/apk/debug/*.apk "out_apks/CARING-Lite-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}-debug.apk"
-          cp out_apks/*.apk out_apks/ 2>/dev/null || true
 
       - name: Stage Debug APK
         run: |
