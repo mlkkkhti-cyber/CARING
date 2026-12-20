@@ -1193,6 +1193,7 @@ fun CameraSpotScreen(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(liveDetectionStatus, style = MaterialTheme.typography.labelSmall, color = if (liveDetectionStatus == "VEHICLE DETECTED") EmeraldSuccess else PureWhiteBright, fontWeight = FontWeight.Bold)
                         Text(liveDetectionResult.ifBlank { "Point the rear camera at a car" }, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = TitaniumSilver, maxLines = 2)
+                        Text("Live frames are sent to Roboflow while this is enabled.", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = TitaniumMuted, maxLines = 1)
                     }
                     TextButton(onClick = {
                         liveDetectionEnabled = !liveDetectionEnabled
