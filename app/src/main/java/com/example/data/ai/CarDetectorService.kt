@@ -78,7 +78,7 @@ internal data class ParsedRoboflowVehicleLabel(
  * https://detect.roboflow.com/car-make-and-model-recognition/2
  *
  * Enforces off-main-thread execution, ~800px / 80% JPEG Base64 encoding (Base64.NO_WRAP),
- * and a strict 0.80 confidence abstention threshold.
+ * and a conservative 0.62 confidence abstention threshold; low-confidence matches remain subject to spotter review.
  */
 class CarDetectorService(
     private val defaultApiKey: String = DEFAULT_ROBOFLOW_API_KEY,
@@ -215,7 +215,7 @@ class CarDetectorService(
     companion object {
         const val ROBOFLOW_ENDPOINT_BASE = "https://detect.roboflow.com/car-make-and-model-recognition/2"
         const val CONTENT_TYPE_FORM_URLENCODED = "application/x-www-form-urlencoded"
-        const val CONFIDENCE_THRESHOLD = 0.80
+        const val CONFIDENCE_THRESHOLD = 0.62
         const val MAX_IMAGE_DIMENSION = 800
         const val JPEG_QUALITY = 80
         const val UNIDENTIFIED_MESSAGE = "Couldn't identify car — try a clearer angle"
