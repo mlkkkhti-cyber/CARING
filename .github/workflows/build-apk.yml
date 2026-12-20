@@ -36,17 +36,20 @@ jobs:
       - name: Ensure Gradle wrapper is executable
         run: chmod +x gradlew || true
 
-      - name: Generate Android debug keystore
+      - name: Generate and verify Android debug keystore
         run: |
-          if [ ! -f debug.keystore ]; then
+          KEYSTORE="$GITHUB_WORKSPACE/debug.keystore"
+          if [ ! -f "$KEYSTORE" ]; then
             keytool -genkeypair -v \
-              -keystore debug.keystore \
+              -keystore "$KEYSTORE" \
               -storepass android \
               -alias androiddebugkey \
               -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
+          test -s "$KEYSTORE"
+          keytool -list -keystore "$KEYSTORE" -storepass android -alias androiddebugkey
 
       - name: Extract version metadata
         id: meta
