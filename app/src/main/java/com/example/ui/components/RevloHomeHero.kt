@@ -176,8 +176,7 @@ fun RevloHomeHero(
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        "THE STREETS
-ARE YOUR GARAGE.",
+                        "THE STREETS\nARE YOUR GARAGE.",
                         color = Color.White,
                         fontSize = 22.sp,
                         lineHeight = 25.sp,
