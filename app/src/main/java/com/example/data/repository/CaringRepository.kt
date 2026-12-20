@@ -4,7 +4,6 @@ import android.content.Context
 import com.example.R
 import com.example.core.OperationType
 import com.example.core.handleFirestoreError
-import com.example.data.ai.VehicleRecognitionEngine
 import com.example.data.model.AiFeedback
 import com.example.data.model.AntiCheatAppeal
 import com.example.data.model.Crew
@@ -37,6 +36,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+
+private fun isGenericOrBlankName(raw: String): Boolean {
+    val clean = raw.trim().lowercase(Locale.US)
+    return clean.isEmpty() || clean in setOf("unknown", "unidentified", "car", "vehicle", "automobile", "n/a", "none")
+}
 
 data class SightingSubmissionRequest(
     val manufacturer: String,
@@ -427,13 +431,17 @@ class CaringRepository(
             return@flow
         }
         val path = "discover_feed"
+        val baseQuery = db.collection(path)
+            .whereEqualTo("publicPost", true)
+            .limit(MAX_DISCOVER_FETCH)
         emitAll(
-            db.collection(path)
-                .whereEqualTo("publicPost", true)
+            baseQuery
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(DiscoverPost::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .filter { it.isDevelopedPost() }
                         .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                        .take(MAX_DISCOVER_VISIBLE)
                 }
                 .catch { error ->
                     val fsErr = generateSequence(error) { it.cause }
@@ -596,8 +604,8 @@ class CaringRepository(
         isDuplicateImage: Boolean
     ): Result<SightingSubmissionOutcome> {
         val uid = requireUserId()
-        if (VehicleRecognitionEngine.isGenericOrBlank(req.manufacturer) ||
-            VehicleRecognitionEngine.isGenericOrBlank(req.model)
+        if (isGenericOrBlankName(req.manufacturer) ||
+            isGenericOrBlankName(req.model)
         ) {
             return Result.failure(IllegalArgumentException("No car detected — a valid make and model are required."))
         }
@@ -776,35 +784,8 @@ class CaringRepository(
                 )
             )
 
-            if (req.shareToDiscover && !flagged) {
-                val postRef = db.collection("discover_feed").document(sightingId)
-                batch.set(
-                    postRef,
-                    mapOf(
-                        "authorId" to uid,
-                        "authorUsername" to user.username.take(30).ifBlank { "Spotter" },
-                        "authorTitle" to user.activeTitle.take(40).ifBlank { "Street Spotter" },
-                        "manufacturer" to req.manufacturer.trim().take(60).ifBlank { "Unknown" },
-                        "model" to req.model.trim().take(80).ifBlank { "Unknown" },
-                        "generation" to req.generation.trim().take(60).ifBlank { "Unverified" },
-                        "yearEstimate" to req.yearEstimate.trim().take(30).ifBlank { "Unknown" },
-                        "trim" to req.trim.trim().take(80).ifBlank { "Standard" },
-                        "rarity" to req.rarity.label,
-                        "paintColor" to req.paintColor.trim().take(60),
-                        "photoBase64" to req.photoBase64.take(440_000),
-                        "perceptualHash" to req.perceptualHash.take(64),
-                        "locationCity" to req.locationCity.take(60),
-                        "locationCountry" to req.locationCountry.take(60),
-                        "latitude" to req.latitude,
-                        "longitude" to req.longitude,
-                        "likesCount" to 0L,
-                        "commentsCount" to 0L,
-                        "publicPost" to true,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-            }
+            // Discover Feed now showcases ONLY developed Studio Hero cars to keep the feed fast and crash-free
+            // under heavy concurrent play. Vehicles are published automatically in saveDevelopedCarRender().
 
             if (!flagged && user.crewId.isNotBlank()) {
                 val crewRef = db.collection("crews").document(user.crewId)
@@ -964,8 +945,8 @@ class CaringRepository(
         researchSources: String
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        if (VehicleRecognitionEngine.isGenericOrBlank(manufacturer) ||
-            VehicleRecognitionEngine.isGenericOrBlank(model)
+        if (isGenericOrBlankName(manufacturer) ||
+            isGenericOrBlankName(model)
         ) {
             return Result.failure(IllegalArgumentException("No car detected in uploaded image — not added to Garage."))
         }
@@ -1015,7 +996,7 @@ class CaringRepository(
 
     suspend fun saveDevelopedCarRender(
         user: PrivateUser,
-        sightingId: String,
+        sighting: VehicleSighting,
         studioPhotoBase64: String,
         costCoins: Long = GameCatalog.DEVELOP_CAR_COST_COINS
     ): Result<Unit> {
@@ -1026,7 +1007,9 @@ class CaringRepository(
         if (user.coins < costCoins) {
             return Result.failure(IllegalStateException("Insufficient coins ($costCoins Coins required)."))
         }
+        val sightingId = sighting.id
         val garagePath = "users/$uid/garage/$sightingId"
+        val cleanStudio = studioPhotoBase64.take(440_000)
         return try {
             val batch = db.batch()
             batch.update(
@@ -1039,10 +1022,42 @@ class CaringRepository(
             batch.update(
                 db.document(garagePath),
                 mapOf(
-                    "studioPhotoBase64" to studioPhotoBase64.take(440_000),
+                    "studioPhotoBase64" to cleanStudio,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
+            // Showcase developed studio cars in the public Discover Feed (uses dedicated doc ID so rules allow create)
+            if (user.publicGarage) {
+                val postId = "${DiscoverPost.DEVELOPED_POST_ID_PREFIX}$sightingId".take(128)
+                val taggedHash = (DiscoverPost.DEVELOPED_HASH_PREFIX + sighting.perceptualHash.ifBlank { "studio01" }).take(64)
+                val postRef = db.collection("discover_feed").document(postId)
+                batch.set(
+                    postRef,
+                    mapOf(
+                        "authorId" to uid,
+                        "authorUsername" to user.username.take(30).ifBlank { "Spotter" },
+                        "authorTitle" to user.activeTitle.take(40).ifBlank { "Street Spotter" },
+                        "manufacturer" to sighting.manufacturer.trim().take(60).ifBlank { "Unknown" },
+                        "model" to sighting.model.trim().take(80).ifBlank { "Unknown" },
+                        "generation" to sighting.generation.trim().take(60).ifBlank { "Unverified" },
+                        "yearEstimate" to sighting.yearEstimate.trim().take(30).ifBlank { "Unknown" },
+                        "trim" to sighting.trim.trim().take(80).ifBlank { "Standard" },
+                        "rarity" to RarityTier.fromLabel(sighting.rarity).label,
+                        "paintColor" to sighting.paintColor.trim().take(60),
+                        "photoBase64" to cleanStudio,
+                        "perceptualHash" to taggedHash,
+                        "locationCity" to sighting.locationCity.take(60),
+                        "locationCountry" to sighting.locationCountry.take(60),
+                        "latitude" to sighting.latitude,
+                        "longitude" to sighting.longitude,
+                        "likesCount" to 0L,
+                        "commentsCount" to 0L,
+                        "publicPost" to true,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
             batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -1121,6 +1136,13 @@ class CaringRepository(
         if (auth.currentUser == null) return Result.success(Unit)
         return try {
             db.document(path).delete().await()
+            runCatching { db.collection("discover_feed").document(sightingId).delete().await() }
+            runCatching {
+                db.collection("discover_feed")
+                    .document("${DiscoverPost.DEVELOPED_POST_ID_PREFIX}$sightingId".take(128))
+                    .delete()
+                    .await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1713,5 +1735,10 @@ class CaringRepository(
             handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
         }
+    }
+
+    companion object {
+        private const val MAX_DISCOVER_FETCH = 60L
+        private const val MAX_DISCOVER_VISIBLE = 25
     }
 }

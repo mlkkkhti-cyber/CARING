@@ -53,11 +53,13 @@ import com.example.ui.theme.TitaniumSilver
 
 enum class ShopCategoryFilter(val label: String, val categoryKey: String?) {
     ALL("ALL", null),
+    BANNERS("BANNERS", "Background"),
+    PFPS("PFPs", "ProPfp"),
+    FLOORS("FLOORS", "ProFloor"),
     CARD_HOLDERS("HOLDERS", "CardHolder"),
     APP_THEMES("THEMES", "AppTheme"),
     CARD_SKINS("SKINS", "CardSkin"),
     FRAMES("FRAMES", "Frame"),
-    BANNERS("BANNERS", "Background"),
     TITLES("TITLES", "Title")
 }
 

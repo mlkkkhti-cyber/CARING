@@ -64,6 +64,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,6 +96,7 @@ import com.example.ui.components.MachinedActionButton
 import com.example.ui.components.MachinedIconButton
 import com.example.ui.components.MachinedIconSizes
 import com.example.ui.components.MachinedPanel
+import com.example.ui.components.MachinedPillButton
 import com.example.ui.components.MachinedToolbarButton
 import com.example.ui.components.RaritySegmentMeter
 import com.example.ui.components.SegmentedCapsuleTabs
@@ -163,10 +165,20 @@ fun RivalsScreen(
     var searchQuery by remember { mutableStateOf("") }
     var showSearchField by remember { mutableStateOf(false) }
     var activeCommentPost by remember { mutableStateOf<DiscoverPost?>(null) }
+    val rivalsContext = androidx.compose.ui.platform.LocalContext.current
+    val rivalsPrefs = remember(rivalsContext) { com.example.core.FeaturePrefs.getInstance(rivalsContext) }
+    val rivalsProState by rivalsPrefs.state.collectAsState()
+    val dataSaverActive = remember(rivalsContext, rivalsProState.wifiOnlyHd, rivalsProState.autoLowRamScale) {
+        rivalsProState.wifiOnlyHd && !com.example.core.TrustAndSafetyEngine.isOnWifi(rivalsContext)
+    }
+    var showHeatmapDialog by remember { mutableStateOf(false) }
 
     val posts = (discoverState as? DataUiState.Success)?.data.orEmpty()
     val profiles = (leaderboardState as? DataUiState.Success)?.data.orEmpty()
     val crews = (crewsState as? DataUiState.Success)?.data.orEmpty()
+    val districtPair = remember(currentUser, posts) {
+        com.example.core.WrappedStatsEngine.districtLeaderName(currentUser, posts)
+    }
 
     val filteredPosts = remember(posts, regionFilter, currentUser) {
         when (regionFilter) {
@@ -248,17 +260,6 @@ fun RivalsScreen(
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (activeTab == RivalsTab.FEED) {
-                        MachinedIconButton(onClick = { showEncyclopediaModal = true }) {
-                            Icon(
-                                imageVector = Icons.Outlined.Language,
-                                contentDescription = "Live Web Spec Encyclopedia",
-                                tint = palette.accent,
-                                modifier = Modifier.size(MachinedIconSizes.Toolbar)
-                            )
-                        }
-                    }
-
                     Box {
                         MachinedToolbarButton(
                             onClick = { showRegionMenu = true },
@@ -288,11 +289,105 @@ fun RivalsScreen(
 
         when (activeTab) {
             RivalsTab.FEED -> {
-                if (discoverState is DataUiState.Loading) {
-                    item {
-                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = palette.accent)
+                // Quick Feed Scope Toggle (Global / Following) + Data Saver pill
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MachinedPillButton(
+                            text = "GLOBAL",
+                            selected = regionFilter == "Global",
+                            onClick = { regionFilter = "Global" }
+                        )
+                        MachinedPillButton(
+                            text = "FOLLOWING",
+                            selected = regionFilter == "Friends",
+                            onClick = { regionFilter = "Friends" }
+                        )
+                        if (dataSaverActive) {
+                            Spacer(Modifier.weight(1f))
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = palette.surfaceElevated,
+                                border = BorderStroke(1.dp, EmeraldSuccess.copy(alpha = 0.65f))
+                            ) {
+                                Text(
+                                    "DATA SAVER",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                    color = EmeraldSuccess,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
                         }
+                    }
+                }
+
+                // King of the District + Heatmap Launcher
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        com.example.ui.components.LiveHuntPill(
+                            label = "KING OF ${districtPair.first.uppercase()}: ${districtPair.second}",
+                            accent = RarityLegendary,
+                            onClick = { showHeatmapDialog = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = palette.surfaceElevated,
+                            border = BorderStroke(1.dp, CyanTelemetry.copy(alpha = 0.6f)),
+                            modifier = Modifier.tactilePress { showHeatmapDialog = true }
+                        ) {
+                            Text("HEATMAP", style = MaterialTheme.typography.labelSmall, color = CyanTelemetry, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                        }
+                    }
+                }
+
+                // Spot of the Day Hero Banner (now interactive!)
+                val todayKey = com.example.data.model.GameCatalog.currentUtcDayKey()
+                val sotdPost = posts.firstOrNull { rivalsProState.spotOfTheDayDayKey == todayKey && it.id == rivalsProState.spotOfTheDayPostId }
+                    ?: posts.maxByOrNull { it.likesCount }
+                if (sotdPost != null) {
+                    val isVotedHero = rivalsProState.spotOfTheDayDayKey == todayKey && rivalsProState.spotOfTheDayPostId == sotdPost.id
+                    item {
+                        MachinedPanel(
+                            cornerRadius = 16.dp,
+                            borderColor = RarityLegendary.copy(alpha = if (isVotedHero) 0.95f else 0.55f),
+                            onClick = { rivalsPrefs.voteSpotOfDay(sotdPost.id) },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("SPOT OF THE DAY", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = RarityLegendary, fontWeight = FontWeight.Black)
+                                    Text("${sotdPost.manufacturer} ${sotdPost.model} • ${sotdPost.authorUsername}", style = MaterialTheme.typography.bodySmall, color = PureWhiteBright, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Text(
+                                    if (isVotedHero) "VOTED ★" else "TAP TO VOTE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isVotedHero) RarityLegendary else CyanTelemetry,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (discoverState is DataUiState.Loading) {
+                    items(2) {
+                        com.example.ui.components.SkeletonShimmerCard(
+                            height = 280.dp,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
                     }
                 } else if (filteredPosts.isEmpty()) {
                     item {
@@ -307,9 +402,9 @@ fun RivalsScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("NO SIGHTINGS IN THIS FEED YET", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
+                                Text("NO DEVELOPED CARS FEATURED YET", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
                                 Text(
-                                    text = "Capture a car and enable 'Share to Discover Feed' to broadcast it here.",
+                                    text = "Develop a car into a Studio Hero Card inside your Garage to showcase it here. Only developed cars appear in the feed to keep it fast and lag-free.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TitaniumMuted
                                 )
@@ -427,7 +522,10 @@ fun RivalsScreen(
                                         .height(250.dp)
                                 )
 
-                                // Rarity + 7-Segment LED Strip
+                                // Rarity + Twin Spot Badge + 7-Segment LED Strip
+                                val isTwinSpot = remember(post.manufacturer, post.model, garage) {
+                                    com.example.core.WrappedStatsEngine.hasTwinSpotInGarage(post, garage)
+                                }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -436,12 +534,29 @@ fun RivalsScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = rarity.label.uppercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = rarity.color,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = rarity.label.uppercase(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = rarity.color,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        if (isTwinSpot) {
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = CyanTelemetry.copy(alpha = 0.2f),
+                                                border = BorderStroke(0.8.dp, CyanTelemetry.copy(alpha = 0.7f))
+                                            ) {
+                                                Text(
+                                                    "TWIN SPOT",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                                    color = CyanTelemetry,
+                                                    fontWeight = FontWeight.Black,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                     RaritySegmentMeter(rarity = rarity)
                                 }
 
@@ -486,6 +601,36 @@ fun RivalsScreen(
                                         context.startActivity(Intent.createChooser(shareIntent, "Share Sighting"))
                                     }) {
                                         Icon(Icons.Default.Share, contentDescription = "Share sighting", tint = TitaniumSilver)
+                                    }
+                                }
+
+                                // Reaction Stickers (#43) + Spot of the Day Vote (#44)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    com.example.ui.components.ReactionStickerBar(
+                                        selectedEmoji = rivalsProState.reactions[post.id],
+                                        onSelectEmoji = { emoji -> rivalsPrefs.toggleReaction(post.id, emoji) }
+                                    )
+                                    val votedToday = rivalsProState.spotOfTheDayPostId == post.id &&
+                                        rivalsProState.spotOfTheDayDayKey == com.example.data.model.GameCatalog.currentUtcDayKey()
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (votedToday) RarityLegendary.copy(alpha = 0.22f) else palette.innerTile,
+                                        border = BorderStroke(1.dp, if (votedToday) RarityLegendary else palette.border),
+                                        modifier = Modifier.fillMaxWidth().tactilePress { rivalsPrefs.voteSpotOfDay(post.id) }
+                                    ) {
+                                        Text(
+                                            text = if (votedToday) "★ VOTED SPOT OF THE DAY" else "☆ VOTE FOR SPOT OF THE DAY",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (votedToday) RarityLegendary else TitaniumSilver,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                            modifier = Modifier.padding(vertical = 8.dp)
+                                        )
                                     }
                                 }
                             }
@@ -1085,73 +1230,13 @@ fun RivalsScreen(
         }
     }
 
-    // Live Google Search Car Encyclopedia Modal
-    if (showEncyclopediaModal) {
-        var query by remember { mutableStateOf(researchState.query.ifBlank { "Porsche 911 GT3 RS 992" }) }
-        ModalBottomSheet(
-            onDismissRequest = { showEncyclopediaModal = false },
-            containerColor = palette.surfaceElevated
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("CARING ONLINE SPEC ENCYCLOPEDIA", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright)
-                Text(
-                    text = "Query Gemini + Google Search for rare trims, chassis codes, or generation differences.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TitaniumMuted
-                )
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("e.g. Mercedes-AMG CLS 63 C218 vs W219", color = TitaniumMuted) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = palette.accent,
-                        unfocusedBorderColor = palette.border,
-                        focusedTextColor = PureWhite,
-                        unfocusedTextColor = PureWhite
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Button(
-                    onClick = { onResearchOnline(query) },
-                    enabled = !researchState.isLoading && query.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack),
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.fillMaxWidth().tactilePress()
-                ) {
-                    if (researchState.isLoading) {
-                        CircularProgressIndicator(color = ObsidianBlack, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                    } else {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("RESEARCH ONLINE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                    }
-                }
-                researchState.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = palette.accent) }
-                researchState.result?.let { res ->
-                    MachinedPanel(cornerRadius = 14.dp) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(res.summary, style = MaterialTheme.typography.bodyMedium, color = PureWhite)
-                            res.sources.forEach { src ->
-                                Text(
-                                    text = "↗ ${src.title}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.accent,
-                                    modifier = Modifier.clickable {
-                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.url))) }
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-            }
-        }
+
+    if (showHeatmapDialog) {
+        com.example.ui.components.PassportAndDistrictDialog(
+            user = currentUser,
+            garage = emptyList(),
+            districtPair = districtPair,
+            onDismiss = { showHeatmapDialog = false }
+        )
     }
 }

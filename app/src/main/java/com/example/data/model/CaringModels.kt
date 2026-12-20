@@ -295,7 +295,14 @@ data class DiscoverPost(
     val publicPost: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
-)
+) {
+    fun isDevelopedPost(): Boolean = perceptualHash.startsWith(DEVELOPED_HASH_PREFIX)
+
+    companion object {
+        const val DEVELOPED_HASH_PREFIX = "dev_"
+        const val DEVELOPED_POST_ID_PREFIX = "dev_"
+    }
+}
 
 @Keep
 @IgnoreExtraProperties

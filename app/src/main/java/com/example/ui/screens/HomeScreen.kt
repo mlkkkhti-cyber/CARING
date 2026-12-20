@@ -53,6 +53,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -97,15 +98,16 @@ import com.example.ui.components.MachinedPanel
 import com.example.ui.components.MachinedPillButton
 import com.example.ui.components.MachinedStatTile
 import com.example.ui.components.MachinedToolbarButton
-import com.example.ui.components.PhotoScanOverlay
 import com.example.ui.components.StreakAndFreezeBanner
 import com.example.ui.components.ValueGrowthChartCard
 import com.example.ui.components.tactilePress
+import com.example.ui.theme.CyanTelemetry
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalCaringPalette
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.PureWhiteBright
+import com.example.ui.theme.RarityLegendary
 import com.example.ui.theme.TitaniumMuted
 import com.example.ui.theme.TitaniumSilver
 import com.example.ui.viewmodel.DataUiState
@@ -172,27 +174,6 @@ fun HomeScreen(
     var showValueChart by remember { mutableStateOf(true) }
     var activeDetail by remember { mutableStateOf<VehicleSighting?>(null) }
 
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        uri?.let { pickedUri ->
-            uiScope.launch {
-                val decoded = withContext(Dispatchers.IO) {
-                    ImageProcessor.decodeAndOrientFromUri(
-                        context = context,
-                        uri = pickedUri,
-                        maxDimLimit = if (lowEndMode) 1280 else 2048
-                    )
-                }
-                if (decoded != null) {
-                    onImportPhotoFromGallery(decoded)
-                } else {
-                    onImportDecodeFailure("Could not read the selected photo. Pick a valid image.")
-                }
-            }
-        }
-    }
-
     val verifiedGarage = remember(garage) { garage.filter { !it.imported } }
     val uniqueVerifiedModels = remember(verifiedGarage) {
         verifiedGarage.map { GameCatalog.canonicalVehicleKey(it.manufacturer, it.displayModelTitle()) }.distinct().size
@@ -240,7 +221,30 @@ fun HomeScreen(
     val weeklyTarget = weeklyMission?.target ?: 3L
     val leftCount = (weeklyTarget - weeklyProgress).coerceAtLeast(0L)
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val homeContext = androidx.compose.ui.platform.LocalContext.current
+    val homePrefs = remember(homeContext) { com.example.core.FeaturePrefs.getInstance(homeContext) }
+    val homeProState by homePrefs.state.collectAsState()
+    val equippedFloor = remember(homeProState.activeFloorId) {
+        com.example.core.ProShopCatalog.floorById(homeProState.activeFloorId)
+    }
+
+    // Keep Home-Screen Widget (#79) fresh automatically
+    androidx.compose.runtime.LaunchedEffect(user?.username, user?.spotStreak, garage.size) {
+        if (user != null) {
+            val latestCar = garage.firstOrNull()?.let { "${it.manufacturer} ${it.displayModelTitle()}" }.orEmpty()
+            runCatching {
+                com.example.widget.CaringStreakWidgetProvider.saveSnapshot(
+                    homeContext,
+                    user.username,
+                    user.spotStreak,
+                    garage.size.toLong(),
+                    latestCar
+                )
+            }
+        }
+    }
+
+    com.example.ui.components.GarageFloorSurface(floor = equippedFloor, modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 112.dp),
@@ -256,6 +260,29 @@ fun HomeScreen(
                     onOpenNotifications = onOpenNotifications,
                     onOpenProfile = onOpenProfile
                 )
+            }
+
+            // Live Hunt Pill (#80)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val isWknd = remember { com.example.core.WrappedStatsEngine.isCarsAndCoffeeWeekend() }
+                    com.example.ui.components.LiveHuntPill(
+                        label = if (isWknd) "2× XP WEEKEND • $leftCount LEFT" else "WEEKLY HUNT • $leftCount LEFT",
+                        accent = if (isWknd) RarityLegendary else palette.accent,
+                        onClick = onOpenEvents,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (homeProState.offlineQueue.isNotEmpty()) {
+                        com.example.ui.components.LiveHuntPill(
+                            label = "${homeProState.offlineQueue.size} QUEUED",
+                            accent = CyanTelemetry,
+                            onClick = onOpenProfile
+                        )
+                    }
+                }
             }
 
             // Active Set / Challenge Banner Strip (matches Revlo's top status pill)
@@ -550,22 +577,6 @@ fun HomeScreen(
                                     modifier = Modifier.size(MachinedIconSizes.Toolbar)
                                 )
                             }
-                            MachinedIconButton(
-                                onClick = {
-                                    onDismissImportError()
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                },
-                                modifier = Modifier.testTag("garage_upload_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.PhotoLibrary,
-                                    contentDescription = "Upload photo for AI detection",
-                                    tint = PureWhite,
-                                    modifier = Modifier.size(MachinedIconSizes.Toolbar)
-                                )
-                            }
                             MachinedToolbarButton(
                                 onClick = { showCraftSheet = true },
                                 highlighted = craftableGroupsCount > 0,
@@ -773,46 +784,6 @@ fun HomeScreen(
                     }
                 }
             }
-        }
-
-        // Import AI error / progress banner overlay
-        if (importState.errorMessage != null && !importState.isDetecting) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = palette.surfaceElevated,
-                border = BorderStroke(1.2.dp, palette.accent),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 104.dp)
-                    .testTag("import_detection_error_card")
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Not Detected — Not Added to Garage",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = palette.accent,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(importState.errorMessage, style = MaterialTheme.typography.bodySmall, color = PureWhite)
-                    }
-                    IconButton(onClick = onDismissImportError) {
-                        Icon(Icons.Default.Close, contentDescription = "Dismiss upload alert", tint = TitaniumSilver)
-                    }
-                }
-            }
-        }
-
-        if (importState.isDetecting) {
-            PhotoScanOverlay(
-                bitmap = importState.pendingBitmap,
-                statusLabel = "S C A N N I N G . . ."
-            )
         }
     }
 

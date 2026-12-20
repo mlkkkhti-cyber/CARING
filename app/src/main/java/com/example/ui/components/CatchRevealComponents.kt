@@ -2,25 +2,17 @@ package com.example.ui.components
 
 import android.graphics.Bitmap
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,8 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -52,13 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -82,196 +68,6 @@ import java.util.Locale
 
 private fun spacedLabel(raw: String): String =
     raw.trim().uppercase().toCharArray().joinToString(" ")
-
-/**
- * Minimalist full-frame photo scan overlay shown while CARING AI detects the captured/uploaded image.
- * Displays the user's actual photo with an animated laser scan beam and minimal "SCANNING..." indicator.
- */
-@Composable
-fun PhotoScanOverlay(
-    bitmap: Bitmap?,
-    statusLabel: String = "S C A N N I N G . . .",
-    onCancel: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
-) {
-    val lowEndMode = LocalLowEndMode.current
-    val palette = LocalCaringPalette.current
-    val imgBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
-
-    if (onCancel != null) {
-        BackHandler { onCancel() }
-    }
-
-    val scanFraction = if (lowEndMode) {
-        0.5f
-    } else {
-        val transition = rememberInfiniteTransition(label = "photoScanBeam")
-        val value by transition.animateFloat(
-            initialValue = 0.08f,
-            targetValue = 0.92f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1550, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "scanY"
-        )
-        value
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(palette.background)
-            .testTag("photo_scan_overlay")
-    ) {
-        if (imgBitmap != null) {
-            Image(
-                bitmap = imgBitmap,
-                contentDescription = "Photo being scanned",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-
-        // Subtle dark telemetry vignette
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            ObsidianBlack.copy(alpha = 0.52f),
-                            ObsidianBlack.copy(alpha = 0.22f),
-                            ObsidianBlack.copy(alpha = 0.68f)
-                        )
-                    )
-                )
-        )
-
-        // Reticle frame + animated laser sweep
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-
-            val frameW = w * 0.78f
-            val frameH = h * 0.56f
-            val left = (w - frameW) / 2f
-            val top = (h - frameH) / 2f
-            val right = left + frameW
-            val bottom = top + frameH
-            val cornerLen = 34.dp.toPx()
-            val arcRadius = 10.dp.toPx()
-            val stroke = 2.2.dp.toPx()
-            val reticleColor = PureWhiteBright.copy(alpha = 0.75f)
-            val beamColor = palette.accent
-
-            drawLine(reticleColor, Offset(left + arcRadius, top), Offset(left + cornerLen, top), stroke, cap = StrokeCap.Round)
-            drawLine(reticleColor, Offset(left, top + arcRadius), Offset(left, top + cornerLen), stroke, cap = StrokeCap.Round)
-            drawArc(reticleColor, 180f, 90f, false, Offset(left, top), Size(arcRadius * 2, arcRadius * 2), style = Stroke(stroke))
-
-            drawLine(reticleColor, Offset(right - cornerLen, top), Offset(right - arcRadius, top), stroke, cap = StrokeCap.Round)
-            drawLine(reticleColor, Offset(right, top + arcRadius), Offset(right, top + cornerLen), stroke, cap = StrokeCap.Round)
-            drawArc(reticleColor, 270f, 90f, false, Offset(right - arcRadius * 2, top), Size(arcRadius * 2, arcRadius * 2), style = Stroke(stroke))
-
-            drawLine(reticleColor, Offset(left + arcRadius, bottom), Offset(left + cornerLen, bottom), stroke, cap = StrokeCap.Round)
-            drawLine(reticleColor, Offset(left, bottom - cornerLen), Offset(left, bottom - arcRadius), stroke, cap = StrokeCap.Round)
-            drawArc(reticleColor, 90f, 90f, false, Offset(left, bottom - arcRadius * 2), Size(arcRadius * 2, arcRadius * 2), style = Stroke(stroke))
-
-            drawLine(reticleColor, Offset(right - cornerLen, bottom), Offset(right - arcRadius, bottom), stroke, cap = StrokeCap.Round)
-            drawLine(reticleColor, Offset(right, bottom - cornerLen), Offset(right, bottom - arcRadius), stroke, cap = StrokeCap.Round)
-            drawArc(reticleColor, 0f, 90f, false, Offset(right - arcRadius * 2, bottom - arcRadius * 2), Size(arcRadius * 2, arcRadius * 2), style = Stroke(stroke))
-
-            // Horizontal telemetry scan beam + glow halo
-            val scanY = top + frameH * scanFraction
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        beamColor.copy(alpha = 0.28f),
-                        beamColor.copy(alpha = 0.58f),
-                        beamColor.copy(alpha = 0.28f),
-                        Color.Transparent
-                    ),
-                    startY = scanY - 38.dp.toPx(),
-                    endY = scanY + 38.dp.toPx()
-                ),
-                topLeft = Offset(left + 4.dp.toPx(), scanY - 38.dp.toPx()),
-                size = Size(frameW - 8.dp.toPx(), 76.dp.toPx())
-            )
-            drawLine(
-                color = beamColor,
-                start = Offset(left + 6.dp.toPx(), scanY),
-                end = Offset(right - 6.dp.toPx(), scanY),
-                strokeWidth = 2.6.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                color = PureWhiteBright.copy(alpha = 0.85f),
-                start = Offset(left + 20.dp.toPx(), scanY),
-                end = Offset(right - 20.dp.toPx(), scanY),
-                strokeWidth = 1.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-        }
-
-        // Minimal bottom pill badge (with optional cancel action)
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = ObsidianBlack.copy(alpha = 0.84f),
-            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.85f)),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 116.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                CircularProgressIndicator(
-                    color = palette.accent,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = statusLabel,
-                    style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 2.sp),
-                    color = PureWhiteBright,
-                    fontWeight = FontWeight.Bold
-                )
-                if (onCancel != null) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = palette.innerTile,
-                        border = BorderStroke(1.dp, palette.border),
-                        modifier = Modifier
-                            .clickable(onClick = onCancel)
-                            .testTag("photo_scan_cancel_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Cancel scan",
-                                tint = PureWhiteBright,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = "CANCEL",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = PureWhiteBright,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 /**
  * Fullscreen dimmed/blurred backdrop of the captured photo used during the catch reveal flow.

@@ -25,7 +25,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,13 +79,29 @@ fun Base64VehicleImage(
     fullRes: Boolean = false
 ) {
     val palette = LocalCaringPalette.current
-    val lowEndMode = LocalLowEndMode.current && !fullRes
-    val bitmap = remember(base64, lowEndMode) {
-        ImageProcessor.decodeBase64Bitmap(base64, lowEndMode = lowEndMode)?.asImageBitmap()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val proState by androidx.compose.runtime.remember(context) { com.example.core.FeaturePrefs.getInstance(context) }.state.collectAsState()
+    val shouldSaveData = androidx.compose.runtime.remember(context, proState.wifiOnlyHd, proState.autoLowRamScale) {
+        com.example.core.TrustAndSafetyEngine.shouldDownsampleForSavings(context, proState)
     }
-    if (bitmap != null) {
+    val lowEndMode = (LocalLowEndMode.current || shouldSaveData) && !fullRes
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = null,
+        key1 = base64,
+        key2 = lowEndMode
+    ) {
+        value = if (base64.isBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.Default) {
+                ImageProcessor.decodeBase64Bitmap(base64, lowEndMode = lowEndMode)?.asImageBitmap()
+            }
+        }
+    }
+    val loadedBitmap = bitmap
+    if (loadedBitmap != null) {
         Image(
-            bitmap = bitmap,
+            bitmap = loadedBitmap,
             contentDescription = contentDescription,
             contentScale = contentScale,
             modifier = modifier

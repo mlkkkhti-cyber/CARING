@@ -737,7 +737,7 @@ fun CaringBottomDock(
                 }
                 .size(66.dp)
                 .tactilePress(
-                    enabled = !isShutterArmed || isShutterEnabled,
+                    enabled = isShutterEnabled,
                     pressedScale = 0.91f,
                     onClick = onCenterClick
                 )

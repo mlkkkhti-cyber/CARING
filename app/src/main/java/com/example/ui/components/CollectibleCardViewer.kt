@@ -92,10 +92,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.core.CarKnowledgeEngine
+import com.example.core.FeaturePrefs
 import com.example.core.PosterGenerator
+import com.example.core.StoryPosterExporter
 import com.example.data.model.GameCatalog
 import com.example.data.model.RarityTier
 import com.example.data.model.VehicleSighting
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.PushPin
+import kotlinx.coroutines.launch
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.LocalCaringPalette
@@ -139,10 +149,23 @@ fun CollectibleCardViewerOverlay(
     val skin = resolveCardSkinVisuals(activeCardSkin, item.craftedFoil, baseAccent)
     val accentColor = skin.accentColor
 
+    val featurePrefs = remember(context) { FeaturePrefs.getInstance(context) }
+    val proState by featurePrefs.state.collectAsState()
+    val effectiveCoins = proState.effectiveCoins(userCoins)
+    val scope = rememberCoroutineScope()
     var showingOriginalShot by remember(item.id, hasStudioArt) { mutableStateOf(!hasStudioArt) }
+    var showBeforeAfterSlider by remember(item.id) { mutableStateOf(false) }
+    var showBlueprint by remember(item.id) { mutableStateOf(false) }
     var showTelemetrySheet by remember(item.id) { mutableStateOf(false) }
     var showDeleteConfirm by remember(item.id) { mutableStateOf(false) }
+    var shareBusy by remember(item.id) { mutableStateOf(false) }
+    var viewerToast by remember(item.id) { mutableStateOf<String?>(null) }
     var appeared by remember { mutableStateOf(false) }
+    val serialTag = remember(item.id, item.locationCity) {
+        "#${(kotlin.math.abs(item.id.hashCode()) % 999 + 1).toString().padStart(4, '0')} ${item.locationCity.ifBlank { "GLOBAL" }.uppercase().take(12)}"
+    }
+    val prodNote = remember(item.rarity, item.model) { CarKnowledgeEngine.estimateProductionRarityNote(rarity, item.model) }
+    val isPinnedGrail = proState.pinnedGrailSightingId == item.id
 
     LaunchedEffect(item.id) {
         appeared = true
@@ -190,6 +213,8 @@ fun CollectibleCardViewerOverlay(
             when {
                 showTelemetrySheet -> showTelemetrySheet = false
                 showDeleteConfirm -> showDeleteConfirm = false
+                showBlueprint -> showBlueprint = false
+                showBeforeAfterSlider -> showBeforeAfterSlider = false
                 else -> onDismiss()
             }
         }
@@ -229,7 +254,7 @@ fun CollectibleCardViewerOverlay(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "$userCoins C",
+                                text = "$effectiveCoins C",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = PureWhiteBright,
                                 fontWeight = FontWeight.Bold
@@ -250,11 +275,14 @@ fun CollectibleCardViewerOverlay(
                     }
                 }
 
-                // Center Hero Collectible Card (cloning the attached Revlo card design)
+                // Center Hero Collectible Card (scrollable so Slider & X-Ray never clip)
                 Column(
                     modifier = Modifier
+                        .weight(1f)
                         .widthIn(max = 400.dp)
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 6.dp)
                         .graphicsLayer {
                             scaleX = entranceScale
                             scaleY = entranceScale
@@ -536,13 +564,145 @@ fun CollectibleCardViewerOverlay(
                         }
                     }
 
-                    // Toggle Flip Hint Below Card
+                    // Serial Number + Live Verified Badge + Production Rarity
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = serialTag + if (!item.imported) " • LIVE ✓" else " • IMPORTED",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                            color = if (!item.imported) com.example.ui.theme.EmeraldSuccess else AmberWarning,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = prodNote,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            color = TitaniumMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    // Interactive Before/After Studio Slider (#13)
+                    if (showBeforeAfterSlider && hasStudioArt) {
+                        BeforeAfterSlider(
+                            beforeBase64 = item.photoBase64,
+                            afterBase64 = item.studioPhotoBase64,
+                            contentDescription = "${item.manufacturer} ${item.model}",
+                            modifier = Modifier.height(170.dp)
+                        )
+                    }
+
+                    // Technical Blueprint X-Ray Spec Panel (#19)
+                    if (showBlueprint) {
+                        BlueprintSpecPanel(
+                            sighting = item,
+                            productionNote = prodNote,
+                            serialLabel = serialTag
+                        )
+                    }
+
+                    // Toggle Flip Hint + Pro Tools Strip (#13, #19, #46, #75, #97, #100)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (hasStudioArt) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (showBeforeAfterSlider) palette.accent.copy(alpha = 0.25f) else palette.surfaceElevated,
+                                border = BorderStroke(1.dp, if (showBeforeAfterSlider) palette.accent else palette.border),
+                                modifier = Modifier.weight(1f).tactilePress { showBeforeAfterSlider = !showBeforeAfterSlider }
+                            ) {
+                                Text("SLIDER", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = PureWhite, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (showBlueprint) com.example.ui.theme.CyanTelemetry.copy(alpha = 0.22f) else palette.surfaceElevated,
+                            border = BorderStroke(1.dp, if (showBlueprint) com.example.ui.theme.CyanTelemetry else palette.border),
+                            modifier = Modifier.weight(1f).tactilePress { showBlueprint = !showBlueprint }
+                        ) {
+                            Text("X-RAY", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = PureWhite, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isPinnedGrail) RarityLegendary.copy(alpha = 0.22f) else palette.surfaceElevated,
+                            border = BorderStroke(1.dp, if (isPinnedGrail) RarityLegendary else palette.border),
+                            modifier = Modifier.weight(1f).tactilePress {
+                                val next = if (isPinnedGrail) "" else item.id
+                                featurePrefs.setPinnedGrail(next)
+                                viewerToast = if (next.isNotBlank()) "Pinned as your Profile Grail ★" else "Unpinned from Profile"
+                            }
+                        ) {
+                            Text(if (isPinnedGrail) "PINNED" else "GRAIL", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = PureWhite, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = palette.surfaceElevated,
+                            border = BorderStroke(1.dp, palette.border),
+                            modifier = Modifier.weight(1f).tactilePress(enabled = !shareBusy) {
+                                shareBusy = true
+                                scope.launch {
+                                    val res = StoryPosterExporter.shareStoryOrPoster(context, item, spotterUsername, serialTag, isPoster = false)
+                                    shareBusy = false
+                                    res.onFailure { viewerToast = it.localizedMessage ?: "Story share failed." }
+                                }
+                            }
+                        ) {
+                            Text(if (shareBusy) "..." else "STORY", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = PureWhite, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = palette.surfaceElevated,
+                            border = BorderStroke(1.dp, palette.border),
+                            modifier = Modifier.weight(1f).tactilePress(enabled = !shareBusy) {
+                                shareBusy = true
+                                scope.launch {
+                                    val res = StoryPosterExporter.shareStoryOrPoster(context, item, spotterUsername, serialTag, isPoster = true)
+                                    shareBusy = false
+                                    res.onFailure { viewerToast = it.localizedMessage ?: "Poster export failed." }
+                                }
+                            }
+                        ) {
+                            Text("POSTER", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = PureWhite, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = palette.surfaceElevated,
+                            border = BorderStroke(1.dp, palette.border),
+                            modifier = Modifier.weight(1f).tactilePress(enabled = !shareBusy) {
+                                shareBusy = true
+                                scope.launch {
+                                    val res = StoryPosterExporter.shareInteractiveWebCard(context, item, spotterUsername, serialTag)
+                                    shareBusy = false
+                                    res.onFailure { viewerToast = it.localizedMessage ?: "Web card export failed." }
+                                }
+                            }
+                        ) {
+                            Text("WEB", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = PureWhite, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
+                        }
+                    }
+
+                    FloatingProToast(
+                        message = viewerToast,
+                        onDismiss = { viewerToast = null },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
+
                     if (hasStudioArt) {
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .clickable(enabled = !isDeveloping) { showingOriginalShot = !showingOriginalShot }
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                                .padding(horizontal = 14.dp, vertical = 4.dp)
                                 .testTag("card_flip_toggle"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -559,17 +719,6 @@ fun CollectibleCardViewerOverlay(
                                 color = TitaniumSilver
                             )
                         }
-                    } else {
-                        Text(
-                            text = if (userCoins >= GameCatalog.DEVELOP_CAR_COST_COINS) {
-                                "SPEND ${GameCatalog.DEVELOP_CAR_COST_COINS} COINS TO TURN THIS INTO A STUDIO HERO CARD"
-                            } else {
-                                "NEED ${GameCatalog.DEVELOP_CAR_COST_COINS} COINS TO DEVELOP STUDIO ART  •  SPOT CARS TO EARN"
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                            color = TitaniumMuted,
-                            textAlign = TextAlign.Center
-                        )
                     }
 
                     AnimatedVisibility(
@@ -687,18 +836,13 @@ fun CollectibleCardViewerOverlay(
 
                     Button(
                         onClick = {
-                            if (hasStudioArt) {
-                                PosterGenerator.shareVehiclePoster(
-                                    context = context,
-                                    sighting = item,
-                                    spotterUsername = spotterUsername,
-                                    spotterLevel = spotterLevel
-                                )
-                            } else {
-                                onDevelopCar()
-                            }
+                            PosterGenerator.shareVehiclePoster(
+                                context = context,
+                                sighting = item,
+                                spotterUsername = spotterUsername,
+                                spotterLevel = spotterLevel
+                            )
                         },
-                        enabled = !isDeveloping,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = PureWhiteBright,
                             contentColor = ObsidianBlack,
@@ -709,38 +853,16 @@ fun CollectibleCardViewerOverlay(
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)
-                            .tactilePress(enabled = !isDeveloping)
-                            .testTag(if (hasStudioArt) "card_share_button" else "card_develop_button")
+                            .tactilePress()
+                            .testTag("card_share_button")
                     ) {
-                        if (isDeveloping) {
-                            CircularProgressIndicator(
-                                color = ObsidianBlack,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "D E V E L O P I N G",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        } else if (hasStudioArt) {
-                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "S H A R E",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        } else {
-                            Text(
-                                text = "DEVELOP THIS • ${GameCatalog.DEVELOP_CAR_COST_COINS} C",
-                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "S H A R E",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -779,26 +901,6 @@ fun CollectibleCardViewerOverlay(
                     style = MaterialTheme.typography.bodyMedium,
                     color = TitaniumSilver
                 )
-
-                if (item.imported) {
-                    val isIdentifying = identifyingImportedId == item.id
-                    OutlinedButton(
-                        onClick = onIdentifyImported,
-                        enabled = !isIdentifying,
-                        border = BorderStroke(1.dp, palette.border),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (isIdentifying) {
-                            CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("RE-CHECKING AI...", color = PureWhite)
-                        } else {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("RE-RUN AI LABEL CHECK (0 XP)", style = MaterialTheme.typography.labelSmall, color = PureWhite)
-                        }
-                    }
-                }
 
                 Surface(
                     shape = RoundedCornerShape(14.dp),

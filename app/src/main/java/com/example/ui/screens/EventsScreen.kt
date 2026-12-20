@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,13 +58,19 @@ import com.example.data.model.GameCatalog
 import com.example.data.model.MissionDefinition
 import com.example.data.model.MissionState
 import com.example.data.model.PrivateUser
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import com.example.core.FeaturePrefs
+import com.example.core.WrappedStatsEngine
 import com.example.ui.components.CaringTopBar
 import com.example.ui.components.DailyBountyCard
+import com.example.ui.components.LiveHuntPill
 import com.example.ui.components.LocalLowEndMode
 import com.example.ui.components.MachinedActionButton
 import com.example.ui.components.MachinedIconBadge
 import com.example.ui.components.MachinedIconSizes
 import com.example.ui.components.MachinedPanel
+import com.example.ui.components.SeasonPassAndMasteryDialog
 import com.example.ui.components.SegmentedCapsuleTabs
 import com.example.ui.components.StreakAndFreezeBanner
 import com.example.ui.components.tactilePress
@@ -109,6 +116,13 @@ fun EventsScreen(
     val featuredDaily = dailyMissions.firstOrNull()
     val featuredDailyState = featuredDaily?.let { def -> missions.firstOrNull { it.missionKey == def.key } }
     var activeTab by remember { mutableStateOf(EventsCategoryTab.DAILY_BOUNTY) }
+    val context = LocalContext.current
+    val featurePrefs = remember(context) { FeaturePrefs.getInstance(context) }
+    val proState by featurePrefs.state.collectAsState()
+    var showPassModal by remember { mutableStateOf(false) }
+    val isWeekendSurge = remember { WrappedStatsEngine.isCarsAndCoffeeWeekend() }
+    val hasFreeDrop = proState.hasFreeDailyDrop()
+    var eventToast by remember { mutableStateOf<String?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         CaringTopBar(
@@ -162,6 +176,43 @@ fun EventsScreen(
                                     modifier = Modifier.padding(horizontal = 16.dp)
                                 )
                             }
+                        }
+
+                        // Weekend 2x XP Cars & Coffee + Live Hunt Pill + Pass Launcher (#24, #25, #26, #29, #30, #80, #93)
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                LiveHuntPill(
+                                    label = if (isWeekendSurge) "2× XP CARS & COFFEE LIVE" else "SEASON PASS & DROPS",
+                                    accent = if (isWeekendSurge) RarityLegendary else EmeraldSuccess,
+                                    onClick = { showPassModal = true },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    onClick = { showPassModal = true },
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = PureWhiteBright),
+                                    shape = RoundedCornerShape(999.dp)
+                                ) {
+                                    Text(
+                                        if (hasFreeDrop) "PASS • DROP" else "PASS",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                            }
+                        }
+
+                        item {
+                            com.example.ui.components.FloatingProToast(
+                                message = eventToast,
+                                onDismiss = { eventToast = null },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
 
                         item {
@@ -422,6 +473,17 @@ fun EventsScreen(
                 }
             }
         }
+    }
+
+    if (showPassModal) {
+        SeasonPassAndMasteryDialog(
+            user = user,
+            garage = emptyList(),
+            proState = proState,
+            featurePrefs = featurePrefs,
+            onToast = { msg -> eventToast = msg },
+            onDismiss = { showPassModal = false }
+        )
     }
 }
 

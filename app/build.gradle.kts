@@ -99,14 +99,6 @@ android {
   packaging {
     jniLibs {
       useLegacyPackaging = true
-      if (isLiteEdition) {
-        excludes += listOf("**/libmlkitcommonpipeline.so", "**/libimage_processing_util_jni.so")
-      }
-    }
-  }
-  if (isLiteEdition) {
-    androidResources {
-      ignoreAssetsPattern = "mlkit_odt_*"
     }
   }
   dependenciesInfo {
@@ -156,7 +148,7 @@ dependencies {
   // implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
-  implementation(libs.firebase.ai)
+  // implementation(libs.firebase.ai)
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.auth)
   implementation(libs.androidx.credentials)
@@ -169,7 +161,7 @@ dependencies {
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
-  implementation(libs.mlkit.obj.detection)
+  // implementation(libs.mlkit.obj.detection)
   implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

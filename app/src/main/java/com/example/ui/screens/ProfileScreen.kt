@@ -90,6 +90,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,7 +119,6 @@ import androidx.compose.ui.zIndex
 import com.example.BuildConfig
 import com.example.core.ApkInstallResult
 import com.example.core.ApkInstaller
-import com.example.core.DetectorMethod
 import com.example.core.GitHubUpdateChecker
 import com.example.core.GitHubUpdateInfo
 import com.example.core.SupportHelper
@@ -184,7 +184,6 @@ fun ProfileScreen(
     leaderboard: List<PublicProfile>,
     userEmail: String?,
     lowEndMode: Boolean = false,
-    detectorMethod: DetectorMethod = DetectorMethod.CROP_ENSEMBLE_38,
     githubRepo: String = "",
     githubUpdateState: GitHubUpdateUiState = GitHubUpdateUiState.Idle,
     githubDownloadState: GitHubDownloadState = GitHubDownloadState.Idle,
@@ -193,7 +192,6 @@ fun ProfileScreen(
     initialSection: ProfileSectionTab = ProfileSectionTab.OVERVIEW,
     onClose: () -> Unit,
     onToggleLowEndMode: (Boolean) -> Unit = {},
-    onSelectDetectorMethod: (DetectorMethod) -> Unit = {},
     onCheckGithubUpdates: (String?) -> Unit = {},
     onDownloadGithubUpdate: () -> Unit = {},
     onCancelGithubUpdateDownload: () -> Unit = {},
@@ -229,6 +227,22 @@ fun ProfileScreen(
     var installErrorMsg by remember { mutableStateOf<String?>(null) }
     var apkExportStatus by remember { mutableStateOf<String?>(null) }
     var isExportingApk by remember { mutableStateOf(false) }
+
+    val featurePrefs = remember(context) { com.example.core.FeaturePrefs.getInstance(context) }
+    val proState by featurePrefs.state.collectAsState()
+    var showWrappedDialog by remember { mutableStateOf(false) }
+    var showQrDialog by remember { mutableStateOf(false) }
+    var showGuideDialog by remember { mutableStateOf(false) }
+    var showPassportDialog by remember { mutableStateOf(false) }
+    var showPassDialog by remember { mutableStateOf(false) }
+    var showProSettingsDialog by remember { mutableStateOf(false) }
+    var proToast by remember { mutableStateOf<String?>(null) }
+    val activeBanner = remember(proState.activeBannerId) { com.example.core.ProShopCatalog.bannerById(proState.activeBannerId) }
+    val activePfp = remember(proState.activePfpId) { com.example.core.ProShopCatalog.pfpById(proState.activePfpId) }
+    val isVerifiedPhotog = remember(garage) { com.example.core.TrustAndSafetyEngine.isVerifiedPhotographer(garage) }
+    val pinnedGrailCar = remember(garage, proState.pinnedGrailSightingId) {
+        garage.firstOrNull { it.id == proState.pinnedGrailSightingId }
+    }
 
     val installedApkFile = remember(context) { SupportHelper.resolveInstalledApkFile(context) }
     val saveApkLauncher = rememberLauncherForActivityResult(
@@ -293,8 +307,9 @@ fun ProfileScreen(
                     )
                     if (user != null) {
                         val crewPrefix = if (user.crewTag.isNotBlank()) "[${user.crewTag}]  •  " else ""
+                        val shownCoins = proState.effectiveCoins(user.coins)
                         Text(
-                            text = "$crewPrefix${user.activeTitle.uppercase()}  •  ${user.coins} COINS",
+                            text = "$crewPrefix${user.activeTitle.uppercase()}  •  $shownCoins COINS",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.accent
                         )
@@ -359,6 +374,60 @@ fun ProfileScreen(
                                             modifier = Modifier.padding(18.dp),
                                             verticalArrangement = Arrangement.spacedBy(16.dp)
                                         ) {
+                                            // Equipped Shop Banner (#75 Grail + #72 Animated PFP + #89 Verified Photographer)
+                                            com.example.ui.components.BannerPreviewStrip(
+                                                banner = activeBanner,
+                                                height = 84.dp
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .padding(horizontal = 14.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                ) {
+                                                    com.example.ui.components.PfpAvatarBadge(
+                                                        pfp = activePfp,
+                                                        size = 56.dp,
+                                                        animatedRing = true,
+                                                        ringColor = Color(activeBanner.accentHex)
+                                                    )
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = user.username + if (isVerifiedPhotog) "  ✓" else "",
+                                                            style = MaterialTheme.typography.titleMedium,
+                                                            color = PureWhiteBright,
+                                                            fontWeight = FontWeight.Black,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = if (pinnedGrailCar != null) "GRAIL: ${pinnedGrailCar.manufacturer} ${pinnedGrailCar.model}"
+                                                            else "${activeBanner.name}  •  ${activePfp.name}",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = PureWhite.copy(alpha = 0.85f),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            // Pro Hub Quick Launch Strip (#24/#26/#31/#37/#54/#55/#65/#66/#69/#74/#88/#90/#91/#92/#96)
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                MachinedPillButton(text = "WRAPPED", selected = false, onClick = { showWrappedDialog = true })
+                                                MachinedPillButton(text = "QR CARD", selected = false, onClick = { showQrDialog = true })
+                                                MachinedPillButton(text = "PASSPORT", selected = false, onClick = { showPassportDialog = true })
+                                                MachinedPillButton(text = "PASS", selected = false, onClick = { showPassDialog = true })
+                                                MachinedPillButton(text = "GUIDE", selected = false, onClick = { showGuideDialog = true })
+                                                MachinedPillButton(text = "PRO SETUP", selected = false, onClick = { showProSettingsDialog = true })
+                                            }
+
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -399,10 +468,14 @@ fun ProfileScreen(
                                                             )
                                                         }
                                                         Text(
-                                                            text = listOf(user.city, user.country).filter { it.isNotBlank() }.joinToString(", ").uppercase()
-                                                                .ifBlank { "GLOBAL" },
+                                                            text = if (proState.privateVaultMode) {
+                                                                "PRIVATE VAULT"
+                                                            } else {
+                                                                listOf(user.city, user.country).filter { it.isNotBlank() }.joinToString(", ").uppercase()
+                                                                    .ifBlank { "GLOBAL" }
+                                                            },
                                                             style = MaterialTheme.typography.labelSmall,
-                                                            color = TitaniumMuted,
+                                                            color = if (proState.privateVaultMode) CyanTelemetry else TitaniumMuted,
                                                             maxLines = 1,
                                                             overflow = TextOverflow.Ellipsis
                                                         )
@@ -662,7 +735,7 @@ fun ProfileScreen(
                                                 ) {
                                                     Icon(Icons.Default.MonetizationOn, contentDescription = null, tint = RarityLegendary, modifier = Modifier.size(15.dp))
                                                     Spacer(Modifier.width(5.dp))
-                                                    Text("${user.coins}", style = MaterialTheme.typography.labelMedium, color = PureWhiteBright)
+                                                    Text("${proState.effectiveCoins(user.coins)}", style = MaterialTheme.typography.labelMedium, color = PureWhiteBright)
                                                 }
                                             }
                                         }
@@ -685,6 +758,131 @@ fun ProfileScreen(
                                                 onClick = { shopFilter = filter },
                                                 modifier = Modifier.testTag("shop_filter_${filter.name.lowercase()}")
                                             )
+                                        }
+                                    }
+                                }
+
+                                // Profile Banners, Driver PFPs & Garage Floor Textures (visible in ALL and dedicated tabs!)
+                                val showBannersSection = shopFilter == ShopCategoryFilter.ALL || shopFilter == ShopCategoryFilter.BANNERS
+                                val showPfpsSection = shopFilter == ShopCategoryFilter.ALL || shopFilter == ShopCategoryFilter.PFPS
+                                val showFloorsSection = shopFilter == ShopCategoryFilter.ALL || shopFilter == ShopCategoryFilter.FLOORS
+                                val shopCoins = proState.effectiveCoins(user.coins)
+
+                                if (showBannersSection || showPfpsSection || showFloorsSection) {
+                                    item {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            if (showBannersSection) {
+                                                Text("PROFILE BANNERS (${com.example.core.ProShopCatalog.banners.size})", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright, fontWeight = FontWeight.Black)
+                                                com.example.core.ProShopCatalog.banners.forEach { banner ->
+                                                    val owned = banner.costCoins == 0L || banner.id in proState.unlockedProIds
+                                                    val equipped = proState.activeBannerId == banner.id
+                                                    val canAfford = owned || shopCoins >= banner.costCoins
+                                                    com.example.ui.components.BannerPreviewStrip(banner = banner, height = 70.dp) {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.SpaceBetween
+                                                        ) {
+                                                            Column(modifier = Modifier.weight(1f)) {
+                                                                Text(
+                                                                    text = banner.name + if (banner.limitedEdition) "  ★" else "",
+                                                                    style = MaterialTheme.typography.titleSmall,
+                                                                    color = PureWhiteBright,
+                                                                    fontWeight = FontWeight.Bold
+                                                                )
+                                                                Text(banner.description, style = MaterialTheme.typography.labelSmall, color = PureWhite.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                            }
+                                                            Button(
+                                                                onClick = {
+                                                                    featurePrefs.unlockAndEquipBanner(banner.id, banner.costCoins, user.coins)
+                                                                        .onSuccess { proToast = it }
+                                                                        .onFailure { proToast = it.localizedMessage }
+                                                                },
+                                                                enabled = !equipped && canAfford,
+                                                                colors = ButtonDefaults.buttonColors(containerColor = if (equipped) palette.surfaceElevated else PureWhiteBright, contentColor = if (equipped) PureWhite else ObsidianBlack),
+                                                                shape = RoundedCornerShape(999.dp)
+                                                            ) {
+                                                                Text(when { equipped -> "ACTIVE"; owned -> "EQUIP"; else -> "${banner.costCoins} C" }, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            if (showPfpsSection) {
+                                                if (showBannersSection) Spacer(Modifier.height(6.dp))
+                                                Text("DRIVER PFPs / AVATARS (${com.example.core.ProShopCatalog.pfps.size})", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright, fontWeight = FontWeight.Black)
+                                                com.example.core.ProShopCatalog.pfps.forEach { pfp ->
+                                                    val owned = pfp.costCoins == 0L || pfp.id in proState.unlockedProIds
+                                                    val equipped = proState.activePfpId == pfp.id
+                                                    val canAfford = owned || shopCoins >= pfp.costCoins
+                                                    MachinedPanel(cornerRadius = 14.dp, borderColor = if (equipped) palette.accent else palette.border, modifier = Modifier.fillMaxWidth()) {
+                                                        Row(
+                                                            modifier = Modifier.padding(12.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                        ) {
+                                                            com.example.ui.components.PfpAvatarBadge(
+                                                                pfp = pfp,
+                                                                size = 46.dp,
+                                                                animatedRing = pfp.limitedEdition || equipped,
+                                                                ringColor = Color(pfp.glyphColorHex)
+                                                            )
+                                                            Column(modifier = Modifier.weight(1f)) {
+                                                                Text(pfp.name + if (pfp.limitedEdition) "  ★" else "", style = MaterialTheme.typography.titleSmall, color = PureWhiteBright, fontWeight = FontWeight.Bold)
+                                                                Text(pfp.description, style = MaterialTheme.typography.bodySmall, color = TitaniumMuted)
+                                                            }
+                                                            Button(
+                                                                onClick = {
+                                                                    featurePrefs.unlockAndEquipPfp(pfp.id, pfp.costCoins, user.coins)
+                                                                        .onSuccess { proToast = it }
+                                                                        .onFailure { proToast = it.localizedMessage }
+                                                                },
+                                                                enabled = !equipped && canAfford,
+                                                                colors = ButtonDefaults.buttonColors(containerColor = if (equipped) palette.surfaceElevated else PureWhiteBright, contentColor = if (equipped) PureWhite else ObsidianBlack),
+                                                                shape = RoundedCornerShape(999.dp)
+                                                            ) {
+                                                                Text(when { equipped -> "ACTIVE"; owned -> "EQUIP"; else -> "${pfp.costCoins} C" }, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            if (showFloorsSection) {
+                                                if (showBannersSection || showPfpsSection) Spacer(Modifier.height(6.dp))
+                                                Text("GARAGE FLOOR TEXTURES (${com.example.core.ProShopCatalog.garageFloors.size})", style = MaterialTheme.typography.labelLarge, color = PureWhiteBright, fontWeight = FontWeight.Black)
+                                                com.example.core.ProShopCatalog.garageFloors.forEach { floor ->
+                                                    val owned = floor.costCoins == 0L || floor.id in proState.unlockedProIds
+                                                    val equipped = proState.activeFloorId == floor.id
+                                                    val canAfford = owned || shopCoins >= floor.costCoins
+                                                    MachinedPanel(cornerRadius = 14.dp, borderColor = if (equipped) palette.accent else palette.border, modifier = Modifier.fillMaxWidth()) {
+                                                        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(floor.stripeHex)).border(1.dp, palette.borderHighlight, RoundedCornerShape(10.dp)))
+                                                            Spacer(Modifier.width(12.dp))
+                                                            Column(modifier = Modifier.weight(1f)) {
+                                                                Text(floor.name + if (floor.limitedEdition) "  ★" else "", style = MaterialTheme.typography.titleSmall, color = PureWhiteBright, fontWeight = FontWeight.Bold)
+                                                                Text(floor.description, style = MaterialTheme.typography.bodySmall, color = TitaniumMuted)
+                                                            }
+                                                            Button(
+                                                                onClick = {
+                                                                    featurePrefs.unlockAndEquipFloor(floor.id, floor.costCoins, user.coins)
+                                                                        .onSuccess { proToast = it }
+                                                                        .onFailure { proToast = it.localizedMessage }
+                                                                },
+                                                                enabled = !equipped && canAfford,
+                                                                colors = ButtonDefaults.buttonColors(containerColor = if (equipped) palette.surfaceElevated else PureWhiteBright, contentColor = if (equipped) PureWhite else ObsidianBlack),
+                                                                shape = RoundedCornerShape(999.dp)
+                                                            ) {
+                                                                Text(when { equipped -> "ACTIVE"; owned -> "EQUIP"; else -> "${floor.costCoins} C" }, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1659,133 +1857,6 @@ fun ProfileScreen(
                                     }
                                 }
 
-                                // AI Detector Engine Selector
-                                item {
-                                    MachinedPanel(
-                                        cornerRadius = 20.dp,
-                                        borderColor = palette.accent.copy(alpha = 0.65f),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp)
-                                            .testTag("detector_method_panel")
-                                    ) {
-                                        Column(modifier = Modifier.fillMaxWidth()) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(Icons.Outlined.Memory, contentDescription = null, tint = palette.accent, modifier = Modifier.size(MachinedIconSizes.Toolbar))
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Text("AI DETECTOR ENGINE", style = MaterialTheme.typography.labelMedium, color = PureWhite)
-                                                }
-                                                Text(
-                                                    text = "ACTIVE",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                                    color = palette.accent,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                            HorizontalDivider(color = palette.border)
-                                            Column(
-                                                modifier = Modifier.padding(14.dp),
-                                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                DetectorMethod.entries
-                                                    .filter { !(BuildConfig.IS_LITE_EDITION && it == DetectorMethod.ML_KIT_HYBRID) }
-                                                    .forEach { method ->
-                                                    val selected = detectorMethod == method
-                                                    val apiConfigured = BuildConfig.CAR_VISION_API_URL.trim()
-                                                        .let { it.startsWith("https://", true) || it.startsWith("http://", true) }
-                                                    Surface(
-                                                        shape = RoundedCornerShape(14.dp),
-                                                        color = if (selected) palette.surfaceElevated else palette.innerTile,
-                                                        border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .tactilePress(pressedScale = 0.98f) { onSelectDetectorMethod(method) }
-                                                            .testTag("detector_method_${method.id}")
-                                                    ) {
-                                                        Row(
-                                                            modifier = Modifier.padding(12.dp),
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.Default.CheckCircle,
-                                                                contentDescription = method.title,
-                                                                tint = if (selected) palette.accent else TitaniumMuted.copy(alpha = 0.35f),
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                                Row(
-                                                                    modifier = Modifier.fillMaxWidth(),
-                                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                                    verticalAlignment = Alignment.CenterVertically
-                                                                ) {
-                                                                    Text(
-                                                                        text = method.title,
-                                                                        style = MaterialTheme.typography.titleSmall,
-                                                                        color = if (selected) PureWhiteBright else PureWhite,
-                                                                        fontWeight = FontWeight.Bold,
-                                                                        modifier = Modifier.weight(1f, fill = false)
-                                                                    )
-                                                                    Spacer(Modifier.width(6.dp))
-                                                                    Surface(
-                                                                        shape = RoundedCornerShape(999.dp),
-                                                                        color = if (selected) palette.accent.copy(alpha = 0.2f) else palette.background.copy(alpha = 0.6f),
-                                                                        border = BorderStroke(1.dp, if (selected) palette.accent else palette.border)
-                                                                    ) {
-                                                                        Text(
-                                                                            text = method.badgeLabel,
-                                                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                                                            color = if (selected) palette.accentBright else TitaniumSilver,
-                                                                            fontWeight = FontWeight.Bold,
-                                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                                                        )
-                                                                    }
-                                                                }
-                                                                Text(
-                                                                    text = method.subtitle,
-                                                                    style = MaterialTheme.typography.bodySmall,
-                                                                    color = TitaniumMuted
-                                                                )
-                                                                if (method == DetectorMethod.ROBOFLOW_UNIVERSE) {
-                                                                    val rfConfigured = BuildConfig.ROBOFLOW_API_KEY.trim().let {
-                                                                        it.isNotEmpty() && !it.equals("YOUR_ROBOFLOW_API_KEY", ignoreCase = true)
-                                                                    }
-                                                                    Text(
-                                                                        text = if (rfConfigured) {
-                                                                            "Roboflow API key linked via ROBOFLOW_API_KEY secret (80% threshold)."
-                                                                        } else {
-                                                                            "Add ROBOFLOW_API_KEY in AI Studio Secrets panel to enable Roboflow API."
-                                                                        },
-                                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                                        color = if (rfConfigured) EmeraldSuccess else AmberWarning
-                                                                    )
-                                                                } else if (method == DetectorMethod.EXTERNAL_AUTO_VISION_API) {
-                                                                    Text(
-                                                                        text = if (apiConfigured) {
-                                                                            "Endpoint linked via CAR_VISION_API_URL secret."
-                                                                        } else {
-                                                                            "Secrets CAR_VISION_API_URL empty — uses Gemini Crop fallback until linked."
-                                                                        },
-                                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                                        color = if (apiConfigured) EmeraldSuccess else AmberWarning
-                                                                    )
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
                                 // Performance & Low-End Mode
                                 item {
                                     MachinedPanel(
@@ -2544,6 +2615,59 @@ fun ProfileScreen(
                 }
             }
         )
+    }
+
+    if (showWrappedDialog) {
+        com.example.ui.components.CaringWrappedDialog(
+            user = user,
+            garage = garage,
+            onToast = { msg -> proToast = msg },
+            onDismiss = { showWrappedDialog = false }
+        )
+    }
+    if (showQrDialog) {
+        com.example.ui.components.QrGarageDialog(
+            user = user,
+            garageCount = garage.size,
+            onToast = { msg -> proToast = msg },
+            onDismiss = { showQrDialog = false }
+        )
+    }
+    if (showGuideDialog) {
+        com.example.ui.components.SpotterGuideDialog(onDismiss = { showGuideDialog = false })
+    }
+    if (showPassportDialog) {
+        val distPair = remember(user) { com.example.core.WrappedStatsEngine.districtLeaderName(user, emptyList()) }
+        com.example.ui.components.PassportAndDistrictDialog(user = user, garage = garage, districtPair = distPair, onDismiss = { showPassportDialog = false })
+    }
+    if (showPassDialog) {
+        com.example.ui.components.SeasonPassAndMasteryDialog(
+            user = user,
+            garage = garage,
+            proState = proState,
+            featurePrefs = featurePrefs,
+            onToast = { msg -> proToast = msg },
+            onDismiss = { showPassDialog = false }
+        )
+    }
+    if (showProSettingsDialog) {
+        com.example.ui.components.ProSettingsDialog(
+            proState = proState,
+            featurePrefs = featurePrefs,
+            onToast = { msg -> proToast = msg },
+            onDismiss = { showProSettingsDialog = false }
+        )
+    }
+    if (proToast != null) {
+        Box(
+            modifier = Modifier.fillMaxSize().padding(bottom = 28.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            com.example.ui.components.FloatingProToast(
+                message = proToast,
+                onDismiss = { proToast = null }
+            )
+        }
     }
 }
 

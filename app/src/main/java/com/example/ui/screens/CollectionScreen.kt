@@ -775,62 +775,6 @@ fun CollectionScreen(
                     }
                 }
 
-                // Online Spec Research Integration (scoped strictly to the currently selected vehicle query)
-                val targetQuery = "${entry.manufacturer} ${entry.model} ${entry.generation}"
-                val isCurrentResearch = researchState.query == targetQuery
-                val isLoadingThis = isCurrentResearch && researchState.isLoading
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = palette.surface,
-                    border = BorderStroke(1.dp, palette.border),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Language, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("LIVE WEB RESEARCH", style = MaterialTheme.typography.labelMedium, color = PureWhite)
-                            }
-                            OutlinedButton(
-                                onClick = { onResearchOnline(targetQuery) },
-                                enabled = !researchState.isLoading,
-                                border = BorderStroke(1.dp, palette.border)
-                            ) {
-                                if (isLoadingThis) {
-                                    CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
-                                } else {
-                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = palette.accent, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("FETCH", style = MaterialTheme.typography.labelSmall, color = PureWhite)
-                                }
-                            }
-                        }
-                        if (isCurrentResearch) {
-                            researchState.error?.let { err ->
-                                Text(err, style = MaterialTheme.typography.bodySmall, color = palette.accent)
-                            }
-                            researchState.result?.let { res ->
-                                Text(res.summary, style = MaterialTheme.typography.bodySmall, color = TitaniumSilver)
-                                res.sources.take(3).forEach { src ->
-                                    Text(
-                                        text = "↗ ${src.title}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.accent,
-                                        modifier = Modifier.clickable {
-                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.url))) }
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
                 val isGhostWishlisted = GameCatalog.canonicalVehicleKey(entry.manufacturer, entry.model) in wishlistSet
                 Row(
                     modifier = Modifier.fillMaxWidth(),

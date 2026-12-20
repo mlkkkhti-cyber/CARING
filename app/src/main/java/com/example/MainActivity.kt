@@ -80,7 +80,6 @@ import com.example.core.DevicePosition
 import com.example.core.PerformancePreferences
 import com.example.core.UserSessionManager
 import com.example.core.configureAppCheck
-import com.example.data.ai.VehicleRecognitionEngine
 import com.example.data.model.GameCatalog
 import com.example.data.repository.CaringRepository
 import com.example.ui.auth.AuthScreen
@@ -289,7 +288,6 @@ fun CaringMainScaffold(
                         activeUserId = currentUserId,
                         activeUsername = displayName
                     ),
-                    aiEngine = VehicleRecognitionEngine(),
                     performancePreferences = PerformancePreferences(app.applicationContext),
                     currentUserId = currentUserId,
                     initialDisplayName = displayName
@@ -311,7 +309,6 @@ fun CaringMainScaffold(
     val importState by viewModel.importState.collectAsStateWithLifecycle()
     val developState by viewModel.developState.collectAsStateWithLifecycle()
     val lowEndMode by viewModel.lowEndMode.collectAsStateWithLifecycle()
-    val detectorMethod by viewModel.detectorMethod.collectAsStateWithLifecycle()
     val githubRepo by viewModel.githubRepo.collectAsStateWithLifecycle()
     val githubUpdateState by viewModel.githubUpdateState.collectAsStateWithLifecycle()
     val githubDownloadState by viewModel.githubDownloadState.collectAsStateWithLifecycle()
@@ -326,9 +323,20 @@ fun CaringMainScaffold(
         }
     }
 
+    val mainFeaturePrefs = remember(context) { com.example.core.FeaturePrefs.getInstance(context) }
+    val lastOutcome = captureState.lastOutcome
+    LaunchedEffect(lastOutcome) {
+        if (lastOutcome != null) {
+            com.example.core.CatchChimePlayer.play(mainFeaturePrefs.state.value.catchChime)
+        }
+    }
+
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(banner) {
         if (!banner.isNullOrBlank()) {
+            if (banner!!.startsWith("Developed ")) {
+                com.example.core.CatchChimePlayer.play(mainFeaturePrefs.state.value.catchChime)
+            }
             snackbarHostState.showSnackbar(banner!!)
             viewModel.clearStatusBanner()
         }
@@ -369,15 +377,8 @@ fun CaringMainScaffold(
         hasClaimableEvents || discoverPosts.any { it.authorId == currentUser?.userId && it.likesCount > 0L }
     }
 
-    var cameraShutterTrigger by remember { mutableIntStateOf(0) }
     val weeklyCaptureCount = GameCatalog.effectiveWeeklyCaptureCount(currentUser)
-    val isLiveCameraShutter = currentRoute == ROUTE_CAMERA &&
-        activeOverlay is TopModalOverlay.None &&
-        captureState.activeBitmap == null &&
-        captureState.analysis == null &&
-        !importState.isDetecting &&
-        !captureState.isAnalyzing
-    val isShutterEnabled = weeklyCaptureCount < GameCatalog.WEEKLY_CAPTURE_LIMIT
+    val isOnCameraScreen = currentRoute == ROUTE_CAMERA && activeOverlay is TopModalOverlay.None
 
     val palette = LocalCaringPalette.current
 
@@ -397,9 +398,7 @@ fun CaringMainScaffold(
                                 NavigationRailItem(
                                     selected = selected,
                                     onClick = {
-                                        if (tab.route == ROUTE_CAMERA && isLiveCameraShutter) {
-                                            if (isShutterEnabled) cameraShutterTrigger++
-                                        } else {
+                                        if (tab.route != ROUTE_CAMERA || !isOnCameraScreen) {
                                             navigateToTab(tab.route)
                                         }
                                     },
@@ -508,57 +507,9 @@ fun CaringMainScaffold(
                                 )
                             }
                             composable(ROUTE_CAMERA) {
-                                val defaultLoc = (currentUser?.shareLocationDefault ?: true) || hasLocationPermission
-                                val dailyTitle = GameCatalog.missions.firstOrNull { it.cadence == "Daily" }?.title ?: "Daily Reconnaissance"
                                 CameraSpotScreen(
-                                    captureState = captureState,
-                                    importState = importState,
-                                    shutterTrigger = cameraShutterTrigger,
-                                    detectorMethod = detectorMethod,
-                                    defaultShareLocation = defaultLoc,
                                     hasCameraPermissionFromApp = hasCameraPermission,
-                                    hasLocationPermission = hasLocationPermission,
-                                    initialDevicePosition = devicePosition,
-                                    onRequestStartupPermissions = onRequestStartupPermissions,
-                                    onLocationPermissionChanged = { granted ->
-                                        onLocationPermissionChanged(granted)
-                                        if (granted) {
-                                            viewModel.refreshDevicePosition(context.applicationContext)
-                                        }
-                                    },
-                                    totalSpots = currentUser?.totalSpots ?: 0L,
-                                    userCoins = currentUser?.coins ?: 0L,
-                                    userLevel = currentUser?.level ?: 1L,
-                                    userXp = currentUser?.xp ?: 0L,
-                                    garage = garage,
-                                    weeklyCaptureCount = weeklyCaptureCount,
-                                    weeklyCaptureLimit = GameCatalog.WEEKLY_CAPTURE_LIMIT,
-                                    weeklyResetCountdown = GameCatalog.formatWeeklyResetCountdown(),
-                                    todayQuestTitle = dailyTitle,
-                                    activeCardSkin = currentUser?.activeCardSkin ?: "skin_carbon",
-                                    activeCardHolder = cardHolder,
-                                    wishlistModels = currentUser?.wishlistModels.orEmpty(),
-                                    spotterUsername = currentUser?.username ?: "Spotter",
-                                    onBitmapCaptured = { bmp -> viewModel.setCapturedBitmap(bmp, autoAnalyze = true) },
-                                    onBurstCaptured = { frames -> viewModel.setCapturedBurstBitmaps(frames, autoAnalyze = true) },
-                                    onPhotoImported = { bmp ->
-                                        viewModel.importUploadedPhotoToGarage(bmp) {
-                                            navigateToTab(ROUTE_HOME)
-                                        }
-                                    },
-                                    onDismissImportError = viewModel::clearImportError,
-                                    onRotatePhoto = viewModel::rotateCapturedPhoto,
-                                    onCropPhoto = viewModel::cropCapturedPhoto,
-                                    onAnalyzePhoto = viewModel::analyzeCurrentPhoto,
-                                    onAnalyzeWithGeminiFallback = viewModel::analyzeCurrentPhotoWithGeminiFallback,
-                                    onManualVehicleSelected = viewModel::selectManualVehicle,
-                                    onSelectVehicle = viewModel::selectDetectedVehicle,
-                                    onRunOnlineResearch = viewModel::runOnlineResearchOnCandidate,
-                                    onApplyAlternative = viewModel::applyAlternativeIdentification,
-                                    onReportIncorrectAi = viewModel::reportIncorrectAi,
-                                    onSubmitSighting = viewModel::submitVerifiedSighting,
-                                    onResetCapture = viewModel::clearCaptureSession,
-                                    onNavigateToGarage = { navigateToTab(ROUTE_HOME) }
+                                    onRequestStartupPermissions = onRequestStartupPermissions
                                 )
                             }
                             composable(ROUTE_EVENTS) {
@@ -608,12 +559,10 @@ fun CaringMainScaffold(
                                 currentRoute = currentRoute,
                                 onNavigate = ::navigateToTab,
                                 hasClaimableEvents = hasClaimableEvents,
-                                isShutterArmed = isLiveCameraShutter,
-                                isShutterEnabled = isShutterEnabled,
+                                isShutterArmed = false,
+                                isShutterEnabled = !isOnCameraScreen,
                                 onCenterClick = {
-                                    if (isLiveCameraShutter) {
-                                        if (isShutterEnabled) cameraShutterTrigger++
-                                    } else {
+                                    if (!isOnCameraScreen) {
                                         navigateToTab(ROUTE_CAMERA)
                                     }
                                 },
@@ -644,7 +593,6 @@ fun CaringMainScaffold(
                                 leaderboard = leaderboard,
                                 userEmail = userEmail,
                                 lowEndMode = lowEndMode,
-                                detectorMethod = detectorMethod,
                                 githubRepo = githubRepo,
                                 githubUpdateState = githubUpdateState,
                                 githubDownloadState = githubDownloadState,
@@ -653,7 +601,6 @@ fun CaringMainScaffold(
                                 initialSection = ov.section,
                                 onClose = { activeOverlay = TopModalOverlay.None },
                                 onToggleLowEndMode = viewModel::setLowEndMode,
-                                onSelectDetectorMethod = viewModel::setDetectorMethod,
                                 onCheckGithubUpdates = { repo -> viewModel.checkForGitHubUpdates(repo) },
                                 onDownloadGithubUpdate = { viewModel.downloadLatestUpdate(context.applicationContext.cacheDir) },
                                 onCancelGithubUpdateDownload = viewModel::cancelUpdateDownload,
