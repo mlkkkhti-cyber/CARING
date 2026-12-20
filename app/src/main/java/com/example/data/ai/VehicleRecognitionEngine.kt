@@ -274,6 +274,16 @@ class VehicleRecognitionEngine(
            - Legendary / Mythic / Ultra Rare: track/hyper/homologation legends (911 GT3, 911 GT3 RS, SF90, F40, LaFerrari, Chiron, Jesko, CLK GTR, Superleggera V4, Akhal-Teke).
         4. MULTI-SUBJECT ISOLATION & HARDWARE CHECK:
            Locate every distinct subject independently with 0..1000 boxes, verify badges vs brake calipers, exhaust count, fairings, diffusers, or anatomy, and calibrate honest confidences.
+        5. EVIDENCE-BASED CONFIDENCE (NEVER GUESS):
+           - 95-100: unmistakable identity supported by at least 3 independent, visible factory cues.
+           - 85-94: at least 2 distinctive cues strongly separate this model from siblings.
+           - 70-84: body/headlight/rear design supports the model, but close siblings remain plausible.
+           - 50-69: broad family is plausible but exact model/trim/generation is uncertain; include alternatives.
+           - Below 50: do not present an exact model as verified; use the broadest defensible identification and explain uncertainty.
+           - Do not treat a badge alone as proof; badges can be aftermarket, removed, or unreadable. Cross-check badges against hardware and body details.
+           - Never infer a chassis code, facelift, engine, special edition, or exact OEM paint from color or model year alone. If cues are not visible, use "Unverified"/"Unknown" and low confidence.
+           - visualEvidence must contain only cues actually visible in this photo, not general facts about that model. Keep each cue separate and specific.
+           - When two sibling models cannot be separated from this angle, name the broader family, lower modelConfidence, and list plausible alternatives with reasons.
     """.trimIndent()
 
     private fun buildVisionConfig(level: ThinkingLevel, schema: Schema, maxTokens: Int = 8192) = generationConfig {
@@ -292,6 +302,7 @@ class VehicleRecognitionEngine(
         1. FULL PERFORMANCE MODEL NAMING: Include Competition/CSL/CS/Touring/GT3/GT3 RS/Type R/63 AMG directly in model. Group standard non-AMG Mercedes into Class ("CLS-Class", "C-Class", "E-Class", "S-Class", etc.) and put engine badge (e.g. "CLS 550") into trim.
         2. READ MICRO-CUES: Inspect grille slats, headlights/DRLs, taillights, wheel spokes, brake calipers, exhaust count, badges, fairings, and paint sheen.
         3. OEM PAINT & REALISTIC RARITY: Report exact paintColor & paintFinish (flag PTS/Matte/Carbon as isRareOemPaint = true). Calibrate rarity realistically (BMW M4 Competition = Rare; CLS 63 AMG / M4 CSL / 911 Turbo S = Epic; 911 GT3 / F40 = Legendary+).
+        4. EVIDENCE RULE: A badge alone is never enough to confirm a trim. Require at least two independent visible cues for high confidence; describe only details visible in the crop. If the generation or trim cannot be separated from a sibling, keep it Unverified/Standard as appropriate, lower its confidence, and provide alternatives. Never invent a chassis code or year range.
     """.trimIndent()
 
     private val scoutBoxModel by lazy {
@@ -1110,7 +1121,7 @@ class VehicleRecognitionEngine(
         }
 
         if (obj == null) return null
-        if (!obj.optBoolean("confirmedAutomobile", true)) return null
+        if (!obj.optBoolean("confirmedAutomobile", false)) return null
 
         val normMake = normalizeManufacturer(obj.optString("manufacturer", ""))
         val rawModel = obj.optString("model", "").trim()
@@ -1118,8 +1129,8 @@ class VehicleRecognitionEngine(
         val (normModel, normTrim) = normalizeModelAndTrim(normMake, rawModel, rawTrim, category)
         if (isGenericOrBlank(normMake) || isGenericOrBlank(normModel)) return null
 
-        val makeConf = obj.optInt("manufacturerConfidence", 82).coerceIn(0, 100)
-        val modelConf = obj.optInt("modelConfidence", 78).coerceIn(0, 100)
+        val makeConf = obj.optInt("manufacturerConfidence", 50).coerceIn(0, 100)
+        val modelConf = obj.optInt("modelConfidence", 45).coerceIn(0, 100)
         if (makeConf < 35 || modelConf < 30) return null
 
         val rawRarity = RarityTier.fromLabel(obj.optString("rarity", "Common"))
@@ -1149,8 +1160,8 @@ class VehicleRecognitionEngine(
             isRareOemPaint = rarePaint,
             manufacturerConfidence = makeConf,
             modelConfidence = modelConf,
-            generationConfidence = obj.optInt("generationConfidence", 72).coerceIn(0, 100),
-            variantConfidence = obj.optInt("variantConfidence", 70).coerceIn(0, 100),
+            generationConfidence = obj.optInt("generationConfidence", 35).coerceIn(0, 100),
+            variantConfidence = obj.optInt("variantConfidence", 35).coerceIn(0, 100),
             visualEvidence = parseStringArray(obj, "visualEvidence"),
             uncertaintyNotes = obj.optString("uncertaintyNotes", "").trim(),
             badgeMismatchWarning = obj.optString("badgeMismatchWarning", "None").trim().ifBlank { "None" },
@@ -1347,7 +1358,7 @@ class VehicleRecognitionEngine(
             }
             if (raw.isBlank()) return null
             val obj = parseJsonObjectSafely(raw) ?: return null
-            if (!obj.optBoolean("confirmedAutomobile", true)) return null
+            if (!obj.optBoolean("confirmedAutomobile", false)) return null
 
             val normMake = normalizeManufacturer(obj.optString("manufacturer", initial.manufacturer))
             val rawModel = obj.optString("model", initial.model).trim()
@@ -1498,8 +1509,8 @@ class VehicleRecognitionEngine(
                 val xmax = obj.optInt("xmax", 900).coerceIn(xmin + 10, 1000)
                 if ((xmax - xmin) < 20 || (ymax - ymin) < 20) continue
 
-                val makeConf = obj.optInt("manufacturerConfidence", 70).coerceIn(0, 100)
-                val modelConf = obj.optInt("modelConfidence", 65).coerceIn(0, 100)
+                val makeConf = obj.optInt("manufacturerConfidence", 50).coerceIn(0, 100)
+                val modelConf = obj.optInt("modelConfidence", 45).coerceIn(0, 100)
                 if (makeConf < 35 || modelConf < 30) continue
 
                 val rawRarity = RarityTier.fromLabel(obj.optString("rarity", "Common"))
@@ -1530,8 +1541,8 @@ class VehicleRecognitionEngine(
                     isRareOemPaint = rarePaint,
                     manufacturerConfidence = makeConf,
                     modelConfidence = modelConf,
-                    generationConfidence = obj.optInt("generationConfidence", 60).coerceIn(0, 100),
-                    variantConfidence = obj.optInt("variantConfidence", 55).coerceIn(0, 100),
+                    generationConfidence = obj.optInt("generationConfidence", 35).coerceIn(0, 100),
+                    variantConfidence = obj.optInt("variantConfidence", 35).coerceIn(0, 100),
                     visualEvidence = parseStringArray(obj, "visualEvidence"),
                     uncertaintyNotes = obj.optString("uncertaintyNotes", "").trim(),
                     badgeMismatchWarning = obj.optString("badgeMismatchWarning", "None").trim().ifBlank { "None" },
@@ -1632,15 +1643,60 @@ class VehicleRecognitionEngine(
     }
 
     private fun calibrateCandidateConfidence(c: DetectedVehicleCandidate): DetectedVehicleCandidate {
-        val sparseEvidenceCap = if (c.visualEvidence.size <= 1) 82 else 100
+        // Confidence is capped by evidence quality so a fluent model response cannot
+        // turn a guess into a near-certain identification.
+        val evidenceCount = c.visualEvidence
+            .map { it.trim().lowercase() }
+            .filter { it.length >= 4 }
+            .distinct()
+            .size
+        val evidenceCap = when {
+            evidenceCount == 0 -> 48
+            evidenceCount == 1 -> 62
+            evidenceCount == 2 -> 78
+            evidenceCount == 3 -> 90
+            else -> 96
+        }
+
         val noteLower = c.uncertaintyNotes.lowercase()
-        val lowQualityCap = if ("blur" in noteLower || "distant" in noteLower || "occlud" in noteLower || "obstruct" in noteLower || "dark" in noteLower) 88 else 100
-        val cap = minOf(sparseEvidenceCap, lowQualityCap)
+        val severeUncertainty = listOf(
+            "unclear", "uncertain", "ambiguous", "possible", "maybe", "cannot determine",
+            "not visible", "not enough", "guess", "unreadable"
+        ).any { it in noteLower }
+        val imageQualityCap = when {
+            severeUncertainty -> 68
+            listOf("blur", "distant", "occlud", "obstruct", "dark", "low resolution", "glare")
+                .any { it in noteLower } -> 76
+            else -> 100
+        }
+
+        val boxArea = ((c.box.xmax - c.box.xmin).coerceAtLeast(0) *
+            (c.box.ymax - c.box.ymin).coerceAtLeast(0)) / 1_000_000.0
+        val distanceCap = when {
+            boxArea < 0.015 -> 52
+            boxArea < 0.04 -> 66
+            boxArea < 0.08 -> 78
+            else -> 100
+        }
+        val evidenceQualityCap = minOf(evidenceCap, imageQualityCap, distanceCap)
+        val badgeMismatch = c.badgeMismatchWarning.isNotBlank() &&
+            !c.badgeMismatchWarning.equals("none", ignoreCase = true)
+        val hasCompetingCandidates = c.alternatives.isNotEmpty()
+        val generationUnverified = c.generation.isBlank() ||
+            c.generation.equals("unknown", ignoreCase = true) ||
+            c.generation.equals("unverified", ignoreCase = true)
+
         return c.copy(
-            manufacturerConfidence = c.manufacturerConfidence.coerceAtMost(cap),
-            modelConfidence = c.modelConfidence.coerceAtMost(cap),
-            generationConfidence = c.generationConfidence.coerceAtMost(cap),
-            variantConfidence = c.variantConfidence.coerceAtMost(cap)
+            manufacturerConfidence = c.manufacturerConfidence.coerceAtMost(evidenceQualityCap),
+            modelConfidence = c.modelConfidence.coerceAtMost(
+                minOf(evidenceQualityCap, if (hasCompetingCandidates) 88 else 100, if (badgeMismatch) 55 else 100)
+            ),
+            generationConfidence = c.generationConfidence.coerceAtMost(
+                minOf(evidenceQualityCap, if (generationUnverified) 25 else 100)
+            ),
+            variantConfidence = c.variantConfidence.coerceAtMost(
+                minOf(evidenceQualityCap, if (hasCompetingCandidates) 82 else 100, if (badgeMismatch) 55 else 100)
+            )
         )
     }
 
