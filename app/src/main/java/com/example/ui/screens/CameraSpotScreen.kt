@@ -146,6 +146,7 @@ import com.example.ui.theme.TitaniumMuted
 import com.example.ui.theme.TitaniumSilver
 import com.example.ui.viewmodel.CapturePipelineState
 import com.example.ui.viewmodel.ImportDetectionState
+import com.example.data.model.RecognitionStage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -729,6 +730,7 @@ fun CameraSpotScreen(
                 val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
                 val executor = ContextCompat.getMainExecutor(context)
                 var provider: ProcessCameraProvider? = null
+                var analysisExecutor: java.util.concurrent.ExecutorService? = null
                 var disposed = false
                 cameraError = null
                 cameraProviderFuture.addListener({
@@ -750,13 +752,13 @@ fun CameraSpotScreen(
                         imageCapture = capture
                         val selector = if (useFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
                         provider?.unbindAll()
-                        val analysisExecutor = Executors.newSingleThreadExecutor()
+                        analysisExecutor = Executors.newSingleThreadExecutor()
                         val analysis = ImageAnalysis.Builder()
                             .setTargetResolution(android.util.Size(640, 480))
                             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                             .build()
                         if (liveDetectionEnabled && !useFrontCamera && liveDetector.isConfigured()) {
-                            analysis.setAnalyzer(analysisExecutor) { imageProxy ->
+                            analysis.setAnalyzer(analysisExecutor!!) { imageProxy ->
                                 val now = SystemClock.elapsedRealtime()
                                 if (now - lastLiveDetectionAt.get() < 2_800L || !liveDetectionBusy.compareAndSet(false, true)) {
                                     imageProxy.close()
@@ -823,7 +825,7 @@ fun CameraSpotScreen(
                     imageCapture = null
                     boundCamera = null
                     runCatching { provider?.unbindAll() }
-                    runCatching { analysisExecutor.shutdown() }
+                    runCatching { analysisExecutor?.shutdown() }
                 }
             }
 
@@ -1435,8 +1437,8 @@ fun CameraSpotScreen(
                 text = when {
                     weeklyLimitReached -> "QUOTA REACHED"
                     burstProgress > 0 -> "HOLD STEADY..."
-                    hasCameraPermission && detectorMethod == DetectorMethod.BURST_FUSION -> "TAP CENTER FOR 3X BURST"
-                    hasCameraPermission -> "TAP CENTER TO SNAP"
+                    hasCameraPermission && detectorMethod == DetectorMethod.BURST_FUSION -> "TAP CENTER • 3X AUTO SCAN"
+                    hasCameraPermission -> "TAP CENTER • AUTO SCAN ON"
                     else -> "CAMERA DISABLED"
                 },
                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
