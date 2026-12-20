@@ -8,6 +8,12 @@ Spot real cars in the wild, identify makes, models, trims, and generations using
 
 ## 📱 Releases & Version History
 
+### 🌟 v1.17 (Build 18) — CARING Visual Refresh
+- **Title:** Revlo-inspired Garage Spotlight, animated hero banner and upgraded spotter identity.
+- **UI:** Added a responsive animated spotlight card with car artwork, live garage/streak stats, profile shortcut and hunt action.
+- **Build:** Android APK pipeline publishes the refreshed build to GitHub Releases on pushes to the default `main` branch.
+
+
 All previous releases, features, and fixes are cataloged below.
 
 ### 🌟 v1.16 (Build 17) — 2026-12-20

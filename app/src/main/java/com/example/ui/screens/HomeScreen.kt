@@ -262,6 +262,17 @@ fun HomeScreen(
                 )
             }
 
+            // Revlo-inspired spotlight hero: animated spotter banner + profile identity.
+            item {
+                com.example.ui.components.RevloHomeHero(
+                    username = user?.username ?: "SPOTTER",
+                    spotCount = garage.size,
+                    streak = user?.spotStreak ?: 0,
+                    onStartHunt = onOpenCamera,
+                    onOpenProfile = onOpenProfile
+                )
+            }
+
             // Live Hunt Pill (#80)
             item {
                 Row(
