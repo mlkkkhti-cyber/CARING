@@ -1207,7 +1207,7 @@ class CaringViewModel(
                 }
                 repository.saveDevelopedCarRender(
                     user = user,
-                    sightingId = sighting.id,
+                    sighting = sighting,
                     studioPhotoBase64 = encodedStudio,
                     costCoins = cost
                 ).onSuccess {
