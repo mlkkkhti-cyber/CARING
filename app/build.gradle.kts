@@ -99,6 +99,14 @@ android {
   packaging {
     jniLibs {
       useLegacyPackaging = true
+      if (isLiteEdition) {
+        excludes += listOf("**/libmlkitcommonpipeline.so", "**/libimage_processing_util_jni.so")
+      }
+    }
+  }
+  if (isLiteEdition) {
+    androidResources {
+      ignoreAssetsPattern = "mlkit_odt_*"
     }
   }
   dependenciesInfo {
