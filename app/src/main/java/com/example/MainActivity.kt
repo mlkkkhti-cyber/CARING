@@ -78,6 +78,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.core.DeviceLocationHelper
 import com.example.core.DevicePosition
 import com.example.core.PerformancePreferences
+import com.example.core.UserSessionManager
 import com.example.core.configureAppCheck
 import com.example.data.ai.VehicleRecognitionEngine
 import com.example.data.model.GameCatalog
@@ -147,6 +148,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val appCtx = applicationContext
             val prefs = remember { PerformancePreferences(appCtx) }
+            val sessionManager = remember { UserSessionManager(appCtx) }
             val appTheme by prefs.appThemeFlow.collectAsStateWithLifecycle(initialValue = CaringAppTheme.OBSIDIAN_CRIMSON)
             val lowEndMode by prefs.lowEndModeFlow.collectAsStateWithLifecycle(initialValue = BuildConfig.IS_LITE_EDITION)
 
@@ -155,7 +157,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = LocalCaringPalette.current.background
                 ) {
-                    CaringAppRoot()
+                    CaringAppRoot(sessionManager = sessionManager)
                 }
             }
         }
@@ -163,7 +165,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun CaringAppRoot() {
+fun CaringAppRoot(
+    sessionManager: UserSessionManager = run {
+        val ctx = LocalContext.current
+        remember { UserSessionManager(ctx) }
+    }
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var hasCameraPermission by remember {
@@ -202,26 +209,44 @@ fun CaringAppRoot() {
         }
     }
 
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val activeSession by sessionManager.sessionFlow.collectAsStateWithLifecycle()
+    var firebaseUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+            firebaseUser = auth.currentUser
+            if (auth.currentUser != null && sessionManager.getActiveSession() == null) {
+                sessionManager.loginWithGoogle(
+                    uid = auth.currentUser!!.uid,
+                    displayName = auth.currentUser!!.displayName,
+                    email = auth.currentUser!!.email
+                )
+            }
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    val user = currentUser
-    if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+    val session = activeSession
+    if (session == null && firebaseUser == null) {
+        AuthScreen(
+            sessionManager = sessionManager,
+            onAuthSuccess = { /* sessionFlow updates automatically and launches app */ }
+        )
     } else {
-        key(user.uid) {
+        val activeUid = session?.userId ?: firebaseUser?.uid ?: "local_spotter"
+        val activeDisplayName = session?.username ?: firebaseUser?.displayName ?: "Spotter01"
+        val activeEmail = session?.email ?: firebaseUser?.email
+
+        key(activeUid) {
             CaringMainScaffold(
-                currentUserId = user.uid,
-                displayName = user.displayName,
-                userEmail = user.email,
+                currentUserId = activeUid,
+                displayName = activeDisplayName,
+                userEmail = activeEmail,
                 hasCameraPermission = hasCameraPermission,
                 hasLocationPermission = hasLocationPermission,
+                onSignOutSession = {
+                    sessionManager.clearSession()
+                },
                 onRequestStartupPermissions = {
                     val missing = DeviceLocationHelper.missingStartupPermissions(context)
                     if (missing.isNotEmpty()) {
@@ -244,7 +269,8 @@ fun CaringMainScaffold(
     hasCameraPermission: Boolean,
     hasLocationPermission: Boolean,
     onRequestStartupPermissions: () -> Unit,
-    onLocationPermissionChanged: (Boolean) -> Unit
+    onLocationPermissionChanged: (Boolean) -> Unit,
+    onSignOutSession: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -258,7 +284,11 @@ fun CaringMainScaffold(
                 val databaseId = app.getString(R.string.firestore_database_id)
                 val db = FirebaseFirestore.getInstance(databaseId)
                 CaringViewModel(
-                    repository = CaringRepository(db),
+                    repository = CaringRepository(
+                        db = db,
+                        activeUserId = currentUserId,
+                        activeUsername = displayName
+                    ),
                     aiEngine = VehicleRecognitionEngine(),
                     performancePreferences = PerformancePreferences(app.applicationContext),
                     currentUserId = currentUserId,
@@ -635,6 +665,7 @@ fun CaringMainScaffold(
                                 onSubmitAppeal = viewModel::submitAppeal,
                                 onSignOut = {
                                     activeOverlay = TopModalOverlay.None
+                                    onSignOutSession()
                                     signOut(credentialManager = credentialManager, scope = scope)
                                 }
                             )

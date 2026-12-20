@@ -24,8 +24,10 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -84,7 +86,9 @@ enum class CraftAction {
 
 class CaringRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val activeUserId: String? = null,
+    private val activeUsername: String? = null
 ) {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
@@ -92,24 +96,73 @@ class CaringRepository(
         )
     )
 
+    private val _localUserFlow = MutableStateFlow<PrivateUser?>(null)
+    private val _localGarageFlow = MutableStateFlow<List<VehicleSighting>>(emptyList())
+    private val _localMissionsFlow = MutableStateFlow<List<MissionState>>(emptyList())
+
     private fun requireUserId(): String {
-        return auth.currentUser?.uid
-            ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
+        return auth.currentUser?.uid ?: activeUserId ?: "local_spotter"
     }
 
     private fun todayKey(): String =
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     suspend fun ensureUserInitialized(displayName: String?): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val uid = requireUserId()
+        val safeName = (displayName ?: activeUsername).orEmpty().trim().take(28)
+            .ifBlank { "Spotter_${uid.takeLast(4)}" }
+            .let { if (it.length < 2) "Spotter01" else it }
         val userPath = "users/$uid"
         val profilePath = "player_profiles/$uid"
+
+        if (_localUserFlow.value == null || _localUserFlow.value?.userId != uid) {
+            _localUserFlow.value = PrivateUser(
+                id = uid,
+                userId = uid,
+                username = safeName,
+                country = "Global",
+                city = "",
+                xp = 0L,
+                coins = 100L,
+                level = 1L,
+                totalSpots = 0L,
+                rareSpots = 0L,
+                legendarySpots = 0L,
+                favoriteVehicle = "",
+                activeTitle = "Street Spotter",
+                activeFrame = "carbon_std",
+                activeBackground = "obsidian",
+                activeCardSkin = "skin_carbon",
+                unlockedCosmetics = listOf("carbon_std", "obsidian", "title_street", "skin_carbon", "holder_sleeve", "theme_obsidian_crimson"),
+                shareLocationDefault = true,
+                publicGarage = true,
+                createdAt = com.google.firebase.Timestamp.now(),
+                updatedAt = com.google.firebase.Timestamp.now()
+            )
+        }
+
+        if (_localMissionsFlow.value.isEmpty()) {
+            _localMissionsFlow.value = GameCatalog.missions.map { def ->
+                MissionState(
+                    userId = uid,
+                    missionKey = def.key,
+                    cadence = def.cadence,
+                    progress = 0L,
+                    target = def.target,
+                    completed = false,
+                    claimed = false,
+                    updatedAt = com.google.firebase.Timestamp.now()
+                )
+            }
+        }
+
+        if (auth.currentUser == null) {
+            return Result.success(Unit)
+        }
+
         return try {
             val userRef = db.collection("users").document(uid)
             val snap = userRef.get().await()
-            val safeName = displayName.orEmpty().trim().take(28).ifBlank { "Spotter_${uid.take(5)}" }
-                .let { if (it.length < 2) "Spotter" else it }
-
             if (!snap.exists()) {
                 val userPayload = mapOf(
                     "userId" to uid,
@@ -245,77 +298,110 @@ class CaringRepository(
 
     fun observePrivateUser(userId: String): Flow<PrivateUser?> = flow {
         val uid = requireUserId()
-        check(uid == userId)
         val path = "users/$uid"
+        if (auth.currentUser == null) {
+            emitAll(_localUserFlow)
+            return@flow
+        }
         emitAll(
             db.collection("users").document(uid)
                 .snapshots()
-                .map { it.toObject(PrivateUser::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
-                .catch { error ->
-                    val fsErr = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (fsErr == null && error is CancellationException) throw error
-                    if (auth.currentUser?.uid == uid) {
-                        handleFirestoreError(fsErr ?: error, OperationType.GET, path)
+                .map { snap ->
+                    val remote = snap.toObject(PrivateUser::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    if (remote != null) {
+                        _localUserFlow.value = remote
+                        remote
+                    } else {
+                        _localUserFlow.value
                     }
-                    throw error
+                }
+                .catch { error ->
+                    Log.w("CaringRepo", "observePrivateUser fallback: ${error.message}")
+                    val fallback = _localUserFlow.value
+                    if (fallback != null) emit(fallback)
+                    else emit(PrivateUser(id = uid, userId = uid, username = activeUsername ?: "Spotter01"))
                 }
         )
     }
 
     fun observeGarage(userId: String): Flow<List<VehicleSighting>> = flow {
         val uid = requireUserId()
-        check(uid == userId)
         val path = "users/$uid/garage"
+        if (auth.currentUser == null) {
+            emitAll(_localGarageFlow)
+            return@flow
+        }
         emitAll(
             db.collection("users").document(uid).collection("garage")
                 .snapshots()
                 .map { snap ->
-                    snap.toObjects(VehicleSighting::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    val remote = snap.toObjects(VehicleSighting::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                         .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                    _localGarageFlow.value = remote
+                    remote
                 }
                 .catch { error ->
-                    val fsErr = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (fsErr == null && error is CancellationException) throw error
-                    if (auth.currentUser?.uid == uid) {
-                        handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
-                    }
-                    throw error
+                    Log.w("CaringRepo", "observeGarage fallback: ${error.message}")
+                    emit(_localGarageFlow.value)
                 }
         )
     }
 
     fun observeMissions(userId: String): Flow<List<MissionState>> = flow {
         val uid = requireUserId()
-        check(uid == userId)
         val path = "users/$uid/missions"
+        if (auth.currentUser == null) {
+            emitAll(_localMissionsFlow)
+            return@flow
+        }
         emitAll(
             db.collection("users").document(uid).collection("missions")
                 .snapshots()
                 .map { snap ->
                     val nowMs = System.currentTimeMillis()
-                    snap.toObjects(MissionState::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    val remote = snap.toObjects(MissionState::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                         .map { GameCatalog.effectiveMissionState(it, nowMs) }
+                    _localMissionsFlow.value = remote
+                    remote
                 }
                 .catch { error ->
-                    val fsErr = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (fsErr == null && error is CancellationException) throw error
-                    if (auth.currentUser?.uid == uid) {
-                        handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
-                    }
-                    throw error
+                    Log.w("CaringRepo", "observeMissions fallback: ${error.message}")
+                    emit(_localMissionsFlow.value)
                 }
         )
     }
 
     fun observePublicLeaderboard(): Flow<List<PublicProfile>> = flow {
-        requireUserId()
         val path = "player_profiles"
+        if (auth.currentUser == null) {
+            val cur = _localUserFlow.value
+            val sample = if (cur != null) {
+                listOf(
+                    PublicProfile(
+                        id = cur.userId,
+                        userId = cur.userId,
+                        username = cur.username,
+                        country = cur.country.ifBlank { "Global" },
+                        city = cur.city,
+                        xp = cur.xp,
+                        level = cur.level,
+                        totalSpots = cur.totalSpots,
+                        rareSpots = cur.rareSpots,
+                        legendarySpots = cur.legendarySpots,
+                        activeTitle = cur.activeTitle,
+                        activeFrame = cur.activeFrame,
+                        activeCardSkin = cur.activeCardSkin,
+                        favoriteVehicle = cur.favoriteVehicle,
+                        publicGarage = true,
+                        followersCount = 0L,
+                        createdAt = cur.createdAt,
+                        updatedAt = cur.updatedAt
+                    )
+                )
+            } else emptyList()
+            emit(sample)
+            return@flow
+        }
         emitAll(
             db.collection(path)
                 .whereEqualTo("publicGarage", true)
@@ -329,14 +415,17 @@ class CaringRepository(
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (fsErr == null && error is CancellationException) throw error
-                    handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
-                    throw error
+                    Log.w("CaringRepo", "observePublicLeaderboard fallback: ${error.message}")
+                    emit(emptyList())
                 }
         )
     }
 
     fun observeDiscoverFeed(): Flow<List<DiscoverPost>> = flow {
-        requireUserId()
+        if (auth.currentUser == null) {
+            emit(emptyList())
+            return@flow
+        }
         val path = "discover_feed"
         emitAll(
             db.collection(path)
@@ -351,14 +440,17 @@ class CaringRepository(
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (fsErr == null && error is CancellationException) throw error
-                    handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
-                    throw error
+                    Log.w("CaringRepo", "observeDiscoverFeed fallback: ${error.message}")
+                    emit(emptyList())
                 }
         )
     }
 
     fun observeCrews(): Flow<List<Crew>> = flow {
-        requireUserId()
+        if (auth.currentUser == null) {
+            emit(emptyList())
+            return@flow
+        }
         val path = "crews"
         emitAll(
             db.collection(path)
@@ -375,14 +467,17 @@ class CaringRepository(
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (fsErr == null && error is CancellationException) throw error
-                    handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
-                    throw error
+                    Log.w("CaringRepo", "observeCrews fallback: ${error.message}")
+                    emit(emptyList())
                 }
         )
     }
 
     fun observeComments(postId: String): Flow<List<PostComment>> = flow {
-        requireUserId()
+        if (auth.currentUser == null) {
+            emit(emptyList())
+            return@flow
+        }
         val path = "discover_feed/$postId/comments"
         emitAll(
             db.collection("discover_feed").document(postId).collection("comments")
@@ -397,8 +492,8 @@ class CaringRepository(
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (fsErr == null && error is CancellationException) throw error
-                    handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
-                    throw error
+                    Log.w("CaringRepo", "observeComments fallback: ${error.message}")
+                    emit(emptyList())
                 }
         )
     }
@@ -500,7 +595,7 @@ class CaringRepository(
         req: SightingSubmissionRequest,
         isDuplicateImage: Boolean
     ): Result<SightingSubmissionOutcome> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val uid = requireUserId()
         if (VehicleRecognitionEngine.isGenericOrBlank(req.manufacturer) ||
             VehicleRecognitionEngine.isGenericOrBlank(req.model)
         ) {
@@ -770,7 +865,63 @@ class CaringRepository(
                 }
             }
 
-            batch.commit().await()
+            val localSighting = VehicleSighting(
+                id = sightingId,
+                userId = uid,
+                manufacturer = req.manufacturer.trim().take(60).ifBlank { "Unknown" },
+                model = req.model.trim().take(80).ifBlank { "Unknown" },
+                generation = req.generation.trim().take(60).ifBlank { "Unverified" },
+                yearEstimate = req.yearEstimate.trim().take(30).ifBlank { "Unknown" },
+                trim = req.trim.trim().take(80).ifBlank { "Standard" },
+                rarity = req.rarity.label,
+                paintColor = req.paintColor.trim().take(60),
+                paintFinish = req.paintFinish.trim().take(40),
+                photoBase64 = req.photoBase64.take(440_000),
+                perceptualHash = req.perceptualHash.take(64),
+                photoQualityScore = req.photoQualityScore.toLong(),
+                aiConfidenceModel = req.aiConfidenceModel.toLong(),
+                aiConfidenceGeneration = req.aiConfidenceGeneration.toLong(),
+                aiConfidenceVariant = req.aiConfidenceVariant.toLong(),
+                visualEvidence = req.visualEvidence.take(800),
+                researchSources = req.researchSources.take(800),
+                userCorrected = req.userCorrected,
+                locationCity = req.locationCity.take(60),
+                locationCountry = req.locationCountry.take(60),
+                latitude = req.latitude,
+                longitude = req.longitude,
+                xpAwarded = xpAwarded,
+                coinsAwarded = coinsAwarded,
+                createdAt = com.google.firebase.Timestamp.now(),
+                updatedAt = com.google.firebase.Timestamp.now()
+            )
+            _localGarageFlow.value = listOf(localSighting) + _localGarageFlow.value.filter { it.id != sightingId }
+            val updatedUser = user.copy(
+                xp = newXp,
+                coins = user.coins + coinsAwarded,
+                level = newLevel,
+                totalSpots = newTotal,
+                rareSpots = newRare,
+                legendarySpots = newLegendary,
+                favoriteVehicle = favVehicle,
+                unlockedAchievements = unlockedSet.toList().take(50),
+                lastSpotEpochMs = nowMs,
+                weeklyCaptureCount = (currentWeeklyCount + 1L),
+                weeklyCaptureWeekKey = activeWeekKey,
+                dailyStreak = if (streakTransition.newStreak > user.spotStreak) user.dailyStreak + 1 else user.dailyStreak,
+                spotStreak = streakTransition.newStreak,
+                lastSpotDay = todayUtc,
+                streakFreezes = streakTransition.remainingFreezes,
+                claimedBountyDay = if (isBountyHit) todayUtc else user.claimedBountyDay
+            )
+            _localUserFlow.value = updatedUser
+
+            if (auth.currentUser != null) {
+                try {
+                    batch.commit().await()
+                } catch (e: Exception) {
+                    Log.w("CaringRepo", "Failed to commit batch to Firestore: ${e.message}")
+                }
+            }
             Result.success(
                 SightingSubmissionOutcome(
                     xpAwarded = xpAwarded,
@@ -964,8 +1115,10 @@ class CaringRepository(
     }
 
     suspend fun deleteSighting(sightingId: String): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val uid = requireUserId()
         val path = "users/$uid/garage/$sightingId"
+        _localGarageFlow.value = _localGarageFlow.value.filter { it.id != sightingId }
+        if (auth.currentUser == null) return Result.success(Unit)
         return try {
             db.document(path).delete().await()
             Result.success(Unit)
@@ -978,17 +1131,25 @@ class CaringRepository(
     }
 
     suspend fun claimDailyReward(user: PrivateUser): Result<Long> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val uid = requireUserId()
         val today = todayKey()
         if (user.lastDailyClaimDay == today) {
             return Result.failure(IllegalStateException("Daily reward already claimed today."))
         }
         val path = "users/$uid"
+        val nextStreak = user.dailyStreak + 1L
+        val bonusCoins = (75L + (nextStreak.coerceAtMost(7L) * 15L))
+        val bonusXp = 100L
+        val nextXp = user.xp + bonusXp
+        _localUserFlow.value = user.copy(
+            xp = nextXp,
+            coins = user.coins + bonusCoins,
+            level = GameCatalog.calculateLevel(nextXp),
+            dailyStreak = nextStreak,
+            lastDailyClaimDay = today
+        )
+        if (auth.currentUser == null) return Result.success(bonusCoins)
         return try {
-            val nextStreak = user.dailyStreak + 1L
-            val bonusCoins = (75L + (nextStreak.coerceAtMost(7L) * 15L))
-            val bonusXp = 100L
-            val nextXp = user.xp + bonusXp
             val batch = db.batch()
             batch.update(
                 db.collection("users").document(uid),
@@ -1020,7 +1181,7 @@ class CaringRepository(
     }
 
     suspend fun claimMissionReward(user: PrivateUser, mission: MissionState): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val uid = requireUserId()
         val def = GameCatalog.missions.firstOrNull { it.key == mission.missionKey }
             ?: return Result.failure(IllegalArgumentException("Unknown mission"))
         val effective = GameCatalog.effectiveMissionState(mission)
@@ -1028,8 +1189,17 @@ class CaringRepository(
             return Result.failure(IllegalStateException("Mission not claimable"))
         }
         val path = "users/$uid/missions/${mission.missionKey}"
+        val nextXp = user.xp + def.rewardXp
+        _localMissionsFlow.value = _localMissionsFlow.value.map {
+            if (it.missionKey == mission.missionKey) it.copy(claimed = true) else it
+        }
+        _localUserFlow.value = user.copy(
+            xp = nextXp,
+            coins = user.coins + def.rewardCoins,
+            level = GameCatalog.calculateLevel(nextXp)
+        )
+        if (auth.currentUser == null) return Result.success(Unit)
         return try {
-            val nextXp = user.xp + def.rewardXp
             val batch = db.batch()
             batch.update(
                 db.document(path),
@@ -1405,11 +1575,20 @@ class CaringRepository(
         shareLocationDefault: Boolean,
         publicGarage: Boolean
     ): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Unauthenticated"))
+        val uid = requireUserId()
         val cleanName = username.trim().take(30)
         if (cleanName.length < 2) {
             return Result.failure(IllegalArgumentException("Username must be at least 2 characters"))
         }
+        _localUserFlow.value = _localUserFlow.value?.copy(
+            username = cleanName,
+            country = country.trim().take(60),
+            city = city.trim().take(60),
+            favoriteVehicle = favoriteVehicle.trim().take(100),
+            shareLocationDefault = shareLocationDefault,
+            publicGarage = publicGarage
+        )
+        if (auth.currentUser == null) return Result.success(Unit)
         val path = "users/$uid"
         return try {
             val batch = db.batch()

@@ -9,8 +9,8 @@ plugins {
 }
 
 val isLiteEdition = providers.gradleProperty("caringLite").orNull?.toBoolean() == true
-val baseVersionName = "1.15"
-val releaseVersionCode = 16
+val baseVersionName = "1.16"
+val releaseVersionCode = 17
 
 android {
   namespace = "com.example"

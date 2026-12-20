@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0D0E10">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="CARING">
+  <meta name="description" content="Spot, identify, and collect rare cars on iPhone, Android, and Web — synced live with the CARING Android app.">
+  <title>CARING</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="./icons/icon-512.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- AUTH VIEW -->
+  <section id="auth-view" class="auth-screen">
+    <div class="auth-card">
+      <div class="brand-mark">
+        <img src="./icons/icon-512.png" alt="CARING app icon">
+        <div>
+          <div class="brand-title">CARING</div>
+          <div class="brand-sub">Live Car Spotting &bull; Web &amp; iPhone Edition</div>
+        </div>
+      </div>
+
+      <div class="sync-callout">
+        Sign in with the <strong>same Google account</strong> you use on the Android app to sync your Garage, XP, Coins, Missions, and Discover Feed in real time.
+      </div>
+
+      <div id="auth-error" class="auth-error hidden" role="alert"></div>
+
+      <button id="google-signin-btn" class="btn-google btn-full" type="button">
+        <span>Sign in with Google (Live Sync)</span>
+      </button>
+
+      <div class="divider">or continue with username</div>
+
+      <div class="field">
+        <label for="auth-username">Username (min 2 digits / chiffres)</label>
+        <input id="auth-username" type="text" maxlength="28" autocomplete="username" placeholder="e.g. Alex07 or Racer_99">
+        <div class="hint-row">
+          <span id="auth-username-hint">Requires at least 2 digits (0–9)</span>
+          <span id="auth-digit-count">0/2 digits</span>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:8px; margin-bottom:10px;">
+        <button id="username-login-btn" class="btn-primary" style="flex:1;" type="button">Enter Garage</button>
+        <button id="suggest-name-btn" class="btn-ghost" type="button" title="Suggest username">Random</button>
+      </div>
+
+      <button id="guest-login-btn" class="btn-ghost btn-full" type="button">
+        Play as Guest (Local Device Mode)
+      </button>
+
+      <p style="font-size:11.5px; color:var(--muted); text-align:center; margin:14px 0 0;">
+        Guest &amp; username sessions save on this device. Switch to Google Sign-In anytime in Profile for live Android sync.
+      </p>
+    </div>
+  </section>
+
+  <!-- MAIN APP SHELL -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <img src="./icons/icon-512.png" alt="CARING logo">
+        <span class="topbar-title">CARING</span>
+      </div>
+      <span id="sync-pill" class="sync-pill">
+        <span class="sync-dot"></span>
+        <span id="sync-pill-text">Local Mode</span>
+      </span>
+    </header>
+
+    <main class="content">
+      <!-- iOS / Browser Install Banner -->
+      <div id="install-banner" class="install-banner hidden">
+        <span id="install-banner-text">Install CARING to your Home Screen for full-screen app mode.</span>
+        <button id="install-banner-btn" class="btn-primary" style="min-height:40px; padding:0 12px; font-size:12px;" type="button">Install</button>
+      </div>
+
+      <!-- GARAGE TAB -->
+      <section id="tab-garage" class="view-panel active">
+        <div class="card hero-card">
+          <div class="player-row">
+            <div>
+              <div id="g-username" class="player-name">Driver_00</div>
+              <div id="g-subtitle" class="player-meta">Street Spotter &bull; Local Mode</div>
+            </div>
+            <span id="g-league" class="league-badge" style="color:#CD7F32;">Bronze</span>
+          </div>
+          <div class="xp-bar-wrap">
+            <div class="xp-labels">
+              <span id="g-level-label">Level 1</span>
+              <span id="g-xp-label">0 / 120 XP</span>
+            </div>
+            <div class="progress-track">
+              <div id="g-xp-bar" class="progress-fill" style="width:0%"></div>
+            </div>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-tile">
+              <div id="g-spots" class="stat-val">0</div>
+              <div class="stat-lbl">Spots</div>
+            </div>
+            <div class="stat-tile">
+              <div id="g-coins" class="stat-val">100</div>
+              <div class="stat-lbl">Coins</div>
+            </div>
+            <div class="stat-tile">
+              <div id="g-value" class="stat-val">$0</div>
+              <div class="stat-lbl">Garage Value</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-title">
+          <span>Your Garage</span>
+          <span id="g-count" class="section-sub">0 vehicles</span>
+        </div>
+        <div id="garage-list" class="car-grid"></div>
+      </section>
+
+      <!-- CARDEX / CATALOG TAB -->
+      <section id="tab-cardex" class="view-panel">
+        <div class="section-title">
+          <span>Cardex</span>
+          <span id="cx-count" class="section-sub">0 / 0 caught</span>
+        </div>
+        <div class="field">
+          <input id="cardex-search" type="search" placeholder="Search make, model, or generation...">
+        </div>
+        <div id="cardex-chips" class="chip-row"></div>
+        <div id="cardex-list"></div>
+      </section>
+
+      <!-- SPOT / CAMERA TAB -->
+      <section id="tab-spot" class="view-panel">
+        <div class="section-title">
+          <span>Spot a Vehicle</span>
+          <span id="spot-weekly-cap" class="section-sub">0 / 250 this week</span>
+        </div>
+
+        <div class="card">
+          <div class="capture-box">
+            <img id="spot-preview" class="capture-preview hidden" alt="Selected vehicle photo preview">
+            <div id="spot-placeholder">
+              <p style="margin:0 0 6px; font-weight:700; color:var(--text);">Snap or upload a real car photo</p>
+              <p style="margin:0; font-size:12.5px; color:var(--muted);">Works on iPhone Safari, iOS Home Screen app, and Android Chrome.</p>
+            </div>
+            <div class="capture-btns" style="margin-top:14px;">
+              <label class="file-btn btn-primary">
+                <span>Camera</span>
+                <input id="spot-camera-input" type="file" accept="image/*" capture="environment">
+              </label>
+              <label class="file-btn">
+                <span>Photo Library</span>
+                <input id="spot-gallery-input" type="file" accept="image/*">
+              </label>
+            </div>
+          </div>
+
+          <div id="spot-ai-status" class="ai-status hidden"></div>
+
+          <div class="field">
+            <label for="spot-search-filter">Filter Vehicle Catalog</label>
+            <input id="spot-search-filter" type="search" placeholder="Type make or model (e.g. Porsche GT3, BMW M3)">
+          </div>
+
+          <div class="field">
+            <label for="spot-vehicle-select">Vehicle</label>
+            <select id="spot-vehicle-select"></select>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="field">
+              <label for="spot-trim">Trim</label>
+              <input id="spot-trim" type="text" maxlength="80" placeholder="Standard">
+            </div>
+            <div class="field">
+              <label for="spot-color">Paint Color (optional)</label>
+              <input id="spot-color" type="text" maxlength="60" placeholder="e.g. Rosso Corsa">
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="field">
+              <label for="spot-city">City</label>
+              <input id="spot-city" type="text" maxlength="60" placeholder="Optional">
+            </div>
+            <div class="field">
+              <label for="spot-country">Country</label>
+              <input id="spot-country" type="text" maxlength="60" placeholder="Optional">
+            </div>
+          </div>
+
+          <label style="display:flex; align-items:center; gap:10px; font-size:13px; color:var(--silver); margin:6px 0 14px; min-height:44px;">
+            <input id="spot-share-public" type="checkbox" checked style="width:20px; height:20px;">
+            <span>Share live to Discover Feed (visible in Android app)</span>
+          </label>
+
+          <button id="spot-catch-btn" class="btn-primary btn-full" type="button" disabled>
+            Catch &amp; Add to Garage
+          </button>
+        </div>
+      </section>
+
+      <!-- EVENTS / MISSIONS TAB -->
+      <section id="tab-events" class="view-panel">
+        <div class="section-title">
+          <span>Daily Bonus</span>
+          <span id="daily-streak-lbl" class="section-sub">Streak: 0 days</span>
+        </div>
+        <div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+          <div>
+            <div style="font-weight:800;">Daily Check-In</div>
+            <div id="daily-reward-desc" style="font-size:12.5px; color:var(--muted);">Claim bonus coins &amp; XP every day.</div>
+          </div>
+          <button id="claim-daily-btn" class="btn-primary" type="button">Claim</button>
+        </div>
+
+        <div class="section-title" style="margin-top:18px;">
+          <span>Active Missions</span>
+          <span class="section-sub">Synced live</span>
+        </div>
+        <div id="missions-list"></div>
+      </section>
+
+      <!-- RIVALS / DISCOVER TAB -->
+      <section id="tab-rivals" class="view-panel">
+        <div class="seg-tabs">
+          <button id="seg-feed-btn" class="seg-btn active" type="button">Live Discover Feed</button>
+          <button id="seg-lb-btn" class="seg-btn" type="button">Leaderboard</button>
+        </div>
+        <div id="rivals-content"></div>
+      </section>
+
+      <!-- PROFILE / SETTINGS TAB -->
+      <section id="tab-profile" class="view-panel">
+        <div class="section-title"><span>Profile &amp; Sync</span></div>
+
+        <div class="card">
+          <div style="font-weight:800; margin-bottom:6px;" id="p-sync-title">Account Sync</div>
+          <p id="p-sync-desc" style="font-size:13px; color:var(--muted); margin:0 0 12px;">
+            Sign in with Google to sync catches live with your Android app.
+          </p>
+          <button id="p-google-btn" class="btn-google btn-full" type="button">Sign in with Google</button>
+        </div>
+
+        <div class="card">
+          <div style="font-weight:800; margin-bottom:10px;">Driver Identity</div>
+          <div class="field">
+            <label for="p-username">Username (min 2 digits)</label>
+            <input id="p-username" type="text" maxlength="28">
+            <div class="hint-row">
+              <span id="p-username-hint">Must contain at least 2 digits</span>
+              <span id="p-digit-count">0/2</span>
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="field">
+              <label for="p-city">City</label>
+              <input id="p-city" type="text" maxlength="60">
+            </div>
+            <div class="field">
+              <label for="p-country">Country</label>
+              <input id="p-country" type="text" maxlength="60">
+            </div>
+          </div>
+          <button id="p-save-btn" class="btn-primary btn-full" type="button">Save Profile</button>
+        </div>
+
+        <div class="card">
+          <div style="font-weight:800; margin-bottom:6px;">Car Detection AI (Optional)</div>
+          <p style="font-size:12.5px; color:var(--muted); margin:0 0 10px;">
+            Paste your Roboflow API key to auto-identify cars from photos. Stored only on this device. Leave blank to pick cars manually from the 280-vehicle catalog.
+          </p>
+          <div class="field">
+            <label for="p-roboflow-key">Roboflow API Key</label>
+            <input id="p-roboflow-key" type="password" placeholder="Optional — saved locally">
+          </div>
+          <button id="p-save-key-btn" class="btn-ghost btn-full" type="button">Save AI Key</button>
+        </div>
+
+        <div class="card">
+          <div style="font-weight:800; margin-bottom:6px;">Install on iPhone &amp; Android</div>
+          <p style="font-size:12.5px; color:var(--silver); margin:0 0 8px;">
+            <strong>iPhone (Safari):</strong> Tap the <strong>Share</strong> icon &rarr; <strong>Add to Home Screen</strong>.
+          </p>
+          <p style="font-size:12.5px; color:var(--silver); margin:0;">
+            <strong>Android (Chrome):</strong> Tap menu (&#8942;) &rarr; <strong>Install App</strong> / <strong>Add to Home screen</strong>.
+          </p>
+        </div>
+
+        <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+          <a id="contact-link" class="btn btn-ghost btn-full" href="mailto:mlkkkhti@gmail.com?subject=CARING%20Web%20App%20Support">Contact Support</a>
+          <button id="signout-btn" class="btn-danger btn-full" type="button">Sign Out</button>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Primary navigation">
+      <button class="nav-item active" data-tab="garage" type="button"><span class="nav-ico">&#9632;</span><span>Garage</span></button>
+      <button class="nav-item" data-tab="cardex" type="button"><span class="nav-ico">&#9776;</span><span>Cardex</span></button>
+      <button class="nav-item spot-btn" data-tab="spot" type="button"><span class="nav-ico">+</span><span>Spot</span></button>
+      <button class="nav-item" data-tab="events" type="button"><span class="nav-ico">&#9733;</span><span>Events</span></button>
+      <button class="nav-item" data-tab="rivals" type="button"><span class="nav-ico">&#9873;</span><span>Rivals</span></button>
+      <button class="nav-item" data-tab="profile" type="button"><span class="nav-ico">&#9881;</span><span>Profile</span></button>
+    </nav>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

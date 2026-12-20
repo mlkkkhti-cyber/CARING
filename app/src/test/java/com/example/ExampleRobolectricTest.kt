@@ -454,4 +454,37 @@ class ExampleRobolectricTest {
     assertEquals(0, com.example.core.DeviceLocationHelper.missingStartupPermissions(app).size)
     assertTrue(com.example.data.model.PrivateUser().shareLocationDefault)
   }
+
+  @Test
+  fun `user session manager persists and restores sessions across instances`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val manager = com.example.core.UserSessionManager(context)
+    manager.clearSession()
+    org.junit.Assert.assertNull(manager.getActiveSession())
+
+    // Login with username
+    val userRes = manager.loginWithUsername("Racer99")
+    assertTrue(userRes.isSuccess)
+    val session = userRes.getOrThrow()
+    assertEquals("Racer99", session.username)
+    assertEquals("usr_racer99", session.userId)
+    org.junit.Assert.assertFalse(session.isGuest)
+
+    // Restores on new manager instance
+    val manager2 = com.example.core.UserSessionManager(context)
+    val restored = manager2.getActiveSession()
+    assertEquals("Racer99", restored?.username)
+    assertEquals("usr_racer99", restored?.userId)
+
+    // Guest login
+    val guestSession = manager.loginAsGuest()
+    assertTrue(guestSession.isGuest)
+    assertTrue(guestSession.username.startsWith("Guest_"))
+    assertTrue(com.example.core.UsernameValidator.countDigits(guestSession.username) >= 2)
+
+    // Clear session
+    manager.clearSession()
+    org.junit.Assert.assertNull(manager.getActiveSession())
+  }
 }
+

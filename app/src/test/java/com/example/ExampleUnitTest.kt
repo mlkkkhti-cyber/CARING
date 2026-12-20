@@ -472,4 +472,38 @@ class ExampleUnitTest {
     assertEquals(0L, GameCatalog.estimateCatchRewards(RarityTier.LEGENDARY, 95, true, flagged = true).xp)
     assertEquals("mlkkkhti@gmail.com", GameCatalog.SUPPORT_EMAIL)
   }
+
+  @Test
+  fun usernameValidatorEnforcesMinimumTwoDigitsAndValidLengths() {
+    // Valid: has at least 2 digits
+    assertTrue(com.example.core.UsernameValidator.isValid("Racer99"))
+    assertTrue(com.example.core.UsernameValidator.isValid("Spotter07"))
+    assertTrue(com.example.core.UsernameValidator.isValid("Speed_12"))
+    assertTrue(com.example.core.UsernameValidator.isValid("Turbo2026"))
+
+    // Invalid: less than 2 digits (chiffres)
+    assertFalse(com.example.core.UsernameValidator.isValid("Ferrari"))
+    assertFalse(com.example.core.UsernameValidator.isValid("Racer1"))
+    assertFalse(com.example.core.UsernameValidator.isValid("A1")) // too short (< 3 chars)
+    assertFalse(com.example.core.UsernameValidator.isValid(""))
+
+    // Validation error messages
+    val errorZeroDigits = com.example.core.UsernameValidator.getValidationError("Ferrari")
+    assertTrue(errorZeroDigits != null && errorZeroDigits.contains("at least 2 numbers"))
+
+    val errorOneDigit = com.example.core.UsernameValidator.getValidationError("Racer1")
+    assertTrue(errorOneDigit != null && errorOneDigit.contains("1 more needed"))
+
+    // Guest generation always satisfies minimum 2 digits
+    for (i in 1..20) {
+      val guest = com.example.core.UsernameValidator.generateGuestUsername()
+      assertTrue(com.example.core.UsernameValidator.isValid(guest))
+      assertTrue(guest.startsWith("Guest_"))
+    }
+
+    // ensureTwoDigits guarantees at least 2 digits
+    val fixedNoDigits = com.example.core.UsernameValidator.ensureTwoDigits("Alex")
+    assertTrue(com.example.core.UsernameValidator.countDigits(fixedNoDigits) >= 2)
+  }
 }
+

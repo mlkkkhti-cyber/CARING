@@ -1,10 +1,29 @@
 {
   "app": "CARING",
   "applicationId": "com.aistudio.caring.vxkmqp",
-  "latestVersion": "1.15",
-  "latestVersionCode": 16,
+  "latestVersion": "1.16",
+  "latestVersionCode": 17,
   "folder": "builds",
   "versions": [
+    {
+      "versionName": "1.16",
+      "versionCode": 17,
+      "date": "2026-12-19",
+      "title": "Username System, Instant Guest Access & Reliable Opening",
+      "variant": "debug",
+      "apk": "CARING-v1.16-code17-debug.apk",
+      "sizeBytes": 47641081,
+      "sha256": "46ce12b4c2679b4f7d869077cd89c4e79131b32411a5ba3c8b2f3f36fcdc3b37",
+      "liteApk": "CARING-Lite-v1.16-code17-debug.apk",
+      "liteSizeBytes": 33832508,
+      "liteSha256": "e2430c68e77096f5282799c061d66c3c046436bcd3869f22c72763511245cc37",
+      "modifications": [
+        "Added spotter username authentication system requiring minimum 2 digits (chiffres).",
+        "Fixed game startup freeze and added persistent session restoration.",
+        "Fixed guest login to work immediately without admin-only errors, with full offline/local repository fallback.",
+        "Added resilient Google Sign-In matched to google-services.json SHA-1 with graceful fallback to username and guest modes."
+      ]
+    },
     {
       "versionName": "1.15",
       "versionCode": 16,

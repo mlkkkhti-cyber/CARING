@@ -10,7 +10,19 @@ Spot real cars in the wild, identify makes, models, trims, and generations using
 
 All previous releases, features, and fixes are cataloged below.
 
-### 🌟 v1.15 (Build 16) — 2026-12-16
+### 🌟 v1.16 (Build 17) — 2026-12-20
+- **Title:** Username System, Instant Guest Access & Reliable Opening
+- **Full Edition APK:** `CARING-v1.16-code17.apk` / `CARING-v1.16-code17-debug.apk`
+- **Lite Edition APK:** `CARING-Lite-v1.16-code17.apk` / `CARING-Lite-v1.16-code17-debug.apk`
+- **Modifications & Fixes:**
+  - **Username System (Min 2 Digits / Chiffres):** Added spotter username login and profile validation enforcing at least 2 digits with random suggestions.
+  - **Instant Guest Access:** Enabled immediate Play as Guest login (`Guest_XX`) without admin-only Firebase restrictions.
+  - **Startup & Local Fallback:** Fixed app opening stalls and added resilient local fallback for garage, missions, rewards, and social streams when offline or playing as guest/username.
+  - **Google Sign-In Fix:** Signed APK with matching `google-services.json` SHA-1 and improved fallback error handling.
+
+---
+
+### v1.15 (Build 16) — 2026-12-16
 - **Title:** Guest & Phone Authentication, Instant Play & Lite Edition
 - **Full Edition APKs:** `CARING-v1.15-code16-release.apk` (Official Release) / `CARING-v1.15-code16-debug.apk` (Debug)
 - **Lite Edition APKs:** `CARING-Lite-v1.15-code16-release.apk` (Official Release) / `CARING-Lite-v1.15-code16-debug.apk` (Debug)

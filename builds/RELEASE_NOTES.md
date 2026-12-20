@@ -4,6 +4,19 @@ Every code modification or fix increments `versionCode` and `versionName` in `ap
 
 ---
 
+## v1.16 (Build 17) — 2026-12-20
+**Title:** Username System, Instant Guest Access & Reliable Opening  
+- **Full APK:** `builds/CARING-v1.16-code17-debug.apk` (47,641,081 bytes, SHA-256: `46ce12b4c2679b4f7d869077cd89c4e79131b32411a5ba3c8b2f3f36fcdc3b37`)
+- **Lite APK:** `builds/CARING-Lite-v1.16-code17-debug.apk` (33,832,508 bytes, SHA-256: `e2430c68e77096f5282799c061d66c3c046436bcd3869f22c72763511245cc37`)
+
+### Modifications & Fixes
+- **Username System (Min 2 Digits / Chiffres):** Everyone can enter with a unique spotter username containing at least 2 numbers (enforced on login and profile edit), plus quick random suggestions.
+- **Instant Guest Access (No Admin Error):** Play as Guest now creates a persistent local session (`Guest_XX`) immediately without failing when anonymous auth is restricted.
+- **Opening & Local Repository Fallback:** Fixed startup/session stalls and guarded user, garage, mission, leaderboard, discover feed, crew, comment, daily reward, mission claim, and profile mutations with local fallback so gameplay works smoothly without Firebase Auth errors.
+- **Google Sign-In Certificate Match:** Signed with the registered SHA-1 (`bf7c991fa8569238f69d1bd2d7a0c9e8810fea5e`) and added graceful error handling.
+
+---
+
 ## v1.15 (Build 16) — 2026-12-16
 **Title:** Guest & Phone Authentication, Instant Play & Lite Edition  
 - **Full Debug APK:** `builds/CARING-v1.15-code16-debug.apk` (46,760,667 bytes, SHA-256: `6f0373b57bf51e834a0048666774e7484600108aa4f90a4bd68d5bae32af5b0f`)

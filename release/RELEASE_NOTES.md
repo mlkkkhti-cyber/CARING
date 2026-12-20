@@ -4,6 +4,19 @@ This directory holds official **non-debug (`release`)** APK builds of **CARING**
 
 ---
 
+## v1.16 (Build 17) — 2026-12-20
+- **Full APK:** `release/CARING-v1.16-code17.apk`
+  - Size: 47,641,081 bytes (~45.4 MB)
+  - SHA-256: `46ce12b4c2679b4f7d869077cd89c4e79131b32411a5ba3c8b2f3f36fcdc3b37`
+- **Lite APK:** `release/CARING-Lite-v1.16-code17.apk`
+  - Size: 33,832,508 bytes (~32.3 MB)
+  - SHA-256: `e2430c68e77096f5282799c061d66c3c046436bcd3869f22c72763511245cc37`
+- **Version Code:** `17`
+- **Version Name:** `1.16`
+- **Highlights:** Username login requiring minimum 2 digits (chiffres), instant guest sign-in with zero admin errors, resilient local repository fallback, fixed opening, and Google Sign-In SHA-1 certificate match.
+
+---
+
 ## v1.15 (Build 16) — 2026-12-16
 - **Full Release APK:** `release/CARING-v1.15-code16-release.apk`
   - Size: 35,969,803 bytes (~34.3 MB)

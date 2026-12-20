@@ -146,8 +146,10 @@ import com.example.ui.components.ShopCategoryFilter
 import com.example.ui.components.ThemeChooserSection
 import com.example.ui.components.ValueGrowthChartCard
 import com.example.ui.components.tactilePress
+import com.example.core.UsernameValidator
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CaringAppTheme
+import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.CyanTelemetry
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalCaringPalette
@@ -2262,6 +2264,8 @@ fun ProfileScreen(
         var shareLoc by remember { mutableStateOf(user.shareLocationDefault) }
         var publicGarage by remember { mutableStateOf(user.publicGarage) }
 
+        val usernameErr = UsernameValidator.getValidationError(username)
+
         AlertDialog(
             onDismissRequest = { showEditDialog = false },
             containerColor = palette.surfaceElevated,
@@ -2271,8 +2275,16 @@ fun ProfileScreen(
                     OutlinedTextField(
                         value = username,
                         onValueChange = { username = it },
-                        label = { Text("Username") },
+                        label = { Text("Username (min 2 numbers)") },
                         singleLine = true,
+                        isError = usernameErr != null,
+                        supportingText = {
+                            if (usernameErr != null) {
+                                Text(usernameErr, color = CrimsonRed, style = MaterialTheme.typography.labelSmall)
+                            } else {
+                                Text("Must contain at least 2 numbers (e.g. Racer99)", color = TitaniumMuted, style = MaterialTheme.typography.labelSmall)
+                            }
+                        },
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = PureWhite, unfocusedTextColor = PureWhite)
                     )
                     OutlinedTextField(
@@ -2312,6 +2324,7 @@ fun ProfileScreen(
                         onUpdateSettings(username, country, city, favCar, shareLoc, publicGarage)
                         showEditDialog = false
                     },
+                    enabled = usernameErr == null,
                     colors = ButtonDefaults.buttonColors(containerColor = PureWhiteBright, contentColor = ObsidianBlack)
                 ) {
                     Text("SAVE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
