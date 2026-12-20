@@ -821,7 +821,19 @@ fun CameraSpotScreen(
                                 "Add ROBOFLOW_API_KEY to enable live vehicle recognition."
                             } else ""
                         }
-                        boundCamera = provider?.bindToLifecycle(lifecycleOwner, selector, preview, capture, analysis)
+                        boundCamera = if (liveDetectionEnabled && !useFrontCamera && liveDetector.isConfigured()) {
+                            try {
+                                provider?.bindToLifecycle(lifecycleOwner, selector, preview, capture, analysis)
+                            } catch (analysisError: Exception) {
+                                Log.w("CameraSpot", "Live analysis use case unavailable; keeping photo camera active.", analysisError)
+                                runCatching { analysis.clearAnalyzer() }
+                                runCatching { analysisExecutor?.shutdown() }
+                                liveDetectionStatus = "LIVE AI NOT SUPPORTED ON THIS CAMERA"
+                                provider?.bindToLifecycle(lifecycleOwner, selector, preview, capture)
+                            }
+                        } else {
+                            provider?.bindToLifecycle(lifecycleOwner, selector, preview, capture)
+                        }
                     } catch (e: Exception) {
                         Log.e("CameraSpot", "CameraX bind failed", e)
                         cameraError = "Camera preview unavailable. Use Upload below."
